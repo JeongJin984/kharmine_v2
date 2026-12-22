@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 public final class AdminBrowser {
 
     private static final Pattern CSRF_FIELD = Pattern.compile("name=\"_csrf\"\\s+value=\"([^\"]+)\"");
+    private static final Pattern SUBMIT_TOKEN = Pattern.compile("name=\"submitToken\"\\s+value=\"([^\"]+)\"");
 
     public record Page(int status, String body, String location) {
     }
@@ -37,13 +38,37 @@ public final class AdminBrowser {
         return send(HttpRequest.newBuilder(URI.create(baseUrl + path)).GET());
     }
 
-    /** {@code formPage}를 열어 CSRF 토큰을 읽은 뒤 {@code action}으로 폼을 보낸다. */
+    /**
+     * {@code formPage}를 열어 CSRF 토큰(과 있으면 일회용 제출 토큰)을 읽은 뒤 {@code action}으로 폼을 보낸다.
+     * {@code fields}에 submitToken이 있으면 그 값을 쓴다.
+     */
     public Page submit(String formPage, String action, Map<String, String> fields) {
-        Matcher matcher = CSRF_FIELD.matcher(get(formPage).body());
+        String body = get(formPage).body();
+        Matcher matcher = CSRF_FIELD.matcher(body);
         if (!matcher.find()) {
             throw new IllegalStateException("No CSRF field on " + formPage);
         }
-        return post(action, fields, matcher.group(1));
+        Map<String, String> all = new java.util.LinkedHashMap<>(fields);
+        Matcher token = SUBMIT_TOKEN.matcher(body);
+        if (!all.containsKey("submitToken") && token.find()) {
+            all.put("submitToken", token.group(1));
+        }
+        return post(action, all, matcher.group(1));
+    }
+
+    /** 화면에 있는 일회용 제출 토큰. 없으면 null. */
+    public static String submitToken(String body) {
+        Matcher token = SUBMIT_TOKEN.matcher(body);
+        return token.find() ? token.group(1) : null;
+    }
+
+    /** 화면에 있는 CSRF 토큰. */
+    public static String csrf(String body) {
+        Matcher matcher = CSRF_FIELD.matcher(body);
+        if (!matcher.find()) {
+            throw new IllegalStateException("No CSRF field");
+        }
+        return matcher.group(1);
     }
 
     /** CSRF 토큰 없이(또는 주어진 값으로) 폼을 보낸다. */

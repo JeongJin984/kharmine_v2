@@ -9,7 +9,7 @@
         <span th:text="${errorMessage}">오류</span>
         <small th:text="${errorCode}">CODE</small>
     </p>
-    <form th:action="@{/admin/login}" method="post">
+    <form th:action="@{/admin/login}" method="post" class="stack">
         <label for="email">이메일</label>
         <input id="email" name="email" type="email" autocomplete="username" required>
         <label for="password">비밀번호</label>

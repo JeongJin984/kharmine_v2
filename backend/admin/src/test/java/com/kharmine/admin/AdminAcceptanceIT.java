@@ -154,7 +154,7 @@ class AdminAcceptanceIT {
         AdminBrowser batchOperator = signedIn(accountWithRole("BATCH_OPERATOR"));
         AdminBrowser admin = signedIn(account(true));
 
-        // MODERATOR → 배치·IAM·감사·사용자 거부, 신고 처리는 허용(화면은 아직 없어 404).
+        // MODERATOR → 배치·IAM·감사·사용자 거부, 신고 처리는 허용.
         assertThat(moderator.get("/admin").status()).isEqualTo(200);
         assertThat(moderator.get("/admin/jobs").status()).isEqualTo(403);
         assertThat(moderator.get("/admin/schedules").status()).isEqualTo(403);
@@ -162,7 +162,7 @@ class AdminAcceptanceIT {
         assertThat(moderator.get("/admin/groups").status()).isEqualTo(403);
         assertThat(moderator.get("/admin/audit-logs").status()).isEqualTo(403);
         assertThat(moderator.get("/admin/users").status()).isEqualTo(403);
-        assertThat(moderator.get("/admin/community-reports").status()).isEqualTo(404);
+        assertThat(moderator.get("/admin/community-reports").status()).isEqualTo(200);
         assertThat(postAs(moderator, "/admin/jobs").status()).isEqualTo(403);
 
         // BATCH_OPERATOR → IAM·모더레이션 거부, 작업 조회·실행은 허용, 스케줄 변경은 거부(batch:configure 없음).
@@ -178,19 +178,27 @@ class AdminAcceptanceIT {
         assertThat(postAs(batchOperator, "/admin/users/" + UUID.randomUUID() + "/suspend").status()).isEqualTo(403);
 
         // ADMIN은 운영 영역 전부에 들어갈 수 있다. 규칙에 없는 경로는 ADMIN도 거부된다(만능 분기 없음).
-        for (String path : List.of("/admin/jobs", "/admin/groups", "/admin/users", "/admin/sessions",
-                "/admin/audit-logs", "/admin/community-reports", "/admin/market-data")) {
+        for (String path : List.of("/admin/users", "/admin/sessions", "/admin/audit-logs", "/admin/community-reports")) {
+            assertThat(admin.get(path).status()).as(path).isEqualTo(200);
+        }
+        for (String path : List.of("/admin/jobs", "/admin/groups", "/admin/market-data")) {
             assertThat(admin.get(path).status()).as(path).isEqualTo(404);
         }
         assertThat(admin.get("/admin/anything-else").status()).isEqualTo(403);
         assertThat(admin.get("/admin/accounts").status()).isEqualTo(403);
 
-        // 메뉴는 서버 판정과 같은 권한으로 고른다.
+        // 좌측 메뉴는 서버 판정과 같은 권한으로 고른다.
         String moderatorHome = moderator.get("/admin").body();
-        assertThat(moderatorHome).contains("신고 처리").doesNotContain("작업·스케줄").doesNotContain("그룹·역할");
+        assertThat(moderatorHome).contains("href=\"/admin/community-reports\"")
+                .doesNotContain("href=\"/admin/jobs\"", "href=\"/admin/groups\"", "href=\"/admin/users\"",
+                        "href=\"/admin/audit-logs\"", "href=\"/admin/market-data\"");
         String batchHome = batchOperator.get("/admin").body();
-        assertThat(batchHome).contains("작업·스케줄").doesNotContain("신고 처리").doesNotContain("그룹·역할");
-        assertThat(admin.get("/admin").body()).contains("작업·스케줄", "신고 처리", "그룹·역할", "감사 로그");
+        assertThat(batchHome).contains("href=\"/admin/jobs\"", "href=\"/admin/jobs/new\"", "href=\"/admin/schedules\"",
+                        "href=\"/admin/market-data\"")
+                .doesNotContain("href=\"/admin/community-reports\"", "href=\"/admin/groups\"", "href=\"/admin/users\"");
+        assertThat(admin.get("/admin").body()).contains("href=\"/admin/jobs\"", "href=\"/admin/community-reports\"",
+                "href=\"/admin/groups\"", "href=\"/admin/roles\"", "href=\"/admin/audit-logs\"", "href=\"/admin/users\"",
+                "href=\"/admin/sessions\"", "href=\"/admin/market-data\"");
     }
 
     private AdminBrowser.Page postAs(AdminBrowser browser, String action) {

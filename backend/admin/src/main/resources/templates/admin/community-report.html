@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('신고 상세')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('커뮤니티', '신고 상세')}"></div>
+<main th:with="r=${detail.report}, c=${detail.content}, here=${'/admin/community-reports/' + detail.report.id}">
+    <h1>신고 상세</h1>
+    <p class="lead"><a th:href="@{/admin/community-reports}">‹ 신고 목록</a></p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <section class="panel">
+        <h2>신고</h2>
+        <table class="kv">
+            <tr><th>상태</th><td><span class="status" th:classappend="${'st-' + r.status}" th:text="${r.status}">OPEN</span></td></tr>
+            <tr><th>접수</th><td th:text="${@fmt.dt(r.createdAt)}">–</td></tr>
+            <tr><th>신고자</th><td th:text="${r.reporterNickname}">닉네임</td></tr>
+            <tr><th>사유 코드</th><td th:text="${r.reasonCode}">SPAM</td></tr>
+            <tr><th>설명</th><td class="prewrap" th:text="${r.description} ?: '–'">–</td></tr>
+            <tr th:if="${r.status != 'OPEN'}"><th>처리</th>
+                <td><span th:text="${r.resolverNickname}">운영자</span> · <span class="prewrap" th:text="${r.resolutionReason}">사유</span></td></tr>
+        </table>
+    </section>
+
+    <section class="panel">
+        <h2 th:text="${r.targetType == 'POST'} ? '신고된 글' : '신고된 댓글'">신고된 글</h2>
+        <p th:if="${c == null}" class="empty">대상을 찾을 수 없습니다.</p>
+        <th:block th:if="${c != null}">
+            <table class="kv">
+                <tr><th>상태</th><td><span class="status" th:classappend="${'st-' + c.status}" th:text="${c.status}">VISIBLE</span></td></tr>
+                <tr><th>작성자</th><td th:text="${c.authorNickname}">닉네임</td></tr>
+                <tr><th>작성</th><td th:text="${@fmt.dt(c.createdAt)}">–</td></tr>
+                <tr><th th:text="${c.type == 'POST'} ? '제목' : '글 제목'">제목</th><td th:text="${c.postTitle}">제목</td></tr>
+            </table>
+            <!-- 원문은 Markdown 그대로 글자로만 보여 준다(렌더링·HTML 해석 없음). -->
+            <pre class="content-raw" th:if="${c.body != null}" th:text="${c.body}">본문</pre>
+            <p class="note" th:if="${c.body == null}">작성자가 삭제했습니다. 본문은 보여 주지 않고 되살릴 수 없습니다.</p>
+
+            <div class="grid-2">
+                <form th:if="${c.status == 'VISIBLE'}" method="post"
+                      th:action="${c.type == 'POST'} ? @{/admin/posts/{id}/hide(id=${c.id})} : @{/admin/comments/{id}/hide(id=${c.id})}"
+                      data-confirm="숨길까요? 작성자와 운영자만 보게 됩니다.">
+                    <input th:replace="~{admin/layout :: token}">
+                    <input type="hidden" name="returnTo" th:value="${here}">
+                    <label th:replace="~{admin/layout :: reason('hide-reason')}"></label>
+                    <button type="submit" class="danger">숨김</button>
+                </form>
+                <form th:if="${c.status == 'HIDDEN'}" method="post"
+                      th:action="${c.type == 'POST'} ? @{/admin/posts/{id}/restore(id=${c.id})} : @{/admin/comments/{id}/restore(id=${c.id})}">
+                    <input th:replace="~{admin/layout :: token}">
+                    <input type="hidden" name="returnTo" th:value="${here}">
+                    <label th:replace="~{admin/layout :: reason('restore-reason')}"></label>
+                    <button type="submit" class="secondary">다시 공개</button>
+                </form>
+            </div>
+            <p class="note">운영자는 내용을 고칠 수 없습니다. 숨기거나 다시 공개만 합니다.</p>
+        </th:block>
+    </section>
+
+    <section class="panel" th:if="${c != null}">
+        <h2>작성자 커뮤니티 제한</h2>
+        <p class="note">작성자 <span th:text="${c.authorNickname}">닉네임</span>의 글·댓글 쓰기만 기간 동안 막습니다.
+            읽기·자산 기능과 계정 상태는 그대로입니다.
+            <b th:if="${@fmt.future(c.authorRestrictedUntil)}"
+               th:text="${'현재 ' + @fmt.dt(c.authorRestrictedUntil) + '까지 제한 중'}">현재 제한 중</b></p>
+        <form method="post" th:action="@{/admin/users/{id}/community-restriction(id=${c.authorUserId})}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="returnTo" th:value="${here}">
+            <label for="until">제한 종료 일시 (KST) <input id="until" name="until" type="datetime-local" required></label>
+            <label th:replace="~{admin/layout :: reason('restrict-reason')}"></label>
+            <button type="submit" class="secondary">제한 설정</button>
+        </form>
+    </section>
+
+    <section class="panel" th:if="${r.status == 'OPEN'}">
+        <h2>신고 처리</h2>
+        <div class="grid-2">
+            <form method="post" th:action="@{/admin/community-reports/{id}/resolve(id=${r.id})}">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('resolve-reason')}"></label>
+                <button type="submit">처리 완료</button>
+            </form>
+            <form method="post" th:action="@{/admin/community-reports/{id}/dismiss(id=${r.id})}">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('dismiss-reason')}"></label>
+                <button type="submit" class="secondary">기각</button>
+            </form>
+        </div>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

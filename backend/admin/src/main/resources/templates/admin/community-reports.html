@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('신고')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('커뮤니티', '신고')}"></div>
+<main>
+    <h1>신고</h1>
+    <p class="lead">신고 내용과 공개 콘텐츠만 봅니다. 신고자·작성자의 금융정보는 없습니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <nav class="tabs" aria-label="상태">
+        <a th:each="s : ${ {'OPEN','RESOLVED','DISMISSED','ALL'} }" th:href="@{/admin/community-reports(status=${s})}"
+           th:classappend="${s == status} ? 'current'" th:attr="aria-current=${s == status} ? 'page' : null"
+           th:text="${s == 'OPEN'} ? '접수' : (${s == 'RESOLVED'} ? '처리' : (${s == 'DISMISSED'} ? '기각' : '전체'))">접수</a>
+    </nav>
+
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">신고 목록</caption>
+            <thead><tr><th>접수</th><th>대상</th><th>사유 코드</th><th>신고자</th><th>상태</th><th>처리자</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${reports.items}">
+                <td><a th:href="@{/admin/community-reports/{id}(id=${r.id})}" th:text="${@fmt.dt(r.createdAt)}">–</a></td>
+                <td th:text="${r.targetType == 'POST'} ? '글' : '댓글'">글</td>
+                <td th:text="${r.reasonCode}">SPAM</td>
+                <td th:text="${r.reporterNickname}">닉네임</td>
+                <td><span class="status" th:classappend="${'st-' + r.status}" th:text="${r.status}">OPEN</span></td>
+                <td th:text="${r.resolverNickname} ?: '–'">–</td>
+            </tr>
+            <tr th:if="${reports.items.isEmpty()}"><td colspan="6" class="empty">신고가 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="pager" aria-label="쪽 이동">
+        <a th:if="${reports.hasPrevious()}" th:href="@{/admin/community-reports(status=${status},page=${reports.page - 1})}">‹ 이전</a>
+        <span th:text="${reports.page} + '쪽'">1쪽</span>
+        <a th:if="${reports.hasNext}" th:href="@{/admin/community-reports(status=${status},page=${reports.page + 1})}">다음 ›</a>
+    </nav>
+</main>
+</div>
+</div>
+</body>
+</html>

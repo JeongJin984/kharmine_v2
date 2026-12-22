@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('사용자 상세')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('사용자', '사용자 상세')}"></div>
+<main th:with="u=${detail.user}, here=${'/admin/users/' + detail.user.id}">
+    <h1>사용자 상세</h1>
+    <p class="lead"><a th:href="@{/admin/users}">‹ 사용자 목록</a> · 기본 정보·그룹·세션 요약만 보여 줍니다. 금융정보는 없습니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <section class="panel">
+        <h2>기본 정보</h2>
+        <table class="kv">
+            <tr><th>이메일</th><td th:text="${u.maskedEmail}">ga***@example.com</td></tr>
+            <tr><th>닉네임</th><td th:text="${u.nickname}">닉네임</td></tr>
+            <tr><th>가입</th><td th:text="${@fmt.dt(u.createdAt)}">–</td></tr>
+            <tr><th>계정 상태</th><td><span class="status" th:classappend="${'st-' + u.status.name()}" th:text="${u.status.name()}">ACTIVE</span></td></tr>
+            <tr><th>커뮤니티 제한</th>
+                <td th:text="${@fmt.future(u.communityRestrictedUntil)} ? ${@fmt.dt(u.communityRestrictedUntil) + '까지 글·댓글 쓰기 제한'} : '없음'">없음</td></tr>
+            <tr><th>마지막 로그인</th><td th:text="${@fmt.dt(u.lastLoginAt)}">–</td></tr>
+            <tr><th>계좌 수 · 마지막 거래 입력</th>
+                <td th:text="${u.accountCount} + '개 · ' + ${@fmt.date(u.lastLedgerEntryAt)}">0개 · –</td></tr>
+            <tr><th>사용자 ID</th><td><code th:text="${u.id}">id</code></td></tr>
+        </table>
+    </section>
+
+    <section class="panel">
+        <h2>그룹·유효 역할</h2>
+        <table>
+            <thead><tr><th>그룹</th><th>이름</th><th>구분</th></tr></thead>
+            <tbody>
+            <tr th:each="g : ${detail.groups}">
+                <td><a th:if="${permissions.contains('iam:manage')}" th:href="@{/admin/groups/{id}(id=${g.groupId})}" th:text="${g.code}">GROUP</a>
+                    <span th:unless="${permissions.contains('iam:manage')}" th:text="${g.code}">GROUP</span></td>
+                <td th:text="${g.name}">이름</td>
+                <td th:text="${g.builtIn} ? '기본 그룹' : '사용자 정의'">기본</td>
+            </tr>
+            </tbody>
+        </table>
+        <p class="note">유효 역할: <span th:text="${#strings.listJoin(u.roleCodes, ', ')}">USER</span>.
+            그룹 소속은 그룹 화면에서 바꿉니다.</p>
+    </section>
+
+    <section class="panel">
+        <h2>세션 <span class="count" th:text="${detail.sessions.size()} + '개'">0개</span>
+            <span class="status st-ACTIVE" th:if="${detail.online}">온라인</span></h2>
+        <table>
+            <thead><tr><th>로그인</th><th>마지막 활동</th><th>절대 만료</th><th>IP(가림)</th><th>기기</th><th>종료</th></tr></thead>
+            <tbody>
+            <tr th:each="s : ${detail.sessions}">
+                <td th:text="${@fmt.dt(s.authenticatedAt)}">–</td>
+                <td th:text="${@fmt.dt(s.lastSeenAt)}">–</td>
+                <td th:text="${@fmt.dt(s.absoluteExpiresAt)}">–</td>
+                <td th:text="${s.maskedIp}">1.2.*.*</td>
+                <td th:text="${s.userAgentSummary}">Chrome · Windows</td>
+                <td>
+                    <form th:if="${permissions.contains('session:revoke:any')}" class="row-form" method="post"
+                          th:action="@{/admin/sessions/{id}/revoke(id=${s.managementId})}"
+                          data-confirm="이 세션을 종료할까요? 그 기기에서 바로 로그아웃됩니다.">
+                        <input th:replace="~{admin/layout :: token}">
+                        <input type="hidden" name="returnTo" th:value="${here}">
+                        <input name="reason" required maxlength="1000" placeholder="사유 (필수)" aria-label="세션 종료 사유">
+                        <button type="submit" class="secondary danger">종료</button>
+                    </form>
+                </td>
+            </tr>
+            <tr th:if="${detail.sessions.isEmpty()}"><td colspan="6" class="empty">유효한 세션이 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </section>
+
+    <div class="grid-2">
+        <section class="panel" th:if="${permissions.contains('user:suspend')}">
+            <h2>계정 정지</h2>
+            <form th:if="${u.status.name() == 'ACTIVE'}" method="post" th:action="@{/admin/users/{id}/suspend(id=${u.id})}"
+                  data-confirm="이 계정을 정지할까요? 기존 세션이 모두 끊기고 라벨이 숨겨집니다.">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('suspend-reason')}"></label>
+                <p class="note">재인증이 필요합니다. 본인과 마지막 관리자는 정지할 수 없습니다.</p>
+                <button type="submit" class="danger">정지</button>
+            </form>
+            <form th:if="${u.status.name() == 'SUSPENDED'}" method="post" th:action="@{/admin/users/{id}/unsuspend(id=${u.id})}">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('unsuspend-reason')}"></label>
+                <p class="note">재인증이 필요합니다.</p>
+                <button type="submit">정지 해제</button>
+            </form>
+            <p class="note" th:unless="${u.status.name() == 'ACTIVE' or u.status.name() == 'SUSPENDED'}">
+                이 상태(<span th:text="${u.status.name()}">상태</span>)에서는 정지·해제를 할 수 없습니다.</p>
+        </section>
+
+        <section class="panel" th:if="${permissions.contains('community:moderate')}">
+            <h2>커뮤니티 제한</h2>
+            <p class="note">기간 동안 글·댓글 쓰기만 막습니다. 읽기와 자산 기능은 그대로입니다.</p>
+            <form method="post" th:action="@{/admin/users/{id}/community-restriction(id=${u.id})}">
+                <input th:replace="~{admin/layout :: token}">
+                <label for="until">제한 종료 일시 (KST)
+                    <input id="until" name="until" type="datetime-local" required th:value="${@fmt.input(u.communityRestrictedUntil)}"></label>
+                <label th:replace="~{admin/layout :: reason('restrict-reason')}"></label>
+                <button type="submit" class="secondary" th:text="${@fmt.future(u.communityRestrictedUntil)} ? '제한 기간 바꾸기' : '제한 설정'">제한 설정</button>
+            </form>
+            <form th:if="${@fmt.future(u.communityRestrictedUntil)}" method="post"
+                  th:action="@{/admin/users/{id}/community-restriction/clear(id=${u.id})}">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('clear-reason')}"></label>
+                <button type="submit" class="secondary">제한 해제</button>
+            </form>
+        </section>
+    </div>
+</main>
+</div>
+</div>
+</body>
+</html>

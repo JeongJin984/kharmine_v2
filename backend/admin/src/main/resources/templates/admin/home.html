@@ -3,15 +3,24 @@
 <head th:replace="~{admin/layout :: head('운영 현황')}"></head>
 <body>
 <header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('운영', '현황')}"></div>
 <main>
     <h1>운영 현황</h1>
-    <p><span th:text="${nickname}">닉네임</span> 님으로 로그인했습니다.</p>
-    <h2>사용할 수 있는 운영 영역</h2>
-    <ul th:if="${!areas.isEmpty()}">
-        <li th:each="area : ${areas}" th:text="${area}">영역</li>
-    </ul>
-    <p th:if="${areas.isEmpty()}">사용할 수 있는 운영 영역이 없습니다.</p>
-    <p class="note">각 영역의 화면은 아직 제공되지 않습니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <p><span th:text="${nickname}">닉네임</span> 님으로 로그인했습니다. 보유 권한에 맞는 영역만 보입니다.</p>
+    <div class="summary-cards">
+        <a class="card" th:each="card : ${cards}" th:href="@{${card.href}}">
+            <div class="card-label" th:text="${card.label}">영역</div>
+            <div class="card-value" th:text="${card.value}">0</div>
+            <div class="card-note" th:text="${card.note}">설명</div>
+        </a>
+    </div>
+    <p th:if="${cards.isEmpty()}" class="empty">사용할 수 있는 운영 영역이 없습니다.</p>
 </main>
+</div>
+</div>
 </body>
 </html>

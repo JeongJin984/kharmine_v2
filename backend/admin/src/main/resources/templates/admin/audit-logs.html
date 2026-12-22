@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('감사 로그')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('감사', '감사 로그')}"></div>
+<main>
+    <h1>감사 로그</h1>
+    <p class="lead">운영 행위 기록입니다. 추가만 되고 고치거나 지울 수 없습니다. 전후 값은 가린 요약만 남습니다.</p>
+
+    <form class="filters" method="get" th:action="@{/admin/audit-logs}">
+        <label for="action">동작 <input id="action" name="action" th:value="${filter.action}" placeholder="예: USER_SUSPEND"></label>
+        <label for="actor">작업자 ID <input id="actor" name="actor" th:value="${filter.actor}"></label>
+        <label for="targetType">대상 유형 <input id="targetType" name="targetType" th:value="${filter.targetType}" placeholder="예: USER"></label>
+        <label for="targetId">대상 ID <input id="targetId" name="targetId" th:value="${filter.targetId}"></label>
+        <label for="from">시작일 <input id="from" name="from" type="date" th:value="${filter.from}"></label>
+        <label for="to">종료일 <input id="to" name="to" type="date" th:value="${filter.to}"></label>
+        <button type="submit" class="secondary">조회</button>
+    </form>
+
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">감사 로그</caption>
+            <thead><tr><th>시각</th><th>작업자</th><th>동작</th><th>대상</th><th>결과</th><th>사유</th><th>전 → 후</th><th>요청 ID</th></tr></thead>
+            <tbody>
+            <tr th:each="l : ${logs}">
+                <td th:text="${@fmt.dts(l.occurredAt)}">–</td>
+                <td th:text="${l.actorType == 'SYSTEM'} ? '시스템' : (${l.actorNickname} ?: ${l.actorUserId})">운영자</td>
+                <td><code th:text="${l.action}">ACTION</code></td>
+                <td><span th:text="${l.targetType}">USER</span><br><small th:text="${l.targetId}">id</small></td>
+                <td><span class="status" th:classappend="${'st-' + l.outcome}" th:text="${l.outcome}">SUCCESS</span></td>
+                <td class="prewrap" th:text="${l.reason} ?: '–'">–</td>
+                <td class="json"><span th:text="${l.sanitizedBefore} ?: '–'">{}</span> → <span th:text="${l.sanitizedAfter} ?: '–'">{}</span></td>
+                <td><small th:text="${l.requestId} ?: '–'">–</small></td>
+            </tr>
+            <tr th:if="${logs.isEmpty()}"><td colspan="8" class="empty">조건에 맞는 기록이 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="pager" aria-label="쪽 이동">
+        <a th:unless="${firstPage}" th:href="@{/admin/audit-logs(action=${filter.action},actor=${filter.actor},targetType=${filter.targetType},targetId=${filter.targetId},from=${filter.from},to=${filter.to})}">« 처음</a>
+        <a th:if="${nextCursor != null}" th:href="@{/admin/audit-logs(action=${filter.action},actor=${filter.actor},targetType=${filter.targetType},targetId=${filter.targetId},from=${filter.from},to=${filter.to},cursor=${nextCursor})}">다음 ›</a>
+    </nav>
+</main>
+</div>
+</div>
+</body>
+</html>

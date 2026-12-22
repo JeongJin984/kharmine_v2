@@ -31,6 +31,14 @@ public final class Reauthentication {
         return !marked.isAfter(now) && now.isBefore(marked.plus(VALIDITY));
     }
 
+    /** 재인증이 유효한 마지막 시각. 유효한 재인증이 없으면 null. */
+    public static Instant validUntil(HttpSession session, Clock clock) {
+        if (!isRecent(session, clock)) {
+            return null;
+        }
+        return Instant.ofEpochMilli((Long) session.getAttribute(ATTRIBUTE)).plus(VALIDITY);
+    }
+
     public static void require(HttpSession session, Clock clock) {
         if (!isRecent(session, clock)) {
             throw new DomainException(ErrorCode.REAUTHENTICATION_REQUIRED, "비밀번호를 다시 확인해 주세요.");

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('역할 상세')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('권한', '역할 상세')}"></div>
+<main th:with="r=${detail.role}">
+    <h1 th:text="${r.code}">ROLE</h1>
+    <p class="lead"><a th:href="@{/admin/roles}">‹ 역할 목록</a> ·
+        <span th:text="${r.builtIn} ? '기본 역할(읽기 전용)' : '사용자 정의 역할'">기본</span> ·
+        연결된 그룹 <span th:text="${r.groupCount}">0</span>개</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <section class="panel" th:unless="${r.builtIn}">
+        <h2>이름</h2>
+        <form method="post" th:action="@{/admin/roles/{id}(id=${r.id})}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${r.version}">
+            <label for="name">이름 <input id="name" name="name" required maxlength="60" th:value="${r.name}"></label>
+            <label th:replace="~{admin/layout :: reason('name-reason')}"></label>
+            <button type="submit">저장</button>
+        </form>
+    </section>
+
+    <section class="panel">
+        <h2>권한</h2>
+        <p class="note">권한은 고정 목록입니다(새 권한을 만드는 화면은 없습니다). 작업자에게 없는 권한은 줄 수 없습니다.
+            타인 금융정보 열람 권한은 목록에 없습니다.</p>
+        <form method="post" th:action="@{/admin/roles/{id}/permissions(id=${r.id})}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${r.version}">
+            <fieldset class="checks">
+                <legend>운영 권한</legend>
+                <label th:each="p : ${detail.permissions}" th:if="${operationPermissions.contains(p.code)}" class="check">
+                    <input type="checkbox" name="permission" th:value="${p.code}" th:checked="${r.permissions.contains(p.code)}"
+                           th:disabled="${r.builtIn}">
+                    <code th:text="${p.code}">admin:access</code> <span th:text="${p.description}">설명</span>
+                </label>
+            </fieldset>
+            <details>
+                <summary>본인·커뮤니티 권한</summary>
+                <fieldset class="checks">
+                    <legend class="visually-hidden">본인·커뮤니티 권한</legend>
+                    <label th:each="p : ${detail.permissions}" th:unless="${operationPermissions.contains(p.code)}" class="check">
+                        <input type="checkbox" name="permission" th:value="${p.code}" th:checked="${r.permissions.contains(p.code)}"
+                               th:disabled="${r.builtIn}">
+                        <code th:text="${p.code}">account:read:own</code> <span th:text="${p.description}">설명</span>
+                    </label>
+                </fieldset>
+            </details>
+            <th:block th:unless="${r.builtIn}">
+                <p class="note">이 역할이 붙은 그룹의 멤버는 다음 요청부터 새 권한을 받습니다.
+                    권한을 관리하는 관리자가 0명이 되는 변경은 거부됩니다(LAST_IAM_ADMIN_REQUIRED).</p>
+                <label th:replace="~{admin/layout :: reason('permissions-reason')}"></label>
+                <button type="submit">권한 저장</button>
+            </th:block>
+        </form>
+    </section>
+
+    <section class="panel" th:unless="${r.builtIn}">
+        <h2>역할 삭제</h2>
+        <form method="post" th:action="@{/admin/roles/{id}/delete(id=${r.id})}" data-confirm="이 역할을 지울까요? 되돌릴 수 없습니다.">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${r.version}">
+            <p class="note">그룹에 연결된 역할은 지울 수 없습니다.</p>
+            <label th:replace="~{admin/layout :: reason('delete-reason')}"></label>
+            <button type="submit" class="danger">삭제</button>
+        </form>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

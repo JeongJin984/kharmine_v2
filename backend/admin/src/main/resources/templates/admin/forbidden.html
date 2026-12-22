@@ -4,7 +4,8 @@
 <body>
 <header th:replace="~{admin/layout :: header(true)}"></header>
 <main class="narrow">
-    <h1>이 화면을 볼 권한이 없습니다</h1>
+    <h1 th:text="${errorMessage != null and errorCode != 'FORBIDDEN'} ? '요청을 처리할 수 없습니다' : '이 화면을 볼 권한이 없습니다'">이 화면을 볼 권한이 없습니다</h1>
+    <p th:if="${errorMessage}" th:text="${errorMessage}">메시지</p>
     <p th:if="${errorCode == 'CSRF_INVALID'}">요청을 확인하지 못했습니다. 이전 화면을 새로 연 뒤 다시 시도해 주세요.</p>
     <p th:unless="${errorCode == 'CSRF_INVALID'}">필요한 권한이 있는지 관리자에게 확인해 주세요.</p>
     <p><small th:text="${errorCode}">FORBIDDEN</small></p>

@@ -178,10 +178,11 @@ class AdminAcceptanceIT {
         assertThat(postAs(batchOperator, "/admin/users/" + UUID.randomUUID() + "/suspend").status()).isEqualTo(403);
 
         // ADMIN은 운영 영역 전부에 들어갈 수 있다. 규칙에 없는 경로는 ADMIN도 거부된다(만능 분기 없음).
-        for (String path : List.of("/admin/users", "/admin/sessions", "/admin/audit-logs", "/admin/community-reports")) {
+        for (String path : List.of("/admin/users", "/admin/sessions", "/admin/audit-logs", "/admin/community-reports",
+                "/admin/groups", "/admin/roles")) {
             assertThat(admin.get(path).status()).as(path).isEqualTo(200);
         }
-        for (String path : List.of("/admin/jobs", "/admin/groups", "/admin/market-data")) {
+        for (String path : List.of("/admin/jobs", "/admin/market-data")) {
             assertThat(admin.get(path).status()).as(path).isEqualTo(404);
         }
         assertThat(admin.get("/admin/anything-else").status()).isEqualTo(403);
@@ -212,7 +213,7 @@ class AdminAcceptanceIT {
         Account operator = account(true);
         AdminBrowser browser = signedIn(operator);
         assertThat(browser.get("/admin").status()).isEqualTo(200);
-        assertThat(browser.get("/admin/groups").status()).isEqualTo(404);
+        assertThat(browser.get("/admin/groups").status()).isEqualTo(200);
 
         UUID operators = iam.findGroupByCode(Permissions.GROUP_OPERATORS).orElseThrow().id();
         iamAdmin.removeGroupMember(keeper.id(), operators, operator.id(), "테스트: 권한 회수", null);

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('역할 만들기')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('권한', '역할 만들기')}"></div>
+<main>
+    <h1>역할 만들기</h1>
+    <p class="lead"><a th:href="@{/admin/roles}">‹ 역할 목록</a> · 만든 뒤 상세 화면에서 권한을 고릅니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="panel">
+        <form method="post" th:action="@{/admin/roles}">
+            <input th:replace="~{admin/layout :: token}">
+            <label for="code">코드 <input id="code" name="code" required pattern="[A-Z][A-Z0-9_]{2,63}" placeholder="예: REPORT_REVIEWER"></label>
+            <label for="name">이름 <input id="name" name="name" required maxlength="60"></label>
+            <label th:replace="~{admin/layout :: reason('reason')}"></label>
+            <p class="note">재인증이 필요합니다.</p>
+            <button type="submit">만들기</button>
+        </form>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

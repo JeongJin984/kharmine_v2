@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('역할')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('권한', '역할')}"></div>
+<main>
+    <h1>역할</h1>
+    <p class="lead">기본 역할은 읽기 전용입니다. 사용자 정의 역할은 고정 권한 목록 안에서만 권한을 고릅니다.
+        타인 금융정보를 보는 권한은 목록에 없습니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <p><a th:href="@{/admin/roles/new}">+ 역할 만들기</a> · <a th:href="@{/admin/groups}">그룹 보기</a></p>
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">역할 목록</caption>
+            <thead><tr><th>역할</th><th>이름</th><th>권한</th><th class="r">연결된 그룹</th><th>구분</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${roles}">
+                <td><a th:href="@{/admin/roles/{id}(id=${r.id})}" th:text="${r.code}">ROLE</a></td>
+                <td th:text="${r.name}">이름</td>
+                <td class="json" th:text="${#strings.listJoin(r.permissions, ', ')}">권한</td>
+                <td class="r" th:text="${r.groupCount}">0</td>
+                <td th:text="${r.builtIn} ? '기본 · 읽기 전용' : '사용자 정의'">기본</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</div>
+</div>
+</body>
+</html>

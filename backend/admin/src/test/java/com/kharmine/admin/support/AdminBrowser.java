@@ -85,6 +85,30 @@ public final class AdminBrowser {
                 .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8)));
     }
 
+    /**
+     * 같은 이름의 필드를 여러 번 보내야 할 때(체크박스). {@code repeated}는 이름·값을 번갈아 넣은 배열이다.
+     */
+    public Page postRaw(String action, Map<String, String> fields, String[] repeated, String csrfToken) {
+        StringBuilder form = new StringBuilder();
+        fields.forEach((name, value) -> append(form, name, value));
+        for (int i = 0; i + 1 < repeated.length; i += 2) {
+            append(form, repeated[i], repeated[i + 1]);
+        }
+        if (csrfToken != null) {
+            append(form, "_csrf", csrfToken);
+        }
+        return send(HttpRequest.newBuilder(URI.create(baseUrl + action))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form.toString(), StandardCharsets.UTF_8)));
+    }
+
+    private static void append(StringBuilder form, String name, String value) {
+        if (!form.isEmpty()) {
+            form.append('&');
+        }
+        form.append(encode(name)).append('=').append(encode(value));
+    }
+
     public Page login(String email, String password) {
         return submit("/admin/login", "/admin/login", Map.of("email", email, "password", password));
     }

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('그룹 상세')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('권한', '그룹 상세')}"></div>
+<main th:with="g=${detail.group}, locked=${detail.group.code == membersGroup}">
+    <h1 th:text="${g.code}">GROUP</h1>
+    <p class="lead"><a th:href="@{/admin/groups}">‹ 그룹 목록</a> ·
+        <span th:text="${g.builtIn} ? '기본 그룹' : '사용자 정의 그룹'">기본 그룹</span> ·
+        멤버 <span th:text="${#numbers.formatInteger(g.memberCount, 1, 'COMMA')}">0</span>명 · 모든 변경은 재인증·사유가 필요합니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <section class="panel">
+        <h2>이름·설명</h2>
+        <table class="kv" th:if="${g.builtIn}">
+            <tr><th>이름</th><td th:text="${g.name}">이름</td></tr>
+            <tr><th>설명</th><td class="prewrap" th:text="${g.description} ?: '–'">–</td></tr>
+        </table>
+        <p class="note" th:if="${g.builtIn}">기본 그룹은 이름·설명을 바꾸거나 지울 수 없습니다.</p>
+        <form th:unless="${g.builtIn}" method="post" th:action="@{/admin/groups/{id}(id=${g.id})}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${g.version}">
+            <label for="name">이름 <input id="name" name="name" required maxlength="60" th:value="${g.name}"></label>
+            <label for="description">설명 <textarea id="description" name="description" rows="2" maxlength="500" th:text="${g.description}"></textarea></label>
+            <label th:replace="~{admin/layout :: reason('update-reason')}"></label>
+            <button type="submit">저장</button>
+        </form>
+    </section>
+
+    <section class="panel">
+        <h2>역할 연결</h2>
+        <p class="note" th:if="${locked}">회원 그룹의 USER 연결은 바꿀 수 없습니다.</p>
+        <form th:unless="${locked}" method="post" th:action="@{/admin/groups/{id}/roles(id=${g.id})}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${g.version}">
+            <fieldset class="checks">
+                <legend>이 그룹에 붙일 역할</legend>
+                <label th:each="r : ${detail.roles}" class="check">
+                    <input type="checkbox" name="roleId" th:value="${r.id}" th:checked="${detail.roleIds.contains(r.id)}">
+                    <b th:text="${r.code}">ROLE</b> <span th:text="${r.name}">이름</span>
+                    <small th:text="${#strings.listJoin(r.permissions, ', ')}">권한</small>
+                </label>
+            </fieldset>
+            <p class="note">작업자에게 없는 권한이 새로 생기는 연결은 거부됩니다. 권한을 관리하는 관리자가 0명이 되는 변경도 거부됩니다(LAST_IAM_ADMIN_REQUIRED).</p>
+            <label th:replace="~{admin/layout :: reason('roles-reason')}"></label>
+            <button type="submit">역할 저장</button>
+        </form>
+        <p th:if="${locked}"><span th:text="${#strings.listJoin(g.roleCodes, ', ')}">USER</span></p>
+    </section>
+
+    <section class="panel">
+        <h2>멤버</h2>
+        <p class="note" th:if="${locked}">가입하면 자동으로 들어오고 뺄 수 없습니다. 목록은 표시하지 않습니다.</p>
+        <form th:unless="${locked}" method="post" th:action="@{/admin/groups/{id}/members(id=${g.id})}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${g.version}">
+            <table>
+                <thead><tr><th>남기기</th><th>닉네임</th><th>이메일(가림)</th><th>상태</th></tr></thead>
+                <tbody>
+                <tr th:each="m : ${detail.members}">
+                    <td><input type="checkbox" name="keep" th:value="${m.userId}" checked
+                               th:attr="aria-label=${m.nickname + ' 남기기'}"></td>
+                    <td th:text="${m.nickname}">닉네임</td>
+                    <td th:text="${m.maskedEmail}">ga***@example.com</td>
+                    <td><span class="status" th:classappend="${'st-' + m.accountStatus}" th:text="${m.accountStatus}">ACTIVE</span></td>
+                </tr>
+                <tr th:if="${detail.members.isEmpty()}"><td colspan="4" class="empty">멤버가 없습니다.</td></tr>
+                </tbody>
+            </table>
+            <p class="note" th:if="${detail.membersTruncated}">멤버가 많아 일부만 보입니다. 이 그룹은 여기서 일괄 교체하지 마세요.</p>
+            <label for="additions">더할 사용자 (한 줄에 하나: 이메일 전체 또는 닉네임)
+                <textarea id="additions" name="additions" rows="3" placeholder="op_park&#10;someone@example.com"></textarea></label>
+            <p class="note">체크를 푼 멤버는 빠집니다. 작업자에게 없는 권한을 가진 그룹에는 사람을 넣을 수 없습니다.</p>
+            <label th:replace="~{admin/layout :: reason('members-reason')}"></label>
+            <button type="submit" th:disabled="${detail.membersTruncated}">멤버 저장</button>
+        </form>
+    </section>
+
+    <section class="panel" th:unless="${g.builtIn}">
+        <h2>그룹 삭제</h2>
+        <form method="post" th:action="@{/admin/groups/{id}/delete(id=${g.id})}" data-confirm="이 그룹을 지울까요? 되돌릴 수 없습니다.">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${g.version}">
+            <p class="note">멤버가 있는 그룹은 지울 수 없습니다.</p>
+            <label th:replace="~{admin/layout :: reason('delete-reason')}"></label>
+            <button type="submit" class="danger">삭제</button>
+        </form>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

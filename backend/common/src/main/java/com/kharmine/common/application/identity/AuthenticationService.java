@@ -1,0 +1,103 @@
+package com.kharmine.common.application.identity;
+
+import com.kharmine.common.domain.error.DomainException;
+import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.identity.AccountStatus;
+import com.kharmine.common.domain.identity.EmailAddress;
+import com.kharmine.common.domain.identity.UserAccount;
+import java.time.Clock;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 이메일·비밀번호 확인 (AUTH-03). 사용자 앱과 Admin 로그인이 함께 쓴다.
+ * 실패 문구는 계정 존재 여부와 무관하게 같고, 계정 해시·IP별로 실패 횟수를 제한한다.
+ */
+@Service
+public class AuthenticationService {
+
+    private final UserAccountStore users;
+    private final PasswordHasher hasher;
+    private final LoginRateLimiter limiter;
+    private final Clock clock;
+    /** 없는 계정일 때도 같은 시간이 걸리도록 비교에 쓰는 해시. */
+    private final String decoyHash;
+
+    public AuthenticationService(
+            UserAccountStore users, PasswordHasher hasher, LoginRateLimiter limiter, Clock clock) {
+        this.users = users;
+        this.hasher = hasher;
+        this.limiter = limiter;
+        this.clock = clock;
+        this.decoyHash = hasher.hash(UUID.randomUUID().toString());
+    }
+
+    @Transactional
+    public UserAccount login(String rawEmail, String password, String clientIp) {
+        String emailNormalized;
+        try {
+            emailNormalized = EmailAddress.parse(rawEmail).normalized();
+        } catch (DomainException e) {
+            // 형식이 틀린 이메일도 같은 실패로 취급한다.
+            emailNormalized = rawEmail == null ? "" : rawEmail.strip();
+        }
+        String accountKey = "account:" + OneTimeTokens.sha256Hex(emailNormalized);
+        String ipKey = "ip:" + (clientIp == null ? "unknown" : clientIp);
+        requireNotLimited(accountKey);
+        requireNotLimited(ipKey);
+
+        Optional<UserAccount> found = users.findByEmailNormalized(emailNormalized);
+        String hash = found.map(UserAccount::passwordHash).orElse(null);
+        boolean matches = hasher.matches(password == null ? "" : password, hash == null ? decoyHash : hash);
+        if (found.isEmpty() || hash == null || !matches) {
+            limiter.recordFailure(accountKey);
+            limiter.recordFailure(ipKey);
+            throw invalidCredentials();
+        }
+
+        UserAccount user = found.get();
+        // 비밀번호가 맞은 뒤에만 상태를 알려 준다. 비밀번호를 모르는 사람은 계정 존재 여부를 알 수 없다.
+        switch (user.status()) {
+            case ACTIVE -> {
+            }
+            case PENDING_VERIFICATION -> throw new DomainException(
+                    ErrorCode.EMAIL_NOT_VERIFIED, "이메일 확인이 필요합니다. 확인 메일의 링크를 눌러 주세요.");
+            case SUSPENDED -> throw new DomainException(ErrorCode.ACCOUNT_SUSPENDED, "이용이 정지된 계정입니다.");
+            default -> throw invalidCredentials();
+        }
+        users.recordLogin(user.id(), clock.instant());
+        return user;
+    }
+
+    /** 이미 로그인한 사용자의 비밀번호 재확인(재인증·비밀번호 변경). */
+    @Transactional(readOnly = true)
+    public void verifyPassword(UUID userId, String password) {
+        String accountKey = "reauth:" + userId;
+        requireNotLimited(accountKey);
+        UserAccount user = users.findById(userId)
+                .filter(account -> account.status() == AccountStatus.ACTIVE)
+                .orElseThrow(AuthenticationService::invalidCredentials);
+        if (user.passwordHash() == null || !hasher.matches(password == null ? "" : password, user.passwordHash())) {
+            limiter.recordFailure(accountKey);
+            throw invalidCredentials();
+        }
+    }
+
+    private void requireNotLimited(String key) {
+        OptionalLong retryAfter = limiter.retryAfterSeconds(key);
+        if (retryAfter.isPresent()) {
+            throw new DomainException(
+                    ErrorCode.RATE_LIMITED,
+                    "시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+                    Map.of("retryAfterSeconds", Long.toString(retryAfter.getAsLong())));
+        }
+    }
+
+    private static DomainException invalidCredentials() {
+        return new DomainException(ErrorCode.INVALID_CREDENTIALS, "이메일 또는 비밀번호가 올바르지 않습니다.");
+    }
+}

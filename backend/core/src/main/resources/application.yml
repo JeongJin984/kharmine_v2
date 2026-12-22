@@ -5,18 +5,29 @@ spring:
     import: classpath:kharmine-common.yml
   autoconfigure:
     exclude:
-      # 임시 비밀번호를 가진 기본 사용자를 만들지 않는다. 인증 수단은 M1에서 추가한다.
+      # 임시 비밀번호를 가진 기본 사용자를 만들지 않는다. 로그인은 SessionController가 직접 처리한다.
       - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   session:
+    # 유휴 만료. 절대 만료는 kharmine.auth.session-absolute-timeout (SPEC 5장).
     timeout: ${SESSION_IDLE_TIMEOUT:30m}
     jdbc:
       initialize-schema: never
+  mail:
+    # 로컬은 Mailpit. 확인·재설정 메일만 보낸다.
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
   mvc:
     problemdetails:
       enabled: false
 
+kharmine:
+  auth:
+    session-absolute-timeout: ${SESSION_ABSOLUTE_TIMEOUT:12h}
+
 server:
   port: 8080
+  # 신뢰한 프록시 뒤에서만 native로 바꾼다. 기본은 프록시 IP 헤더를 믿지 않는다 (SPEC 5장).
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
   error:
     include-message: never
     include-stacktrace: never
@@ -41,3 +52,7 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    mail:
+      # 상태 확인이 SMTP 서버에 접속하지 않게 한다.
+      enabled: false

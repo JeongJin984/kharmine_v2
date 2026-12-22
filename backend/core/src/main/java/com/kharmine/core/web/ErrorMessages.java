@@ -3,7 +3,7 @@ package com.kharmine.core.web;
 import com.kharmine.common.domain.error.ErrorCode;
 import org.springframework.http.HttpStatus;
 
-/** 공통 오류 코드의 HTTP 상태·기본 문구 (REST_API 3장). */
+/** 오류 코드의 HTTP 상태·기본 문구 (REST_API 3장). */
 public final class ErrorMessages {
 
     private ErrorMessages() {
@@ -11,9 +11,15 @@ public final class ErrorMessages {
 
     public static HttpStatus status(ErrorCode code) {
         return switch (code) {
-            case AUTHENTICATION_REQUIRED -> HttpStatus.UNAUTHORIZED;
-            case FORBIDDEN, CSRF_INVALID -> HttpStatus.FORBIDDEN;
+            case AUTHENTICATION_REQUIRED, INVALID_CREDENTIALS -> HttpStatus.UNAUTHORIZED;
+            case FORBIDDEN, CSRF_INVALID, REAUTHENTICATION_REQUIRED, EMAIL_NOT_VERIFIED, ACCOUNT_SUSPENDED ->
+                HttpStatus.FORBIDDEN;
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case LAST_IAM_ADMIN_REQUIRED, NICKNAME_CONFLICT -> HttpStatus.CONFLICT;
+            case VERSION_CONFLICT -> HttpStatus.PRECONDITION_FAILED;
+            case PRECONDITION_REQUIRED -> HttpStatus.PRECONDITION_REQUIRED;
+            case TOKEN_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
             case PROVIDER_NOT_IMPLEMENTED -> HttpStatus.NOT_IMPLEMENTED;
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
             case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
@@ -23,9 +29,19 @@ public final class ErrorMessages {
     public static String defaultMessage(ErrorCode code) {
         return switch (code) {
             case AUTHENTICATION_REQUIRED -> "로그인이 필요합니다.";
+            case INVALID_CREDENTIALS -> "이메일 또는 비밀번호가 올바르지 않습니다.";
             case FORBIDDEN -> "이 기능을 사용할 권한이 없습니다.";
             case CSRF_INVALID -> "요청을 확인하지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.";
+            case REAUTHENTICATION_REQUIRED -> "비밀번호를 다시 확인해 주세요.";
+            case EMAIL_NOT_VERIFIED -> "이메일 확인이 필요합니다. 확인 메일의 링크를 눌러 주세요.";
+            case ACCOUNT_SUSPENDED -> "이용이 정지된 계정입니다.";
             case RESOURCE_NOT_FOUND -> "요청한 항목을 찾을 수 없습니다.";
+            case LAST_IAM_ADMIN_REQUIRED -> "권한을 관리할 수 있는 관리자가 한 명은 남아 있어야 합니다.";
+            case NICKNAME_CONFLICT -> "이미 사용 중인 닉네임입니다.";
+            case VERSION_CONFLICT -> "다른 곳에서 먼저 바뀌었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.";
+            case PRECONDITION_REQUIRED -> "변경하려는 버전을 함께 보내야 합니다.";
+            case TOKEN_INVALID -> "링크가 만료되었거나 이미 사용되었습니다. 새 메일을 요청해 주세요.";
+            case RATE_LIMITED -> "시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.";
             case PROVIDER_NOT_IMPLEMENTED -> "이 시세 제공자는 아직 연동되지 않았습니다.";
             case INVALID_REQUEST -> "요청 형식이 올바르지 않습니다.";
             case INTERNAL_ERROR -> "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";

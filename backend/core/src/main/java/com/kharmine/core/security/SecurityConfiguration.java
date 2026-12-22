@@ -1,31 +1,61 @@
 package com.kharmine.core.security;
 
+import com.kharmine.common.application.identity.AccountService;
+import com.kharmine.common.application.identity.SessionService;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.security.AccountStateFilter;
 import com.kharmine.core.web.ApiErrorWriter;
+import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfException;
 
 /**
- * 인증 경계 (M0). 기본은 전부 거부이고 로그인 수단은 아직 없다. 가입·로그인·CSRF 토큰 발급은 M1에서 추가한다.
- * CSRF는 SPA라고 끄지 않는다 (ARCH 10장).
+ * 사용자 API의 인증 경계. 기본은 전부 거부이고, 로그인 전 엔드포인트만 열어 둔다 (REST_API 2.1).
+ * 세션 쿠키로만 인증하며 CSRF는 SPA라고 끄지 않는다 (ARCH 10장).
  */
 @Configuration(proxyBeanMethods = false)
-// migrate 프로필은 웹 없이 뜬다.
+// migrate·seed 프로필은 웹 없이 뜬다.
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class SecurityConfiguration {
 
+    private static final String API = "/api/v1";
+
     @Bean
-    SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiErrorWriter errors) throws Exception {
-        http.authorizeHttpRequests(auth -> auth
+    SecurityFilterChain apiSecurityFilterChain(
+            HttpSecurity http,
+            ApiErrorWriter errors,
+            SecurityContextRepository contexts,
+            AccountService accounts,
+            SessionService sessions,
+            Clock clock)
+            throws Exception {
+        http.securityContext(context -> context.securityContextRepository(contexts))
+                .authorizeHttpRequests(auth -> auth
                         // 컨테이너 상태 확인용. 상세 정보는 노출하지 않는다(application.yml).
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, API + "/csrf-token").permitAll()
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                API + "/users",
+                                API + "/email-verifications",
+                                API + "/email-verification-requests",
+                                API + "/sessions",
+                                API + "/password-reset-requests",
+                                API + "/password-resets")
+                        .permitAll()
                         .anyRequest().authenticated())
+                // 필터 빈으로 등록하지 않고 이 체인 안에서만 돈다(보안 컨텍스트가 채워진 뒤여야 한다).
+                .addFilterBefore(
+                        new AccountStateFilter(accounts, sessions, clock), AnonymousAuthenticationFilter.class)
                 .csrf(Customizer.withDefaults())
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

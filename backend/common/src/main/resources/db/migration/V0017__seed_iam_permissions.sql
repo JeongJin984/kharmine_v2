@@ -1,0 +1,28 @@
+-- 권한 코드 (admin SPEC A1). 고정 목록이며 관리 화면에서 만들 수 없다. 다시 실행해도 중복되지 않는다.
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('account:read:own', '본인 계좌 조회');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('account:manage:own', '본인 계좌 만들기·보관·삭제');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('transaction:read:own', '본인 거래 조회');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('transaction:write:own', '본인 거래 입력·정정·삭제');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('portfolio:read:own', '본인 포트폴리오 조회');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('portfolio:write:own', '본인 포트폴리오·배정·계획·리포트 변경');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('block:manage:own', '본인 차단 목록 관리');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('badge:manage:own', '본인 라벨 공개 설정');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('post:read', '커뮤니티 글 읽기');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('post:create', '글 쓰기');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('post:update:own', '본인 글 수정');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('post:delete:own', '본인 글 삭제');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('comment:create', '댓글 쓰기');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('comment:update:own', '본인 댓글 수정');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('comment:delete:own', '본인 댓글 삭제');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('community-report:create', '신고하기');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('admin:access', 'Admin 화면 접근');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('user:read', '사용자 목록·상세 조회(금융정보 없음)');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('user:suspend', '사용자 정지·해제');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('session:read:any', '활성 세션 조회');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('session:revoke:any', '세션 종료');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('community:moderate', '신고 처리·숨김·복구·커뮤니티 제한');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('batch:read', '작업·스케줄·시세 현황 조회');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('batch:run', '작업 수동 실행·재시작·중지·취소');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('batch:configure', '스케줄·시세 설정 변경, 종목 매핑');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('iam:manage', '그룹·역할·멤버 관리');
+INSERT IGNORE INTO iam_permission (code, description) VALUES ('audit:read', '감사 로그 조회');

@@ -24,7 +24,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DomainException.class)
     ResponseEntity<Object> handleDomain(DomainException ex, HttpServletRequest request) {
-        return ResponseEntity.status(ErrorMessages.status(ex.code()))
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(ErrorMessages.status(ex.code()));
+        String retryAfter = ex.details().get("retryAfterSeconds");
+        if (ex.code() == ErrorCode.RATE_LIMITED && retryAfter != null) {
+            response.header(HttpHeaders.RETRY_AFTER, retryAfter);
+        }
+        return response
                 .body(ApiErrorResponse.of(ex.code(), ex.getMessage(), ex.details(), RequestIdFilter.current(request)));
     }
 

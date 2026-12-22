@@ -1,24 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { linkFromMail } from "./helpers";
 
 // 가입 → 메일 확인 → 로그인 → 세션 확인 → 로그아웃 (AT-01, S01·S13). 메일은 로컬 Mailpit에서 읽는다.
-const MAILPIT = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
-
-async function linkFromMail(request: APIRequestContext, to: string, pathPrefix: string): Promise<string> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const search = await request.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:${to}` } });
-    const messages = ((await search.json()) as { messages: { ID: string }[] }).messages;
-    for (const summary of messages) {
-      const message = (await (await request.get(`${MAILPIT}/api/v1/message/${summary.ID}`)).json()) as { Text: string };
-      const match = message.Text.match(new RegExp(`https?://\\S+${pathPrefix}#token=\\S+`));
-      if (match) {
-        return match[0];
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error(`No mail with a ${pathPrefix} link arrived`);
-}
 
 test("sign up, confirm by mail, log in, see own session, log out", async ({ page, request }) => {
   const id = randomBytes(4).toString("hex");

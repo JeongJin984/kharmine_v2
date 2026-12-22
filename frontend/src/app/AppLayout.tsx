@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useNavigate } from "react-router";
 import { logout } from "../api/auth";
 import { errorMessage } from "../features/auth/formHelpers";
 import { ME_QUERY_KEY, useMe } from "../features/auth/useMe";
+import { DemoPriceBanner } from "../shared/MarketBar";
 
 /**
  * 로그인한 사용자용 틀. 로그인하지 않았으면 로그인 화면으로 보낸다.
@@ -47,11 +48,16 @@ export function AppLayout() {
 
   return (
     <>
+      <DemoPriceBanner />
       <header className="app-header">
         <Link to="/" className="brand">
           Kharmine
         </Link>
         <nav aria-label="주 메뉴">
+          <Link to="/">대시보드</Link>
+          <Link to="/accounts">계좌</Link>
+          <Link to="/assets">자산</Link>
+          <Link to="/transactions">거래내역</Link>
           <Link to="/settings/security">보안 설정</Link>
         </nav>
         <span className="who">{me.data.nickname}</span>

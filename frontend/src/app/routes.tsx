@@ -3,7 +3,11 @@ import { LoginPage } from "../features/auth/LoginPage";
 import { PasswordResetPage } from "../features/auth/PasswordResetPage";
 import { SignupPage } from "../features/auth/SignupPage";
 import { VerifyEmailPage } from "../features/auth/VerifyEmailPage";
+import { AccountDetailPage } from "../features/accounts/AccountDetailPage";
+import { AccountsPage } from "../features/accounts/AccountsPage";
+import { AssetsPage } from "../features/assets/AssetsPage";
 import { SecuritySettingsPage } from "../features/settings/SecuritySettingsPage";
+import { TransactionsPage } from "../features/transactions/TransactionsPage";
 import { AppLayout } from "./AppLayout";
 import { HomePage } from "./HomePage";
 import { NotFoundPage } from "./NotFoundPage";
@@ -20,6 +24,10 @@ export const routes: RouteObject[] = [
     element: <AppLayout />,
     children: [
       { path: "/", element: <HomePage /> },
+      { path: "/accounts", element: <AccountsPage /> },
+      { path: "/accounts/:accountId", element: <AccountDetailPage /> },
+      { path: "/assets", element: <AssetsPage /> },
+      { path: "/transactions", element: <TransactionsPage /> },
       { path: "/settings/security", element: <SecuritySettingsPage /> },
     ],
   },

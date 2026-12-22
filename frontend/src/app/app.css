@@ -89,3 +89,35 @@ th { font-weight: 500; color: var(--muted); background: #f4f4f1; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* M2: 자산·거래 화면 */
+select, input[type="date"] { font: inherit; padding: 8px 10px; border: 1px solid #bdbdb6; border-radius: 6px; background: #fff; }
+input[type="checkbox"], input[type="radio"] { width: auto; }
+label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 14px; margin-right: 12px; }
+fieldset { border: none; padding: 0; margin: 0; }
+legend { font-size: 13px; color: var(--muted); padding: 0; }
+h3 { font-size: 15px; margin: 0 0 8px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); font-size: 13px; }
+.empty { padding: 16px; background: #fff; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 16px; }
+.form-grid > div { display: flex; flex-direction: column; gap: 4px; }
+.form-grid .wide { grid-column: 1 / -1; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.actions button { margin-top: 0; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; margin: 12px 0; }
+.tabs { display: flex; gap: 6px; margin: 16px 0 10px; }
+.tabs button { margin-top: 0; background: #fff; color: var(--accent); }
+.tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+.market-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 12px; margin: 12px 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+.market-bar button { margin-top: 0; }
+.market-progress { color: var(--muted); }
+.demo-banner { margin: 0; padding: 6px 16px; background: #fff4d6; border-bottom: 1px solid #e2c66b; color: #5a4300; font-size: 13px; text-align: center; }
+.summary-line { font-size: 16px; margin: 8px 0; }
+.choices { list-style: none; margin: 4px 0 0; padding: 0; }
+.choices li { padding: 4px 0; }
+.picked { margin: 0; padding: 8px 0; }
+details.group { background: #fff; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 8px 12px; }
+details.group summary { cursor: pointer; }
+@media print { .app-header, .market-bar button { display: none; } }

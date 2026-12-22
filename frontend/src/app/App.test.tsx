@@ -27,6 +27,35 @@ function renderAt(path: string) {
   return router;
 }
 
+const SUMMARY = {
+  totalValueKrw: null,
+  knownValueKrw: "1000000.0000000000",
+  calculationStatus: "INCOMPLETE",
+  freshness: "MISSING",
+  priceSource: "MOCK",
+  unknownAssetSlotIds: ["slot-1"],
+};
+
+/** 로그인한 사용자의 첫 화면이 부르는 API들의 기본 응답. */
+function signedInHome(call: RecordedCall): Response | undefined {
+  if (call.path === "/me") {
+    return ok(ME);
+  }
+  if (call.path === "/market-data/status") {
+    return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "MISSING", refreshButtonCooldownSeconds: 30 });
+  }
+  if (call.method === "POST" && call.path === "/market-data/refreshes") {
+    return ok({ refreshId: "r-1", status: "DONE", targetCount: 0, updatedCount: 0, failedCount: 0, skippedCount: 0 }, 202);
+  }
+  if (call.path.startsWith("/assets")) {
+    return ok({ view: "ACCOUNT", valuedAt: "2026-12-21T15:05:00Z", items: [], instruments: [], filteredSubtotal: SUMMARY, unfilteredSummary: SUMMARY });
+  }
+  if (call.path.startsWith("/accounts")) {
+    return ok({ items: [], nextCursor: null });
+  }
+  return undefined;
+}
+
 const notSignedIn = (call: RecordedCall) =>
   call.path === "/me" ? apiError(401, "AUTHENTICATION_REQUIRED", "로그인이 필요합니다.") : undefined;
 
@@ -46,11 +75,24 @@ describe("navigation", () => {
   });
 
   it("shows the home page with the nickname when signed in", async () => {
-    stubApi((call) => (call.path === "/me" ? ok(ME) : undefined));
+    const api = stubApi(signedInHome);
     renderAt("/");
 
     expect(await screen.findByRole("heading", { name: "제이 님, 환영합니다" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "로그아웃" })).toBeInTheDocument();
+    // 모의 시세 환경에서는 데모 배너가 항상 보인다.
+    expect(await screen.findByText("데모 시세 — 실제 가격이 아닙니다")).toBeInTheDocument();
+    // 가격이 없으면 0원이 아니라 "계산 불가"와 확인된 금액만 보여 준다.
+    expect((await screen.findAllByText(/계산 불가/)).length).toBeGreaterThan(0);
+    expect(screen.getByText(/확인된 금액 1,000,000원/)).toBeInTheDocument();
+    expect(screen.queryByText(/^0원$/)).not.toBeInTheDocument();
+    // 화면을 열 때 이 화면 범위의 시세 갱신을 요청한다.
+    await waitFor(() =>
+      expect(api.calls.find((call) => call.path === "/market-data/refreshes")?.body).toEqual({
+        scope: "DASHBOARD",
+        trigger: "PAGE_OPEN",
+      }),
+    );
   });
 
   it("shows a not-found page with a way back for unknown paths", async () => {
@@ -91,6 +133,12 @@ describe("login", () => {
     stubApi((call) => {
       if (call.path === "/me") {
         return signedIn ? ok(ME) : apiError(401, "AUTHENTICATION_REQUIRED", "로그인이 필요합니다.");
+      }
+      if (signedIn && call.path !== "/sessions") {
+        const response = signedInHome(call);
+        if (response) {
+          return response;
+        }
       }
       if (call.method === "POST" && call.path === "/sessions") {
         signedIn = true;

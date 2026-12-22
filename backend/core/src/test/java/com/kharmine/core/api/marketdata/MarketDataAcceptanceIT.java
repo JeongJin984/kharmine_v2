@@ -67,6 +67,12 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
     @Autowired
     ApplicationContext context;
 
+    @Autowired
+    com.kharmine.common.application.portfolio.PortfolioEvaluator evaluator;
+
+    @Autowired
+    com.kharmine.common.application.portfolio.RecalculationRequests recalculations;
+
     TestWorker worker;
 
     @BeforeEach
@@ -78,7 +84,9 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
         jdbc.sql("DELETE FROM price_fetch_inflight").update();
         jdbc.sql("DELETE FROM price_current").update();
         jdbc.sql("DELETE FROM fx_current").update();
-        worker = new TestWorker(queue, marketData, ids, clock);
+        // 다른 테스트의 포트폴리오가 같은 종목을 갖고 있으면 시세 갱신 뒤 재계산 작업이 섞인다.
+        jdbc.sql("UPDATE portfolio_allocation SET valid_to = valid_from WHERE valid_to IS NULL").update();
+        worker = new TestWorker(queue, marketData, ids, clock, evaluator, recalculations);
     }
 
     private static Map<String, Object> refreshBody(String scope, String trigger) {

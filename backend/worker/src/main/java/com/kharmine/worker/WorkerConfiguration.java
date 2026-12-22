@@ -2,6 +2,8 @@ package com.kharmine.worker;
 
 import com.kharmine.common.application.jobs.JobQueue;
 import com.kharmine.common.application.jobs.LightweightTaskRunner;
+import com.kharmine.common.application.portfolio.PortfolioEvaluator;
+import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.jobs.SchedulePlanner;
 import com.kharmine.common.application.jobs.ScheduleStore;
 import com.kharmine.common.application.marketdata.InstrumentSynchronizer;
@@ -78,8 +80,9 @@ public class WorkerConfiguration {
 
     @Bean
     LightweightTaskRunner lightweightTaskRunner(
-            JobQueue queue, PriceFetcher fetcher, Clock clock, WorkerIdentity identity) {
-        return new LightweightTaskRunner(queue, fetcher, clock, identity.id());
+            JobQueue queue, PriceFetcher fetcher, PortfolioEvaluator evaluator, RecalculationRequests recalculations,
+            Clock clock, WorkerIdentity identity) {
+        return new LightweightTaskRunner(queue, fetcher, evaluator, recalculations, clock, identity.id());
     }
 
     @Bean

@@ -16,16 +16,19 @@ public final class ErrorMessages {
                 HttpStatus.FORBIDDEN;
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case LAST_IAM_ADMIN_REQUIRED, NICKNAME_CONFLICT, IDEMPOTENCY_KEY_REUSED, JOB_ALREADY_RUNNING,
-                    ACCOUNT_ARCHIVED ->
+                    ACCOUNT_ARCHIVED, ALLOCATION_CONFLICT, PORTFOLIO_ARCHIVED, TAG_CONFLICT ->
                 HttpStatus.CONFLICT;
             case VERSION_CONFLICT -> HttpStatus.PRECONDITION_FAILED;
             case PRECONDITION_REQUIRED -> HttpStatus.PRECONDITION_REQUIRED;
-            case TOKEN_INVALID, ACCOUNT_LIMIT_EXCEEDED, NEGATIVE_HOLDING, NO_ELIGIBLE_TARGETS ->
+            case TOKEN_INVALID, ACCOUNT_LIMIT_EXCEEDED, NEGATIVE_HOLDING, NO_ELIGIBLE_TARGETS,
+                    TARGET_WEIGHT_SUM_INVALID, UNSUPPORTED_ASSET_BASIS, HISTORICAL_INPUT_UNAVAILABLE, REPORT_INVALID,
+                    REPORT_LIMIT_EXCEEDED, TAG_LIMIT_EXCEEDED, PORTFOLIO_LIMIT_EXCEEDED ->
                 HttpStatus.UNPROCESSABLE_CONTENT;
             case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
             case PROVIDER_NOT_IMPLEMENTED -> HttpStatus.NOT_IMPLEMENTED;
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
-            case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case INTERNAL_ERROR, REPORT_INTEGRITY_FAILED -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case REPORT_STORAGE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }
 
@@ -47,6 +50,18 @@ public final class ErrorMessages {
             case ACCOUNT_LIMIT_EXCEEDED -> "활성 계좌는 20개까지 만들 수 있습니다.";
             case NEGATIVE_HOLDING -> "보유 수량보다 많이 줄일 수 없습니다.";
             case NO_ELIGIBLE_TARGETS -> "실행할 대상이 없습니다.";
+            case ALLOCATION_CONFLICT -> "이미 다른 포트폴리오에 배정된 자산입니다.";
+            case PORTFOLIO_ARCHIVED -> "보관된 포트폴리오는 바꿀 수 없습니다.";
+            case TAG_CONFLICT -> "같은 이름의 태그가 이미 있습니다.";
+            case TARGET_WEIGHT_SUM_INVALID -> "목표 비중의 합계는 100%여야 합니다.";
+            case UNSUPPORTED_ASSET_BASIS -> "평가할 수 없는 자산입니다.";
+            case HISTORICAL_INPUT_UNAVAILABLE -> "그 시점의 자료가 없어 다시 계산할 수 없습니다.";
+            case REPORT_INVALID -> "리포트 내용을 확인해 주세요.";
+            case REPORT_LIMIT_EXCEEDED -> "포트폴리오마다 추가 리포트는 100개까지 만들 수 있습니다.";
+            case TAG_LIMIT_EXCEEDED -> "태그 수 한도를 넘었습니다.";
+            case PORTFOLIO_LIMIT_EXCEEDED -> "포트폴리오는 20개까지 만들 수 있습니다.";
+            case REPORT_INTEGRITY_FAILED -> "리포트 파일을 확인하지 못해 본문을 표시할 수 없습니다.";
+            case REPORT_STORAGE_UNAVAILABLE -> "리포트 저장소에 연결할 수 없습니다. 잠시 후 다시 시도하세요.";
             case VERSION_CONFLICT -> "다른 곳에서 먼저 바뀌었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.";
             case PRECONDITION_REQUIRED -> "변경하려는 버전을 함께 보내야 합니다.";
             case TOKEN_INVALID -> "링크가 만료되었거나 이미 사용되었습니다. 새 메일을 요청해 주세요.";

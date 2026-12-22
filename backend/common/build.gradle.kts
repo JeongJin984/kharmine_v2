@@ -15,6 +15,14 @@ dependencies {
     api("tools.jackson.core:jackson-databind")
     // Argon2id 구현 (spring-security-crypto가 요구). Boot BOM 밖이라 버전을 고정한다 (docs/dependencies.md).
     implementation("org.bouncycastle:bcprov-jdk18on:${rootProject.extra["bouncyCastleVersion"]}")
+    // 리포트 본문 저장(S3). Boot BOM 밖이라 AWS BOM으로 버전을 고정한다 (docs/dependencies.md).
+    // HTTP 클라이언트는 JDK 것 하나만 싣는다(Apache·Netty 클라이언트 제외).
+    implementation(platform("software.amazon.awssdk:bom:${rootProject.extra["awsSdkVersion"]}"))
+    implementation("software.amazon.awssdk:s3") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+    }
+    implementation("software.amazon.awssdk:url-connection-client")
     runtimeOnly("org.flywaydb:flyway-mysql")
     runtimeOnly("com.mysql:mysql-connector-j")
 

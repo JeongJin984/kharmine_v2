@@ -58,7 +58,8 @@ public class BatchTaskLauncher {
             Clock clock,
             WorkerIdentity identity,
             @Qualifier(BatchJobsConfiguration.PRICE_SYNC_JOB) Job priceSyncJob,
-            @Qualifier(BatchJobsConfiguration.INSTRUMENT_SYNC_JOB) Job instrumentSyncJob) {
+            @Qualifier(BatchJobsConfiguration.INSTRUMENT_SYNC_JOB) Job instrumentSyncJob,
+            @Qualifier(BatchJobsConfiguration.REPORT_STORAGE_GC_JOB) Job reportStorageGcJob) {
         this.queue = queue;
         this.leases = leases;
         this.jobOperator = jobOperator;
@@ -66,7 +67,10 @@ public class BatchTaskLauncher {
         this.running = running;
         this.clock = clock;
         this.workerId = identity.id();
-        this.jobs = Map.of(JobType.PRICE_SYNC, priceSyncJob, JobType.INSTRUMENT_SYNC, instrumentSyncJob);
+        this.jobs = Map.of(
+                JobType.PRICE_SYNC, priceSyncJob,
+                JobType.INSTRUMENT_SYNC, instrumentSyncJob,
+                JobType.REPORT_STORAGE_GC, reportStorageGcJob);
     }
 
     /** @return 대상을 하나 처리했으면 true. 가져올 것이 없거나 업무 잠금 때문에 미뤘으면 false */

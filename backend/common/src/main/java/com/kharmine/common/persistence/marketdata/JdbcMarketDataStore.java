@@ -113,7 +113,17 @@ class JdbcMarketDataStore implements MarketDataStore {
 
     @Override
     public Set<UUID> allHeldInstrumentIds() {
-        return heldInstrumentIds(null, null);
+        Set<UUID> ids = new java.util.LinkedHashSet<>(heldInstrumentIds(null, null));
+        // 현재 계획의 목표에만 있는 종목도 받는다(목표만 있는 항목 표시). 사용자 정보는 결과에 없다.
+        jdbc.sql("""
+                        SELECT DISTINCT t.instrument_id
+                        FROM portfolio p JOIN portfolio_target t ON t.plan_version_id = p.current_plan_version_id
+                        WHERE p.status <> 'ARCHIVED' AND t.instrument_id IS NOT NULL
+                        """)
+                .query(byte[].class)
+                .list()
+                .forEach(row -> ids.add(UuidV7.fromBytes(row)));
+        return ids;
     }
 
     @Override

@@ -9,7 +9,11 @@ import com.kharmine.common.application.jobs.JobQueue.RequestView;
 import com.kharmine.common.application.jobs.JobQueue.TriggerSource;
 import com.kharmine.common.application.ledger.LedgerStore;
 import com.kharmine.common.application.marketdata.MarketDataStore.MarketStatus;
+import com.kharmine.common.application.portfolio.PortfolioStore;
+import com.kharmine.common.application.portfolio.SnapshotStore;
+import com.kharmine.common.application.portfolio.SnapshotStore.AllocatedHolding;
 import com.kharmine.common.application.support.Ids;
+import com.kharmine.common.domain.valuation.AssetValuation;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import java.time.Clock;
@@ -48,11 +52,17 @@ public class MarketDataRequestService {
     private final JobQueue queue;
     private final MarketDataStore store;
     private final LedgerStore ledger;
+    private final PortfolioStore portfolios;
+    private final SnapshotStore snapshots;
     private final Ids ids;
     private final Clock clock;
 
-    public MarketDataRequestService(JobQueue queue, MarketDataStore store, LedgerStore ledger, Ids ids, Clock clock) {
+    public MarketDataRequestService(
+            JobQueue queue, MarketDataStore store, LedgerStore ledger, PortfolioStore portfolios,
+            SnapshotStore snapshots, Ids ids, Clock clock) {
         this.queue = queue;
+        this.portfolios = portfolios;
+        this.snapshots = snapshots;
         this.store = store;
         this.ledger = ledger;
         this.ids = ids;
@@ -68,6 +78,7 @@ public class MarketDataRequestService {
             throw invalid("trigger", "trigger는 PAGE_OPEN 또는 BUTTON이어야 합니다.");
         }
         UUID accountId = null;
+        UUID portfolioId = null;
         switch (scope) {
             case DASHBOARD, ASSETS -> {
                 if (targetId != null) {
@@ -84,10 +95,19 @@ public class MarketDataRequestService {
                                 ErrorCode.RESOURCE_NOT_FOUND, "요청한 항목을 찾을 수 없습니다."));
                 accountId = targetId;
             }
-            case PORTFOLIO -> throw invalid("scope", "포트폴리오 범위의 시세 갱신은 아직 지원하지 않습니다.");
+            case PORTFOLIO -> {
+                if (targetId == null) {
+                    throw invalid("targetId", "포트폴리오를 지정해 주세요.");
+                }
+                // 소유자 조건으로 찾는다. 남의 포트폴리오는 404.
+                portfolios.findPortfolio(targetId, userId)
+                        .orElseThrow(() -> new DomainException(
+                                ErrorCode.RESOURCE_NOT_FOUND, "요청한 항목을 찾을 수 없습니다."));
+                portfolioId = targetId;
+            }
         }
         Instant now = clock.instant();
-        String scopeKey = scope.name() + (accountId == null ? "" : ":" + accountId);
+        String scopeKey = scope.name() + (targetId == null ? "" : ":" + targetId);
 
         if (trigger == TriggerSource.BUTTON) {
             // 갱신 버튼은 사용자당 정해진 간격(기본 30초)에 한 번.
@@ -111,8 +131,26 @@ public class MarketDataRequestService {
         }
 
         // 종목·통화만 담는다. 사용자·계좌·수량은 작업 파라미터에 넣지 않는다(제공자에게 갈 정보가 아니다).
-        Set<UUID> instruments = new TreeSet<>(store.heldInstrumentIds(userId, accountId));
-        Set<String> currencies = new TreeSet<>(store.heldForeignCurrencies(userId, accountId));
+        Set<UUID> instruments = new TreeSet<>();
+        Set<String> currencies = new TreeSet<>();
+        if (portfolioId != null) {
+            // 그 포트폴리오에 배정된 자산과, 현재 계획의 목표 종목(보유하지 않아도 가격을 보여 준다).
+            for (AllocatedHolding holding : snapshots.currentHoldings(portfolioId)) {
+                if (holding.instrumentId() != null) {
+                    instruments.add(holding.instrumentId());
+                }
+                if (!AssetValuation.BASE_CURRENCY.equals(holding.currency())) {
+                    currencies.add(holding.currency());
+                }
+            }
+            instruments.addAll(portfolios.targetInstrumentIds(userId, portfolioId));
+        } else {
+            instruments.addAll(store.heldInstrumentIds(userId, accountId));
+            currencies.addAll(store.heldForeignCurrencies(userId, accountId));
+            if (accountId == null) {
+                instruments.addAll(portfolios.targetInstrumentIds(userId, null));
+            }
+        }
         String parameters = PriceTaskParameters.toJson(scopeKey, instruments, currencies);
         UUID requestId = ids.next();
         queue.enqueue(

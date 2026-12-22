@@ -6,6 +6,7 @@ import com.kharmine.common.application.jobs.JobQueue.RequestView;
 import com.kharmine.common.application.jobs.JobQueue.TriggerSource;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
 import com.kharmine.common.application.marketdata.AssetQueryService;
+import com.kharmine.common.application.marketdata.AssetQueryService.AllocationStatus;
 import com.kharmine.common.application.marketdata.AssetQueryService.AssetRow;
 import com.kharmine.common.application.marketdata.AssetQueryService.Assets;
 import com.kharmine.common.application.marketdata.AssetQueryService.Filter;
@@ -103,7 +104,10 @@ class MarketDataController {
             CalculationStatus calculationStatus,
             Freshness freshness,
             PriceSource priceSource,
-            LocalDate lastEntryDate) {
+            LocalDate lastEntryDate,
+            UUID allocationId,
+            UUID portfolioId,
+            String portfolioName) {
 
         static AssetItem of(AssetRow row) {
             HoldingRow holding = row.holding();
@@ -116,7 +120,10 @@ class MarketDataController {
                     row.price() == null ? null : row.price().asOf(),
                     row.fx() == null ? null : ApiSupport.decimal(row.fx().value()),
                     ApiSupport.decimal(row.valuation().valueKrw()), row.valuation().status(),
-                    row.valuation().freshness(), row.valuation().priceSource(), holding.lastEntryDate());
+                    row.valuation().freshness(), row.valuation().priceSource(), holding.lastEntryDate(),
+                    row.allocation() == null ? null : row.allocation().allocationId(),
+                    row.allocation() == null ? null : row.allocation().portfolioId(),
+                    row.allocation() == null ? null : row.allocation().portfolioName());
         }
     }
 
@@ -160,6 +167,7 @@ class MarketDataController {
             @RequestParam(required = false) String market,
             @RequestParam(required = false) String currency,
             @RequestParam(required = false) String instrumentId,
+            @RequestParam(required = false) String allocationStatus,
             HttpServletRequest request) {
         if (!view.equals("ACCOUNT") && !view.equals("INSTRUMENT")) {
             throw ApiSupport.invalid("view", "view는 ACCOUNT 또는 INSTRUMENT여야 합니다.");
@@ -168,7 +176,8 @@ class MarketDataController {
                 user.userId(),
                 new Filter(
                         ApiSupport.uuid(accountId, "accountId"), blankToNull(institutionLabel), blankToNull(market),
-                        blankToNull(currency), ApiSupport.uuid(instrumentId, "instrumentId")));
+                        blankToNull(currency), ApiSupport.uuid(instrumentId, "instrumentId"),
+                        ApiSupport.enumValue(AllocationStatus.class, allocationStatus, "allocationStatus")));
         boolean byInstrument = view.equals("INSTRUMENT");
         return ApiResponses.of(
                 new AssetsResponse(

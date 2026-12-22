@@ -6,6 +6,7 @@ import com.kharmine.common.application.ledger.LedgerStore.EntryPosition;
 import com.kharmine.common.application.ledger.LedgerStore.EntryRow;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
 import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
+import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
@@ -61,11 +62,13 @@ public class LedgerService {
     }
 
     private final LedgerStore store;
+    private final RecalculationRequests recalculations;
     private final Ids ids;
     private final Clock clock;
 
-    public LedgerService(LedgerStore store, Ids ids, Clock clock) {
+    public LedgerService(LedgerStore store, RecalculationRequests recalculations, Ids ids, Clock clock) {
         this.store = store;
+        this.recalculations = recalculations;
         this.ids = ids;
         this.clock = clock;
     }
@@ -318,6 +321,8 @@ public class LedgerService {
             }
             slotIds.add(slotId);
         }
+        // 바뀐 슬롯이 배정된 포트폴리오의 재계산 요청을 같은 트랜잭션에 저장한다 (SPEC 9장).
+        recalculations.forSlots(slotIds, ownerUserId);
         EntryRow entry = store.findEntry(entryId, ownerUserId).orElseThrow();
         List<HoldingRow> changed = store.holdings(ownerUserId, account.id()).stream()
                 .filter(holding -> slotIds.contains(holding.assetSlotId()))

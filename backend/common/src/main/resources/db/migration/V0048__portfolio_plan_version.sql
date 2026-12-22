@@ -1,0 +1,26 @@
+-- 계획 버전 (DB 6장). 불변. 투자 논리 리포트 본문은 S3에 있고 여기에는 키·해시·목차만 둔다.
+CREATE TABLE portfolio_plan_version (
+    id BINARY(16) NOT NULL,
+    portfolio_id BINARY(16) NOT NULL,
+    version_no INT NOT NULL,
+    effective_from DATETIME(6) NOT NULL,
+    default_tolerance_pp DECIMAL(9,6) NOT NULL,
+    report_title VARCHAR(120) NOT NULL,
+    report_summary VARCHAR(300) NULL,
+    body_object_key VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    body_sha256 CHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    body_chars INT NOT NULL,
+    outline_json JSON NOT NULL,
+    reading_minutes INT NOT NULL,
+    change_reason TEXT NOT NULL,
+    created_by BINARY(16) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    CONSTRAINT pk_portfolio_plan_version PRIMARY KEY (id),
+    CONSTRAINT uq_plan_version_no UNIQUE (portfolio_id, version_no),
+    CONSTRAINT uq_plan_version_body_key UNIQUE (body_object_key),
+    CONSTRAINT fk_plan_version_portfolio FOREIGN KEY (portfolio_id) REFERENCES portfolio (id),
+    CONSTRAINT fk_plan_version_creator FOREIGN KEY (created_by) REFERENCES app_user (id),
+    CONSTRAINT ck_plan_version_title CHECK (CHAR_LENGTH(report_title) BETWEEN 1 AND 120),
+    CONSTRAINT ck_plan_version_chars CHECK (body_chars BETWEEN 0 AND 50000),
+    CONSTRAINT ck_plan_version_tolerance CHECK (default_tolerance_pp BETWEEN 0 AND 100)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -1,0 +1,1323 @@
+package com.kharmine.core.api.portfolio;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.kharmine.common.application.jobs.JobQueue;
+import com.kharmine.common.application.ledger.AssetAccountService;
+import com.kharmine.common.application.marketdata.MarketDataStore;
+import com.kharmine.common.application.portfolio.PortfolioEvaluator;
+import com.kharmine.common.application.portfolio.PortfolioEvaluator.Evaluation;
+import com.kharmine.common.application.portfolio.PortfolioStore;
+import com.kharmine.common.application.portfolio.RecalculationRequests;
+import com.kharmine.common.application.support.Ids;
+import com.kharmine.common.domain.error.DomainException;
+import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.id.UuidV7;
+import com.kharmine.core.support.ApiClient;
+import com.kharmine.core.support.ApiIntegrationTest;
+import com.kharmine.core.support.FakeReportBodyStore;
+import com.kharmine.core.support.LedgerFixture;
+import com.kharmine.core.support.TestWorker;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * M3 포트폴리오·평가 인수 테스트 (TEST 4장): AT-15~24, 26~29, 40, 45, 58, 68~70, 79, 80,
+ * 그리고 계획 발행의 저장소 장애(AT-77 일부)와 계좌 보관 시 배정 종료(AT-35 나머지).
+ * 기준 fixture: 목표 X40/Y30/Z20/현금10, 허용 3%p → 총액 10,000,000, 현재 45/25/20/10, 이탈 +5/−5/0/0.
+ */
+class PortfolioAcceptanceIT extends ApiIntegrationTest {
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    JobQueue queue;
+
+    @Autowired
+    MarketDataStore marketData;
+
+    @Autowired
+    Ids ids;
+
+    @Autowired
+    PortfolioEvaluator evaluator;
+
+    @Autowired
+    RecalculationRequests recalculations;
+
+    @Autowired
+    PortfolioStore portfolioStore;
+
+    @Autowired
+    AssetAccountService accountService;
+
+    @Autowired
+    FakeReportBodyStore storage;
+
+    TestWorker worker;
+
+    @BeforeEach
+    void setUp() {
+        LedgerFixture.ensureInstruments(jdbc);
+        // 가격과 작업 큐는 전 사용자가 함께 쓴다. 다른 테스트가 남긴 것이 섞이지 않게 한다.
+        jdbc.sql("UPDATE job_task SET status = 'CANCELLED' WHERE status IN ('QUEUED', 'RUNNING')").update();
+        jdbc.sql("UPDATE job_request SET status = 'CANCELLED' WHERE status IN ('QUEUED', 'RUNNING')").update();
+        jdbc.sql("DELETE FROM price_fetch_inflight").update();
+        jdbc.sql("DELETE FROM price_current").update();
+        jdbc.sql("DELETE FROM fx_current").update();
+        jdbc.sql("DELETE FROM instrument_mapping_issue WHERE status = 'UNSUPPORTED'").update();
+        storage.resetFaults();
+        worker = new TestWorker(queue, marketData, ids, clock, evaluator, recalculations);
+    }
+
+    // --- 도우미 ---
+
+    /** 사용자 A의 fixture: 계좌 2개, 포트폴리오 1개, 슬롯 4개 배정, 시세 갱신까지. */
+    private record Fixture(
+            ApiClient client, String email, String account1, String account2, String portfolioId,
+            Map<String, String> slotByKey) {
+    }
+
+    private static final String KEY_CASH = "CASH:KRW";
+
+    private static String key(UUID instrument) {
+        return "SECURITY:" + instrument;
+    }
+
+    private Fixture fixture() {
+        String email = verifiedUser();
+        ApiClient client = loggedIn(email);
+        String[] accounts = LedgerFixture.userALedger(client);
+        String portfolioId = createPortfolio(client, "장기 성장");
+        Map<String, String> slots = slots(client);
+        // 계좌1의 KRW 현금(0원)은 배정하지 않는다. fixture는 4개 슬롯이다.
+        List<String> toAllocate = List.of(
+                slots.get(key(LedgerFixture.X)), slots.get(key(LedgerFixture.Y)), slots.get(key(LedgerFixture.Z)),
+                slots.get(accounts[1] + ":" + KEY_CASH));
+        allocateOk(client, portfolioId, toAllocate);
+        refreshPrices(client, portfolioId);
+        return new Fixture(client, email, accounts[0], accounts[1], portfolioId, slots);
+    }
+
+    private static String createPortfolio(ApiClient client, String name) {
+        ApiClient.Response response = client.send(
+                "POST", "/portfolios", Map.of("name", name), Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(201);
+        return response.data().path("portfolioId").asString();
+    }
+
+    /** 종목 슬롯은 항목 키로, 현금 슬롯은 "계좌ID:CASH:통화"로 찾는다. */
+    private static Map<String, String> slots(ApiClient client) {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (JsonNode slot : client.get("/asset-slots").data().path("items")) {
+            String slotId = slot.path("assetSlotId").asString();
+            if (slot.path("kind").asString().equals("CASH")) {
+                result.put(slot.path("accountId").asString() + ":CASH:" + slot.path("currency").asString(), slotId);
+            } else {
+                result.put("SECURITY:" + slot.path("instrumentId").asString(), slotId);
+            }
+        }
+        return result;
+    }
+
+    private static ApiClient.Response allocate(ApiClient client, String portfolioId, List<String> slotIds) {
+        return client.send(
+                "POST", "/portfolios/" + portfolioId + "/allocations", Map.of("assetSlotIds", slotIds),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+    }
+
+    private static void allocateOk(ApiClient client, String portfolioId, List<String> slotIds) {
+        ApiClient.Response response = allocate(client, portfolioId, slotIds);
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(201);
+        assertThat(response.data().path("items")).hasSize(slotIds.size());
+    }
+
+    private void refreshPrices(ApiClient client, String portfolioId) {
+        ApiClient.Response response = client.post(
+                "/market-data/refreshes",
+                Map.of("scope", "PORTFOLIO", "targetId", portfolioId, "trigger", "PAGE_OPEN"));
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(202);
+        worker.drain();
+    }
+
+    private static Map<String, Object> target(String key, String weight) {
+        Map<String, Object> target = new LinkedHashMap<>();
+        target.put("key", key);
+        target.put("targetWeightPct", weight);
+        return target;
+    }
+
+    private static List<Map<String, Object>> fixtureTargets() {
+        return List.of(
+                target(key(LedgerFixture.X), "40"), target(key(LedgerFixture.Y), "30"),
+                target(key(LedgerFixture.Z), "20"), target(KEY_CASH, "10"));
+    }
+
+    private static String draftEtag(ApiClient client, String portfolioId) {
+        return client.get("/portfolios/" + portfolioId + "/plan-draft").etag();
+    }
+
+    private static ApiClient.Response saveDraft(
+            ApiClient client, String portfolioId, List<Map<String, Object>> targets, String title, String markdown,
+            String reason) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("targets", targets);
+        body.put("reportTitle", title);
+        body.put("reportSummary", "요약");
+        body.put("thesisMarkdown", markdown);
+        body.put("changeReason", reason);
+        return client.send(
+                "PUT", "/portfolios/" + portfolioId + "/plan-draft", body,
+                Map.of("If-Match", draftEtag(client, portfolioId)));
+    }
+
+    private static ApiClient.Response publish(ApiClient client, String portfolioId, String etag, String idempotencyKey) {
+        return client.send(
+                "POST", "/portfolios/" + portfolioId + "/plans", null,
+                Map.of("If-Match", etag, "Idempotency-Key", idempotencyKey));
+    }
+
+    /** 초안 저장 + 발행 + 재계산 처리. 발행한 버전 번호를 돌려준다. */
+    private int publishPlan(
+            ApiClient client, String portfolioId, List<Map<String, Object>> targets, String title, String markdown,
+            String reason) {
+        ApiClient.Response saved = saveDraft(client, portfolioId, targets, title, markdown, reason);
+        assertThat(saved.status()).as(saved.body().toString()).isEqualTo(200);
+        ApiClient.Response published =
+                publish(client, portfolioId, saved.etag(), LedgerFixture.key());
+        assertThat(published.status()).as(published.body().toString()).isEqualTo(201);
+        worker.drain();
+        return published.data().path("versionNumber").asInt();
+    }
+
+    private static JsonNode detail(ApiClient client, String portfolioId) {
+        ApiClient.Response response = client.get("/portfolios/" + portfolioId);
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
+        return response.data();
+    }
+
+    private static Map<String, JsonNode> items(JsonNode detail) {
+        Map<String, JsonNode> result = new LinkedHashMap<>();
+        detail.path("items").forEach(item -> result.put(item.path("key").asString(), item));
+        return result;
+    }
+
+    private static void assertDecimal(JsonNode node, String expected) {
+        assertThat(node.isNull()).as("value is null").isFalse();
+        assertThat(new BigDecimal(node.asString())).isEqualByComparingTo(expected);
+    }
+
+    private UUID userId(String email) {
+        return UuidV7.fromBytes(
+                jdbc.sql("SELECT id FROM app_user WHERE email = ?").param(email).query(byte[].class).single());
+    }
+
+    private static <T> List<T> together(List<Callable<T>> calls) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(calls.size());
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<T>> futures = new ArrayList<>();
+            for (Callable<T> call : calls) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return call.call();
+                }));
+            }
+            start.countDown();
+            List<T> results = new ArrayList<>();
+            for (Future<T> future : futures) {
+                results.add(future.get());
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // --- 평가 ---
+
+    @Test
+    void at19_fixtureGivesExpectedWeightsAndDrift() {
+        Fixture f = fixture();
+        // 계획이 없으면 목표·이탈이 없다.
+        JsonNode before = detail(f.client(), f.portfolioId());
+        assertThat(before.path("portfolio").path("status").asString()).isEqualTo("DRAFT");
+        assertThat(before.path("portfolio").path("currentPlan").isNull()).isTrue();
+        assertThat(items(before).get(key(LedgerFixture.X)).path("targetWeightPct").isNull()).isTrue();
+        assertThat(items(before).get(key(LedgerFixture.X)).path("driftState").asString()).isEqualTo("NOT_CALCULABLE");
+
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "장기 성장 계획", "## 투자 목적\n본문", null);
+
+        JsonNode detail = detail(f.client(), f.portfolioId());
+        JsonNode valuation = detail.path("portfolio").path("valuation");
+        assertThat(detail.path("portfolio").path("status").asString()).isEqualTo("ACTIVE");
+        assertDecimal(valuation.path("totalValueKrw"), "10000000");
+        assertThat(valuation.path("calculationStatus").asString()).isEqualTo("COMPLETE");
+        assertThat(valuation.path("freshness").asString()).isEqualTo("FRESH");
+        assertThat(valuation.path("priceSource").asString()).isEqualTo("MOCK");
+        assertThat(valuation.path("outOfBandCount").asInt()).isEqualTo(2);
+        // worker가 같은 입력으로 스냅샷을 만들었다.
+        assertThat(valuation.path("recalculationPending").asBoolean()).isFalse();
+        assertThat(valuation.path("snapshotId").isNull()).isFalse();
+
+        Map<String, JsonNode> items = items(detail);
+        assertThat(items).hasSize(4);
+        JsonNode x = items.get(key(LedgerFixture.X));
+        assertDecimal(x.path("valueKrw"), "4500000");
+        assertDecimal(x.path("targetWeightPct"), "40");
+        assertDecimal(x.path("currentWeightPct"), "45");
+        assertDecimal(x.path("driftPp"), "5");
+        assertDecimal(x.path("tolerancePp"), "3");
+        assertThat(x.path("driftState").asString()).isEqualTo("OUT_OF_BAND");
+        JsonNode y = items.get(key(LedgerFixture.Y));
+        assertDecimal(y.path("currentWeightPct"), "25");
+        assertDecimal(y.path("driftPp"), "-5");
+        assertThat(y.path("driftState").asString()).isEqualTo("OUT_OF_BAND");
+        JsonNode z = items.get(key(LedgerFixture.Z));
+        assertDecimal(z.path("currentWeightPct"), "20");
+        assertDecimal(z.path("driftPp"), "0");
+        assertThat(z.path("driftState").asString()).isEqualTo("IN_BAND");
+        JsonNode cash = items.get(KEY_CASH);
+        assertDecimal(cash.path("currentWeightPct"), "10");
+        assertThat(cash.path("driftState").asString()).isEqualTo("IN_BAND");
+
+        // 저장된 스냅샷도 같은 값이다.
+        String snapshotId = valuation.path("snapshotId").asString();
+        JsonNode snapshot = f.client().get("/portfolios/" + f.portfolioId() + "/snapshots/" + snapshotId).data();
+        assertDecimal(snapshot.path("snapshot").path("totalValueKrw"), "10000000");
+        assertThat(snapshot.path("snapshot").path("planVersionNumber").asInt()).isEqualTo(1);
+        assertThat(snapshot.path("items")).hasSize(4);
+        assertThat(snapshot.path("inputs").path("ALLOCATION").asInt()).isEqualTo(4);
+        assertThat(snapshot.path("inputs").path("PRICE_SNAPSHOT").asInt()).isEqualTo(3);
+
+        // 목록에도 같은 요약이 나온다.
+        JsonNode listed = f.client().get("/portfolios").data().path("items").get(0);
+        assertDecimal(listed.path("valuation").path("totalValueKrw"), "10000000");
+        assertThat(listed.path("currentPlan").path("versionNumber").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void at21_accountFilterNarrowsTheListButNotTheDenominator() {
+        Fixture f = fixture();
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+
+        JsonNode filtered = f.client().get("/portfolios/" + f.portfolioId() + "?accountId=" + f.account1()).data();
+
+        assertThat(filtered.path("partialView").asBoolean()).isTrue();
+        assertThat(filtered.path("holdings")).hasSize(2);
+        Map<String, JsonNode> items = items(filtered);
+        assertThat(items.keySet()).containsExactlyInAnyOrder(key(LedgerFixture.X), key(LedgerFixture.Z));
+        // 비중과 총액은 포트폴리오 전체 기준 그대로다.
+        assertDecimal(items.get(key(LedgerFixture.X)).path("currentWeightPct"), "45");
+        assertDecimal(items.get(key(LedgerFixture.Z)).path("currentWeightPct"), "20");
+        assertDecimal(filtered.path("portfolio").path("valuation").path("totalValueKrw"), "10000000");
+        assertThat(detail(f.client(), f.portfolioId()).path("partialView").asBoolean()).isFalse();
+    }
+
+    @Test
+    void at22_targetOnlyAndHoldingOnlyItemsAreShown() {
+        Fixture f = fixture();
+        // Z는 보유만(목표 없음), USD 종목은 목표만(보유 없음).
+        publishPlan(
+                f.client(), f.portfolioId(),
+                List.of(target(key(LedgerFixture.X), "50"), target(key(LedgerFixture.Y), "30"),
+                        target(key(LedgerFixture.US), "10"), target(KEY_CASH, "10")),
+                "계획", "본문", null);
+
+        Map<String, JsonNode> items = items(detail(f.client(), f.portfolioId()));
+
+        assertThat(items).hasSize(5);
+        JsonNode holdingOnly = items.get(key(LedgerFixture.Z));
+        assertDecimal(holdingOnly.path("targetWeightPct"), "0");
+        assertDecimal(holdingOnly.path("currentWeightPct"), "20");
+        assertDecimal(holdingOnly.path("driftPp"), "20");
+        assertThat(holdingOnly.path("driftState").asString()).isEqualTo("OUT_OF_BAND");
+        JsonNode targetOnly = items.get(key(LedgerFixture.US));
+        assertDecimal(targetOnly.path("valueKrw"), "0");
+        assertDecimal(targetOnly.path("currentWeightPct"), "0");
+        assertDecimal(targetOnly.path("driftPp"), "-10");
+        assertThat(targetOnly.path("symbol").asString()).isEqualTo("KHUS");
+    }
+
+    @Test
+    void at26_oneMissingPriceRemovesTotalAndAllWeights() {
+        Fixture f = fixture();
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        jdbc.sql("DELETE FROM price_current WHERE instrument_id = ?").param(UuidV7.toBytes(LedgerFixture.Y)).update();
+
+        JsonNode detail = detail(f.client(), f.portfolioId());
+        JsonNode valuation = detail.path("portfolio").path("valuation");
+
+        assertThat(valuation.path("totalValueKrw").isNull()).isTrue();
+        assertDecimal(valuation.path("knownValueKrw"), "7500000");
+        assertThat(valuation.path("calculationStatus").asString()).isEqualTo("INCOMPLETE");
+        assertThat(valuation.path("freshness").asString()).isEqualTo("MISSING");
+        assertThat(valuation.path("unknownAssetSlotIds").get(0).asString())
+                .isEqualTo(f.slotByKey().get(key(LedgerFixture.Y)));
+        // 나머지를 100%로 다시 맞추지 않는다. 모든 비중·이탈이 없다.
+        for (JsonNode item : detail.path("items")) {
+            assertThat(item.path("currentWeightPct").isNull()).isTrue();
+            assertThat(item.path("driftPp").isNull()).isTrue();
+            assertThat(item.path("driftState").asString()).isEqualTo("NOT_CALCULABLE");
+        }
+        assertThat(items(detail).get(key(LedgerFixture.Y)).path("valueKrw").isNull()).isTrue();
+        assertDecimal(items(detail).get(key(LedgerFixture.X)).path("valueKrw"), "4500000");
+    }
+
+    @Test
+    void at27_failedRefreshKeepsLastPriceAndMarksUnverified() {
+        Fixture f = fixture();
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        marketData.markPriceFailure(LedgerFixture.X, clock.instant().plusSeconds(1));
+        clock.advance(Duration.ofSeconds(2));
+
+        JsonNode detail = detail(f.client(), f.portfolioId());
+
+        // 0원이 되지 않고 마지막 가격으로 계산한다.
+        assertDecimal(detail.path("portfolio").path("valuation").path("totalValueKrw"), "10000000");
+        assertThat(detail.path("portfolio").path("valuation").path("freshness").asString()).isEqualTo("STALE");
+        JsonNode x = items(detail).get(key(LedgerFixture.X));
+        assertDecimal(x.path("driftPp"), "5");
+        assertThat(x.path("driftState").asString()).isEqualTo("UNVERIFIED");
+        assertThat(items(detail).get(key(LedgerFixture.Y)).path("driftState").asString()).isEqualTo("OUT_OF_BAND");
+    }
+
+    @Test
+    void at28_emptyPortfolioIsZeroValueWithoutWeights() {
+        String email = verifiedUser();
+        ApiClient client = loggedIn(email);
+        String portfolioId = createPortfolio(client, "빈 포트폴리오");
+
+        JsonNode valuation = detail(client, portfolioId).path("portfolio").path("valuation");
+
+        assertThat(valuation.path("calculationStatus").asString()).isEqualTo("ZERO_VALUE");
+        assertDecimal(valuation.path("totalValueKrw"), "0");
+        assertThat(detail(client, portfolioId).path("items")).isEmpty();
+    }
+
+    @Test
+    void at29_usdHoldingIsConvertedToKrw() {
+        String email = verifiedUser();
+        ApiClient client = loggedIn(email);
+        String account = LedgerFixture.createAccount(client, "해외");
+        Map<String, Object> buy = new LinkedHashMap<>(LedgerFixture.buy(account, LedgerFixture.US, "10", "100"));
+        buy.put("affectsCash", false);
+        LedgerFixture.recordOk(client, buy);
+        String portfolioId = createPortfolio(client, "해외 주식");
+        allocateOk(client, portfolioId, List.of(slots(client).get(key(LedgerFixture.US))));
+        refreshPrices(client, portfolioId);
+
+        JsonNode detail = detail(client, portfolioId);
+
+        // 10주 × 100 USD × 1,400 = 1,400,000 KRW
+        assertDecimal(detail.path("portfolio").path("valuation").path("totalValueKrw"), "1400000");
+        JsonNode holding = detail.path("holdings").get(0);
+        assertDecimal(holding.path("price"), "100");
+        assertDecimal(holding.path("fxRate"), "1400");
+
+        // 환율이 없으면 총액도 없다.
+        jdbc.sql("DELETE FROM fx_current").update();
+        JsonNode missing = detail(client, portfolioId).path("portfolio").path("valuation");
+        assertThat(missing.path("totalValueKrw").isNull()).isTrue();
+        assertThat(missing.path("calculationStatus").asString()).isEqualTo("INCOMPLETE");
+    }
+
+    @Test
+    void at79_unsupportedInstrumentIsExcludedAndTheRestIsCalculated() {
+        Fixture f = fixture();
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        jdbc.sql("""
+                        INSERT INTO instrument_mapping_issue (id, created_at, updated_at, version, provider_id,
+                            issue_type, instrument_id, status)
+                        SELECT ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, p.id, 'UNMAPPED_INSTRUMENT', ?, 'UNSUPPORTED'
+                        FROM market_data_provider p WHERE p.active = TRUE
+                        """)
+                .params(UuidV7.toBytes(UUID.randomUUID()), UuidV7.toBytes(LedgerFixture.Z))
+                .update();
+        try {
+            JsonNode detail = detail(f.client(), f.portfolioId());
+            JsonNode valuation = detail.path("portfolio").path("valuation");
+
+            // 가격 누락(INCOMPLETE)과 다르다: 그 슬롯만 빼고 나머지로 계산한다.
+            assertThat(valuation.path("calculationStatus").asString()).isEqualTo("COMPLETE");
+            assertDecimal(valuation.path("totalValueKrw"), "8000000");
+            assertThat(valuation.path("excludedAssetSlotIds")).hasSize(1);
+            assertThat(valuation.path("excludedAssetSlotIds").get(0).asString())
+                    .isEqualTo(f.slotByKey().get(key(LedgerFixture.Z)));
+            assertThat(valuation.path("unknownAssetSlotIds")).isEmpty();
+            JsonNode z = items(detail).get(key(LedgerFixture.Z));
+            assertThat(z.path("driftState").asString()).isEqualTo("NOT_CALCULABLE");
+            assertThat(z.path("valueKrw").isNull()).isTrue();
+            assertThat(z.path("currentWeightPct").isNull()).isTrue();
+            // 4,500,000 / 8,000,000
+            assertDecimal(items(detail).get(key(LedgerFixture.X)).path("currentWeightPct"), "56.25");
+        } finally {
+            jdbc.sql("DELETE FROM instrument_mapping_issue WHERE status = 'UNSUPPORTED'").update();
+        }
+    }
+
+    // --- 배정 ---
+
+    @Test
+    void at15_concurrentDoubleAllocationLeavesExactlyOne() throws Exception {
+        String email = verifiedUser();
+        ApiClient client = loggedIn(email);
+        String account = LedgerFixture.createAccount(client, "계좌");
+        LedgerFixture.recordOk(client, LedgerFixture.cashIn(account, "1000000"));
+        String slot = slots(client).get(account + ":" + KEY_CASH);
+
+        for (int round = 0; round < 5; round++) {
+            String first = createPortfolio(client, "A" + round);
+            String second = createPortfolio(client, "B" + round);
+            ApiClient other = loggedIn(email);
+            List<ApiClient.Response> responses = together(List.of(
+                    () -> allocate(client, first, List.of(slot)),
+                    () -> allocate(other, second, List.of(slot))));
+
+            assertThat(responses.stream().map(ApiClient.Response::status))
+                    .as(responses.toString())
+                    .containsExactlyInAnyOrder(201, 409);
+            ApiClient.Response rejected =
+                    responses.stream().filter(response -> response.status() == 409).findFirst().orElseThrow();
+            assertThat(rejected.errorCode()).isEqualTo("ALLOCATION_CONFLICT");
+            // 슬롯별 활성 배정은 0 또는 1.
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM portfolio_allocation WHERE asset_slot_id = ? AND valid_to IS NULL")
+                            .param(UuidV7.toBytes(UUID.fromString(slot)))
+                            .query(Integer.class)
+                            .single())
+                    .isEqualTo(1);
+            // 다음 회차를 위해 해제한다.
+            JsonNode active = activeAllocation(client, List.of(first, second), slot);
+            ApiClient.Response ended = client.send(
+                    "DELETE", "/allocations/" + active.path("allocationId").asString(), null,
+                    Map.of("If-Match", "\"v" + active.path("version").asInt() + "\""));
+            assertThat(ended.status()).isEqualTo(204);
+        }
+    }
+
+    private static JsonNode activeAllocation(ApiClient client, List<String> portfolioIds, String slot) {
+        for (String portfolioId : portfolioIds) {
+            for (JsonNode allocation :
+                    client.get("/portfolios/" + portfolioId + "/allocations?active=true").data().path("items")) {
+                if (allocation.path("assetSlotId").asString().equals(slot)) {
+                    return allocation;
+                }
+            }
+        }
+        throw new AssertionError("no active allocation");
+    }
+
+    @Test
+    void at16_moveIsExplicitKeepsHistoryAndNeverTouchesTheLedger() {
+        Fixture f = fixture();
+        String other = createPortfolio(f.client(), "다른 목적");
+        String slotX = f.slotByKey().get(key(LedgerFixture.X));
+        JsonNode holdingsBefore = f.client().get("/asset-slots").data();
+        long entriesBefore = jdbc.sql("SELECT COUNT(*) FROM ledger_entry_revision").query(Long.class).single();
+
+        // 일반 배정은 기존 배정을 조용히 빼앗지 않는다.
+        ApiClient.Response conflict = allocate(f.client(), other, List.of(slotX));
+        assertThat(conflict.status()).isEqualTo(409);
+        assertThat(conflict.errorCode()).isEqualTo("ALLOCATION_CONFLICT");
+        assertThat(conflict.body().path("error").path("details").path("portfolioId").asString())
+                .isEqualTo(f.portfolioId());
+
+        JsonNode current = activeAllocation(f.client(), List.of(f.portfolioId()), slotX);
+        String allocationId = current.path("allocationId").asString();
+        // 버전 없이는 옮길 수 없다.
+        assertThat(f.client().send("PATCH", "/allocations/" + allocationId, Map.of("portfolioId", other),
+                                Map.of("Idempotency-Key", LedgerFixture.key()))
+                        .status())
+                .isEqualTo(428);
+        ApiClient.Response moved = f.client().send(
+                "PATCH", "/allocations/" + allocationId, Map.of("portfolioId", other),
+                Map.of("If-Match", "\"v" + current.path("version").asInt() + "\"", "Idempotency-Key",
+                        LedgerFixture.key()));
+        assertThat(moved.status()).as(moved.body().toString()).isEqualTo(200);
+        assertThat(moved.data().path("portfolioId").asString()).isEqualTo(other);
+        assertThat(moved.data().path("allocationId").asString()).isNotEqualTo(allocationId);
+
+        // 이전 배정은 이력으로 남는다.
+        JsonNode history = f.client().get("/portfolios/" + f.portfolioId() + "/allocations").data().path("items");
+        assertThat(history).hasSize(4);
+        JsonNode old = null;
+        for (JsonNode allocation : history) {
+            if (allocation.path("allocationId").asString().equals(allocationId)) {
+                old = allocation;
+            }
+        }
+        assertThat(old).isNotNull();
+        assertThat(old.path("validTo").isNull()).isFalse();
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/allocations?active=true").data().path("items"))
+                .hasSize(3);
+        // 분모는 배정된 자산뿐이다: X(4,500,000)가 빠졌다.
+        assertDecimal(detail(f.client(), f.portfolioId()).path("portfolio").path("valuation").path("totalValueKrw"),
+                "5500000");
+        assertDecimal(detail(f.client(), other).path("portfolio").path("valuation").path("totalValueKrw"), "4500000");
+
+        // 해제해도 원장·보유는 그대로다.
+        JsonNode movedAllocation = activeAllocation(f.client(), List.of(other), slotX);
+        assertThat(f.client().send("DELETE", "/allocations/" + movedAllocation.path("allocationId").asString(), null,
+                                Map.of("If-Match", "\"v" + movedAllocation.path("version").asInt() + "\""))
+                        .status())
+                .isEqualTo(204);
+        assertThat(f.client().get("/asset-slots").data()).isEqualTo(holdingsBefore);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM ledger_entry_revision").query(Long.class).single())
+                .isEqualTo(entriesBefore);
+
+        // 미배정 자산 조회 (PF-09).
+        JsonNode unallocated = f.client().get("/assets?allocationStatus=UNALLOCATED").data().path("items");
+        assertThat(unallocated).anySatisfy(item ->
+                assertThat(item.path("assetSlotId").asString()).isEqualTo(slotX));
+        JsonNode allocated = f.client().get("/assets?allocationStatus=ALLOCATED").data().path("items");
+        assertThat(allocated).hasSize(3);
+        assertThat(allocated).allSatisfy(item ->
+                assertThat(item.path("portfolioId").asString()).isEqualTo(f.portfolioId()));
+    }
+
+    @Test
+    void at17_allocationSurvivesZeroQuantityAndRebuy() {
+        Fixture f = fixture();
+        String slotX = f.slotByKey().get(key(LedgerFixture.X));
+        String allocationId =
+                activeAllocation(f.client(), List.of(f.portfolioId()), slotX).path("allocationId").asString();
+
+        LedgerFixture.recordOk(f.client(), LedgerFixture.sell(f.account1(), LedgerFixture.X, "90", "50000"));
+        // 0주가 돼도 배정은 유지된다.
+        assertThat(activeAllocation(f.client(), List.of(f.portfolioId()), slotX).path("allocationId").asString())
+                .isEqualTo(allocationId);
+        LedgerFixture.recordOk(f.client(), LedgerFixture.buy(f.account1(), LedgerFixture.X, "10", "50000"));
+
+        // 다시 사면 같은 포트폴리오에 수량 전체가 들어간다(전량 배정).
+        assertThat(activeAllocation(f.client(), List.of(f.portfolioId()), slotX).path("allocationId").asString())
+                .isEqualTo(allocationId);
+        JsonNode detail = detail(f.client(), f.portfolioId());
+        JsonNode holdingX = null;
+        for (JsonNode holding : detail.path("holdings")) {
+            if (holding.path("assetSlotId").asString().equals(slotX)) {
+                holdingX = holding;
+            }
+        }
+        assertDecimal(holdingX.path("quantity"), "10");
+        assertDecimal(holdingX.path("valueKrw"), "500000");
+        // 거래가 재계산 요청을 남겼다.
+        assertThat(detail.path("portfolio").path("valuation").path("recalculationPending").asBoolean()).isTrue();
+        assertThat(worker.drain()).isGreaterThan(0);
+        assertThat(detail(f.client(), f.portfolioId()).path("portfolio").path("valuation")
+                        .path("recalculationPending").asBoolean())
+                .isFalse();
+    }
+
+    @Test
+    void archivingEndsAllocationsAndMakesThePortfolioReadOnly() {
+        Fixture f = fixture();
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        String etag = f.client().get("/portfolios/" + f.portfolioId()).etag();
+
+        // 이름·설명 변경은 계획 버전을 만들지 않는다.
+        ApiClient.Response renamed = f.client().send(
+                "PATCH", "/portfolios/" + f.portfolioId(), Map.of("name", "새 이름", "description", "설명"),
+                Map.of("If-Match", etag));
+        assertThat(renamed.status()).as(renamed.body().toString()).isEqualTo(200);
+        assertThat(renamed.data().path("name").asString()).isEqualTo("새 이름");
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans").data().path("items")).hasSize(1);
+        // 예전 ETag로는 바꿀 수 없다.
+        assertThat(f.client().send("PATCH", "/portfolios/" + f.portfolioId(), Map.of("name", "x"),
+                                Map.of("If-Match", etag))
+                        .status())
+                .isEqualTo(412);
+
+        ApiClient.Response archived = f.client().send(
+                "PATCH", "/portfolios/" + f.portfolioId(), Map.of("status", "ARCHIVED"),
+                Map.of("If-Match", renamed.etag(), "Idempotency-Key", LedgerFixture.key()));
+        assertThat(archived.status()).as(archived.body().toString()).isEqualTo(200);
+        assertThat(archived.data().path("status").asString()).isEqualTo("ARCHIVED");
+
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/allocations?active=true").data().path("items"))
+                .isEmpty();
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/allocations").data().path("items")).hasSize(4);
+        // 읽기 전용.
+        assertThat(allocate(f.client(), f.portfolioId(), List.of(f.slotByKey().get(key(LedgerFixture.X))))
+                        .errorCode())
+                .isEqualTo("PORTFOLIO_ARCHIVED");
+        ApiClient.Response draft = saveDraft(f.client(), f.portfolioId(), fixtureTargets(), "제목", "본문", "다시 씁니다");
+        assertThat(draft.status()).isEqualTo(409);
+        assertThat(draft.errorCode()).isEqualTo("PORTFOLIO_ARCHIVED");
+        // 계획과 리포트는 계속 읽을 수 있다.
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans/1/report").status()).isEqualTo(200);
+        // 풀려난 슬롯은 다른 포트폴리오에 배정할 수 있다.
+        allocateOk(f.client(), createPortfolio(f.client(), "새 포트폴리오"),
+                List.of(f.slotByKey().get(key(LedgerFixture.X))));
+    }
+
+    @Test
+    void portfolioLimitIsTwentyNotCountingArchived() {
+        String email = verifiedUser();
+        ApiClient client = loggedIn(email);
+        String first = null;
+        for (int i = 0; i < 20; i++) {
+            String id = createPortfolio(client, "포트폴리오 " + i);
+            first = first == null ? id : first;
+        }
+        ApiClient.Response rejected = client.send(
+                "POST", "/portfolios", Map.of("name", "21번째"), Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(rejected.status()).isEqualTo(422);
+        assertThat(rejected.errorCode()).isEqualTo("PORTFOLIO_LIMIT_EXCEEDED");
+
+        String etag = client.get("/portfolios/" + first).etag();
+        assertThat(client.send("PATCH", "/portfolios/" + first, Map.of("status", "ARCHIVED"),
+                                Map.of("If-Match", etag, "Idempotency-Key", LedgerFixture.key()))
+                        .status())
+                .isEqualTo(200);
+        createPortfolio(client, "보관 후 21번째");
+
+        // 이름 규칙.
+        for (Object bad : new Object[] {"", "   ", "가".repeat(61)}) {
+            assertThat(client.send("POST", "/portfolios", Map.of("name", bad),
+                                    Map.of("Idempotency-Key", LedgerFixture.key()))
+                            .status())
+                    .isEqualTo(400);
+        }
+    }
+
+    @Test
+    void archivingAnAccountEndsItsAllocationsAndUnarchivingDoesNotRestoreThem() {
+        Fixture f = fixture();
+        String etag = f.client().get("/accounts/" + f.account1()).etag();
+
+        ApiClient.Response archived = f.client().send(
+                "PATCH", "/accounts/" + f.account1(), Map.of("status", "ARCHIVED"), Map.of("If-Match", etag));
+        assertThat(archived.status()).as(archived.body().toString()).isEqualTo(200);
+
+        // 계좌1의 X·Z 배정이 끝났다. 계좌2의 Y·현금은 남는다.
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/allocations?active=true").data().path("items"))
+                .hasSize(2);
+        assertDecimal(detail(f.client(), f.portfolioId()).path("portfolio").path("valuation").path("totalValueKrw"),
+                "3500000");
+        // 보관된 계좌의 자산은 배정할 수 없다.
+        assertThat(allocate(f.client(), f.portfolioId(), List.of(f.slotByKey().get(key(LedgerFixture.X))))
+                        .errorCode())
+                .isEqualTo("ACCOUNT_ARCHIVED");
+
+        ApiClient.Response restored = f.client().send(
+                "PATCH", "/accounts/" + f.account1(), Map.of("status", "ACTIVE"),
+                Map.of("If-Match", archived.etag()));
+        assertThat(restored.status()).isEqualTo(200);
+        // 배정은 자동으로 돌아오지 않는다.
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/allocations?active=true").data().path("items"))
+                .hasSize(2);
+    }
+
+    // --- 계획 ---
+
+    @Test
+    void at18_sumMustBeExactlyOneHundredToPublish() {
+        Fixture f = fixture();
+        for (String cashWeight : List.of("5", "10.000001")) {
+            List<Map<String, Object>> targets = List.of(
+                    target(key(LedgerFixture.X), "40"), target(key(LedgerFixture.Y), "30"),
+                    target(key(LedgerFixture.Z), "20"), target(KEY_CASH, cashWeight));
+            // 합계가 100이 아니어도 저장은 된다.
+            ApiClient.Response saved = saveDraft(f.client(), f.portfolioId(), targets, "계획", "본문", null);
+            assertThat(saved.status()).as(saved.body().toString()).isEqualTo(200);
+            assertThat(new BigDecimal(saved.data().path("targetWeightSum").asString())).isNotEqualByComparingTo("100");
+
+            ApiClient.Response rejected =
+                    publish(f.client(), f.portfolioId(), saved.etag(), LedgerFixture.key());
+            assertThat(rejected.status()).isEqualTo(422);
+            assertThat(rejected.errorCode()).isEqualTo("TARGET_WEIGHT_SUM_INVALID");
+        }
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans").data().path("items")).isEmpty();
+        assertThat(detail(f.client(), f.portfolioId()).path("portfolio").path("status").asString()).isEqualTo("DRAFT");
+
+        // 값 자체가 잘못되면 저장도 안 된다.
+        for (String bad : List.of("-1", "100.5", "1.1234567", "1e2")) {
+            assertThat(saveDraft(f.client(), f.portfolioId(), List.of(target(KEY_CASH, bad)), "계획", "본문", null)
+                            .status())
+                    .as(bad)
+                    .isEqualTo(400);
+        }
+        // 같은 항목 두 번, 카탈로그에 없는 종목.
+        assertThat(saveDraft(f.client(), f.portfolioId(), List.of(target(KEY_CASH, "50"), target(KEY_CASH, "50")),
+                                "계획", "본문", null)
+                        .status())
+                .isEqualTo(400);
+        assertThat(saveDraft(f.client(), f.portfolioId(),
+                                List.of(target("SECURITY:" + UUID.randomUUID(), "100")), "계획", "본문", null)
+                        .status())
+                .isEqualTo(400);
+    }
+
+    @Test
+    void at23_versionsAreKeptAndRestoreOnlyFillsTheDraft() {
+        Fixture f = fixture();
+        int v1 = publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "첫 계획", "## 가설\n처음 생각", null);
+        assertThat(v1).isEqualTo(1);
+
+        // 이후 발행에는 변경 사유(5자 이상)가 필요하다.
+        ApiClient.Response noReason = saveDraft(
+                f.client(), f.portfolioId(), fixtureTargets(), "둘째 계획", "## 가설\n바뀐 생각", "짧다");
+        assertThat(publish(f.client(), f.portfolioId(), noReason.etag(), LedgerFixture.key()).status())
+                .isEqualTo(400);
+        // Markdown만 바꿔도 새 버전이다.
+        int v2 = publishPlan(
+                f.client(), f.portfolioId(),
+                List.of(target(key(LedgerFixture.X), "45"), target(key(LedgerFixture.Y), "25"),
+                        target(key(LedgerFixture.Z), "20"), target(KEY_CASH, "10")),
+                "둘째 계획", "## 가설\n바뀐 생각", "X 비중을 올립니다");
+        assertThat(v2).isEqualTo(2);
+
+        // 이전 버전은 그대로 보존된다.
+        JsonNode first = f.client().get("/portfolios/" + f.portfolioId() + "/plans/1").data();
+        assertThat(first.path("reportTitle").asString()).isEqualTo("첫 계획");
+        assertThat(first.path("thesisMarkdown").asString()).isEqualTo("## 가설\n처음 생각");
+        assertThat(first.path("changeReason").asString()).isEqualTo("최초 계획 수립");
+        for (JsonNode target : first.path("targets")) {
+            if (target.path("key").asString().equals(key(LedgerFixture.X))) {
+                assertDecimal(target.path("targetWeightPct"), "40");
+            }
+        }
+        JsonNode versions = f.client().get("/portfolios/" + f.portfolioId() + "/plans").data().path("items");
+        assertThat(versions).hasSize(2);
+        assertThat(versions.get(0).path("versionNumber").asInt()).isEqualTo(2);
+        assertThat(versions.get(0).path("title").asString()).isEqualTo("둘째 계획");
+        assertThat(versions.get(0).path("readingMinutes").asInt()).isEqualTo(1);
+        // 현재 평가는 새 목표를 쓴다: X 목표 45 → 이탈 0.
+        assertDecimal(items(detail(f.client(), f.portfolioId())).get(key(LedgerFixture.X)).path("driftPp"), "0");
+
+        // 복원 = 받은 원문을 초안에 저장. 자동으로 발행되지 않는다.
+        List<Map<String, Object>> restoredTargets = new ArrayList<>();
+        for (JsonNode target : first.path("targets")) {
+            restoredTargets.add(target(target.path("key").asString(), target.path("targetWeightPct").asString()));
+        }
+        ApiClient.Response restored = saveDraft(
+                f.client(), f.portfolioId(), restoredTargets, first.path("reportTitle").asString(),
+                first.path("thesisMarkdown").asString(), "처음 계획으로 되돌립니다");
+        assertThat(restored.status()).isEqualTo(200);
+        assertThat(restored.data().path("reportTitle").asString()).isEqualTo("첫 계획");
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans").data().path("items")).hasSize(2);
+        assertThat(detail(f.client(), f.portfolioId()).path("portfolio").path("currentPlan").path("versionNumber")
+                        .asInt())
+                .isEqualTo(2);
+
+        // 발행된 버전을 고치는 길은 없다.
+        assertThat(f.client().send("PUT", "/portfolios/" + f.portfolioId() + "/plans/1", Map.of("reportTitle", "x"),
+                                Map.of())
+                        .status())
+                .isIn(404, 405);
+        assertThat(jdbc.sql("SELECT report_title FROM portfolio_plan_version WHERE portfolio_id = ? AND version_no = 1")
+                        .param(UuidV7.toBytes(UUID.fromString(f.portfolioId())))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("첫 계획");
+    }
+
+    @Test
+    void at24_concurrentPublishAndSaveHappenOnceOrFailWith412() throws Exception {
+        Fixture f = fixture();
+        ApiClient.Response saved = saveDraft(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        String etag = saved.etag();
+        ApiClient second = loggedIn(f.email());
+
+        // 같은 초안을 두 곳에서 동시에 발행한다(멱등키는 다르다).
+        List<ApiClient.Response> published = together(List.of(
+                () -> publish(f.client(), f.portfolioId(), etag, LedgerFixture.key()),
+                () -> publish(second, f.portfolioId(), etag, LedgerFixture.key())));
+        assertThat(published.stream().map(ApiClient.Response::status))
+                .as(published.toString())
+                .containsExactlyInAnyOrder(201, 412);
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans").data().path("items")).hasSize(1);
+
+        // 같은 초안을 두 곳에서 동시에 저장한다.
+        String current = draftEtag(f.client(), f.portfolioId());
+        Map<String, Object> body = Map.of("targets", fixtureTargets(), "reportTitle", "동시 저장");
+        List<ApiClient.Response> saves = together(List.of(
+                () -> f.client().send("PUT", "/portfolios/" + f.portfolioId() + "/plan-draft", body,
+                        Map.of("If-Match", current)),
+                () -> second.send("PUT", "/portfolios/" + f.portfolioId() + "/plan-draft", body,
+                        Map.of("If-Match", current))));
+        assertThat(saves.stream().map(ApiClient.Response::status)).containsExactlyInAnyOrder(200, 412);
+
+        // 조건 없는 저장·발행은 428, 같은 멱등키의 재시도는 같은 결과를 돌려준다.
+        assertThat(f.client().send("PUT", "/portfolios/" + f.portfolioId() + "/plan-draft", body, Map.of()).status())
+                .isEqualTo(428);
+        String retryKey = LedgerFixture.key();
+        ApiClient.Response again = saveDraft(f.client(), f.portfolioId(), fixtureTargets(), "둘째", "본문", "다시 발행합니다");
+        ApiClient.Response firstTry = publish(f.client(), f.portfolioId(), again.etag(), retryKey);
+        ApiClient.Response replay = publish(f.client(), f.portfolioId(), again.etag(), retryKey);
+        assertThat(firstTry.status()).isEqualTo(201);
+        assertThat(replay.status()).isEqualTo(201);
+        assertThat(replay.data().path("planVersionId").asString())
+                .isEqualTo(firstTry.data().path("planVersionId").asString());
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans").data().path("items")).hasSize(2);
+    }
+
+    // --- 리포트 뷰어 ---
+
+    @Test
+    void at68_reportViewerShowsThatVersionOnlyAndNeverCallsTheProvider() {
+        Fixture f = fixture();
+        String markdown = "# 큰 제목\n\n## 투자 목적\n장기 보유.\n\n### 세부\n내용\n\n## 핵심 가설\n성장.";
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "2026 장기 성장 계획", markdown, null);
+        worker.adapter.resetRecording();
+
+        ApiClient.Response response = f.client().get("/portfolios/" + f.portfolioId() + "/plans/1/report");
+
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
+        assertThat(response.etag()).isEqualTo("\"plan-v1\"");
+        assertThat(response.header("Cache-Control")).contains("no-store").contains("private");
+        JsonNode report = response.data();
+        assertThat(report.path("title").asString()).isEqualTo("2026 장기 성장 계획");
+        assertThat(report.path("summary").asString()).isEqualTo("요약");
+        assertThat(report.path("portfolioName").asString()).isEqualTo("장기 성장");
+        assertThat(report.path("versionNumber").asInt()).isEqualTo(1);
+        assertThat(report.path("changeReason").asString()).isEqualTo("최초 계획 수립");
+        assertThat(report.path("thesisMarkdown").asString()).isEqualTo(markdown);
+        assertThat(report.path("readingMinutes").asInt()).isEqualTo(1);
+        assertThat(report.path("previousVersionNumber").isNull()).isTrue();
+        assertThat(report.path("nextVersionNumber").isNull()).isTrue();
+        // '#'은 2단계로 낮추고, anchor는 순번이다.
+        assertThat(report.path("outline")).hasSize(4);
+        assertThat(report.path("outline").get(0).path("level").asInt()).isEqualTo(2);
+        assertThat(report.path("outline").get(0).path("anchor").asString()).isEqualTo("sec-1");
+        assertThat(report.path("outline").get(2).path("level").asInt()).isEqualTo(3);
+        assertThat(report.path("outline").get(3).path("text").asString()).isEqualTo("핵심 가설");
+        // 목표 표는 그 버전의 값이다.
+        assertThat(report.path("targets")).hasSize(4);
+        Map<String, JsonNode> targets = new LinkedHashMap<>();
+        report.path("targets").forEach(target -> targets.put(target.path("key").asString(), target));
+        assertDecimal(targets.get(key(LedgerFixture.X)).path("targetWeightPct"), "40");
+        assertDecimal(targets.get(key(LedgerFixture.X)).path("tolerancePp"), "3");
+        assertThat(targets.get(key(LedgerFixture.X)).path("label").asString()).isEqualTo("가상종목 X (KHX)");
+        assertThat(targets.get(KEY_CASH).path("label").asString()).isEqualTo("현금 (KRW)");
+        // 시세·평가액·현재 비중·이탈은 없다.
+        String raw = response.body().toString();
+        assertThat(raw).doesNotContain("valueKrw", "currentWeightPct", "driftPp", "priceSource", "totalValueKrw");
+
+        // 이후 초안 수정과 새 발행에도 v1 리포트는 바뀌지 않는다.
+        saveDraft(f.client(), f.portfolioId(), fixtureTargets(), "고친 제목", "## 다른 본문", "초안만 고칩니다");
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans/1/report").data()).isEqualTo(report);
+        publishPlan(
+                f.client(), f.portfolioId(),
+                List.of(target(key(LedgerFixture.X), "50"), target(key(LedgerFixture.Y), "20"),
+                        target(key(LedgerFixture.Z), "20"), target(KEY_CASH, "10")),
+                "둘째 계획", "## 다른 본문", "비중을 바꿉니다");
+        JsonNode after = f.client().get("/portfolios/" + f.portfolioId() + "/plans/1/report").data();
+        assertThat(after.path("title").asString()).isEqualTo("2026 장기 성장 계획");
+        assertThat(after.path("thesisMarkdown").asString()).isEqualTo(markdown);
+        assertThat(after.path("targets")).isEqualTo(report.path("targets"));
+        assertThat(after.path("nextVersionNumber").asInt()).isEqualTo(2);
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans/2/report").data()
+                        .path("previousVersionNumber").asInt())
+                .isEqualTo(1);
+
+        // 뷰어·초안·버전 조회는 시세 제공자를 부르지 않는다.
+        assertThat(worker.adapter.priceCalls()).isEmpty();
+        assertThat(worker.adapter.fxCalls()).isEmpty();
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans/9/report").status()).isEqualTo(404);
+    }
+
+    @Test
+    void at69_publishingWithoutATitleIsRejected() {
+        Fixture f = fixture();
+        ApiClient.Response saved = saveDraft(f.client(), f.portfolioId(), fixtureTargets(), null, "본문", null);
+        // 제목이 없어도 초안은 저장된다.
+        assertThat(saved.status()).isEqualTo(200);
+
+        ApiClient.Response rejected =
+                publish(f.client(), f.portfolioId(), saved.etag(), LedgerFixture.key());
+
+        assertThat(rejected.status()).isEqualTo(422);
+        assertThat(rejected.errorCode()).isEqualTo("REPORT_INVALID");
+        assertThat(rejected.body().path("error").path("details").has("reportTitle")).isTrue();
+        assertThat(storage.keys()).noneMatch(objectKey -> objectKey.contains(f.portfolioId()));
+
+        // 길이 규칙: 제목 120자, 요약 300자, 본문 50,000자.
+        assertThat(saveDraft(f.client(), f.portfolioId(), fixtureTargets(), "가".repeat(121), "본문", null).errorCode())
+                .isEqualTo("REPORT_INVALID");
+        assertThat(saveDraft(f.client(), f.portfolioId(), fixtureTargets(), "제목", "가".repeat(50_001), null)
+                        .errorCode())
+                .isEqualTo("REPORT_INVALID");
+        assertThat(saveDraft(f.client(), f.portfolioId(), fixtureTargets(), "가".repeat(120), "가".repeat(50_000), null)
+                        .status())
+                .isEqualTo(200);
+    }
+
+    @Test
+    void at70_otherUsersGet404AndHeadingsNeverBecomeIds() {
+        Fixture f = fixture();
+        String markdown = "## <script>alert(1)</script>\n\n## <img id=\"root\" name=\"body\">\n\n## sec-1\n";
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "<b>제목</b>", markdown, null);
+
+        JsonNode report = f.client().get("/portfolios/" + f.portfolioId() + "/plans/1/report").data();
+        for (JsonNode entry : report.path("outline")) {
+            assertThat(entry.path("anchor").asString()).matches("sec-\\d+");
+        }
+        assertThat(report.path("outline").get(0).path("anchor").asString()).isEqualTo("sec-1");
+        // 서버는 글자를 그대로 돌려준다. 화면이 글자로만 출력한다(HTML로 넣지 않는다).
+        assertThat(report.path("title").asString()).isEqualTo("<b>제목</b>");
+
+        ApiClient stranger = loggedIn(verifiedUser());
+        String base = "/portfolios/" + f.portfolioId();
+        for (String path : List.of(
+                "", "/plans", "/plans/1", "/plans/1/report", "/plan-draft", "/allocations", "/reviews",
+                "/snapshots")) {
+            assertThat(stranger.get(base + path).status()).as(path).isEqualTo(404);
+        }
+        assertThat(stranger.send("PUT", base + "/plan-draft", Map.of("targets", List.of()),
+                                Map.of("If-Match", "\"draft-v1\""))
+                        .status())
+                .isEqualTo(404);
+        assertThat(publish(stranger, f.portfolioId(), "\"draft-v1\"", LedgerFixture.key()).status()).isEqualTo(404);
+        // 남의 슬롯을 내 포트폴리오에 배정할 수 없다.
+        String mine = createPortfolio(stranger, "내 것");
+        assertThat(allocate(stranger, mine, List.of(f.slotByKey().get(key(LedgerFixture.X)))).status())
+                .isEqualTo(404);
+        // 남의 배정을 옮기거나 끝낼 수 없다.
+        JsonNode allocation =
+                activeAllocation(f.client(), List.of(f.portfolioId()), f.slotByKey().get(key(LedgerFixture.X)));
+        assertThat(stranger.send("DELETE", "/allocations/" + allocation.path("allocationId").asString(), null,
+                                Map.of("If-Match", "\"v0\""))
+                        .status())
+                .isEqualTo(404);
+        // 로그인하지 않으면 401.
+        assertThat(browser().get(base).status()).isEqualTo(401);
+    }
+
+    @Test
+    void at77_storageFailureOnPublishCreatesNothingAndTheSameKeyCanRetry() {
+        Fixture f = fixture();
+        ApiClient.Response saved = saveDraft(f.client(), f.portfolioId(), fixtureTargets(), "계획", "## 본문", null);
+        worker.drain();
+        String idempotencyKey = LedgerFixture.key();
+        storage.failNextPuts(1);
+
+        ApiClient.Response failed = publish(f.client(), f.portfolioId(), saved.etag(), idempotencyKey);
+
+        assertThat(failed.status()).isEqualTo(503);
+        assertThat(failed.errorCode()).isEqualTo("REPORT_STORAGE_UNAVAILABLE");
+        // 계획 버전도 재계산 요청도 생기지 않았다. 다른 기능은 계속 동작한다.
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans").data().path("items")).isEmpty();
+        assertThat(worker.drain()).isZero();
+        assertThat(detail(f.client(), f.portfolioId()).path("portfolio").path("status").asString()).isEqualTo("DRAFT");
+        // 예약만 된 파일 기록은 PENDING으로 남아 정리 작업이 지운다.
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM report_object WHERE owner_user_id = ? AND status = 'PENDING'")
+                        .param(UuidV7.toBytes(userId(f.email())))
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+
+        // 같은 멱등키로 다시 시도하면 성공한다.
+        ApiClient.Response retried = publish(f.client(), f.portfolioId(), saved.etag(), idempotencyKey);
+        assertThat(retried.status()).as(retried.body().toString()).isEqualTo(201);
+        assertThat(retried.data().path("recalculationRequestId").isNull()).isFalse();
+        assertThat(worker.drain()).isEqualTo(1);
+
+        // 키에는 사용자·포트폴리오 정보가 없다.
+        String objectKey = jdbc.sql("SELECT body_object_key FROM portfolio_plan_version WHERE portfolio_id = ?")
+                .param(UuidV7.toBytes(UUID.fromString(f.portfolioId())))
+                .query(String.class)
+                .single();
+        assertThat(objectKey).matches("reports/v1/plan/[0-9a-f-]{36}\\.md");
+        assertThat(objectKey).doesNotContain(f.portfolioId()).doesNotContain(userId(f.email()).toString());
+        assertThat(jdbc.sql("SELECT status FROM report_object WHERE object_key = ?")
+                        .param(objectKey)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("ATTACHED");
+
+        // 목록·상세·초안 조회는 저장소를 읽지 않는다.
+        int getsBefore = storage.gets.get();
+        f.client().get("/portfolios/" + f.portfolioId() + "/plans");
+        f.client().get("/portfolios/" + f.portfolioId());
+        f.client().get("/portfolios/" + f.portfolioId() + "/plan-draft");
+        assertThat(storage.gets.get()).isEqualTo(getsBefore);
+
+        // 저장소 장애 시 열람은 503, 다른 기능은 동작한다.
+        storage.setUnavailable(true);
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/plans/1/report").status()).isEqualTo(503);
+        assertThat(f.client().get("/portfolios/" + f.portfolioId()).status()).isEqualTo(200);
+        storage.setUnavailable(false);
+
+        // 해시가 다르면 500이고 본문을 주지 않는다.
+        storage.tamper(objectKey, "바뀐 본문".getBytes(StandardCharsets.UTF_8));
+        ApiClient.Response tampered = f.client().get("/portfolios/" + f.portfolioId() + "/plans/1/report");
+        assertThat(tampered.status()).isEqualTo(500);
+        assertThat(tampered.errorCode()).isEqualTo("REPORT_INTEGRITY_FAILED");
+        assertThat(tampered.body().toString()).doesNotContain("바뀐 본문");
+    }
+
+    // --- 이력 ---
+
+    @Test
+    void at40_olderEvaluationCannotMoveThePointerBack() {
+        Fixture f = fixture();
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        UUID portfolioId = UUID.fromString(f.portfolioId());
+        UUID owner = userId(f.email());
+
+        // 오래된 작업이 입력을 고정한다.
+        Evaluation stale = evaluator.prepare(portfolioStore.findPortfolio(portfolioId, owner).orElseThrow());
+        // 그 사이 거래가 들어오고 새 평가가 끝난다.
+        LedgerFixture.recordOk(f.client(), LedgerFixture.cashIn(f.account2(), "1000000"));
+        worker.drain();
+        String latest = detail(f.client(), f.portfolioId()).path("portfolio").path("valuation").path("snapshotId")
+                .asString();
+        assertDecimal(detail(f.client(), f.portfolioId()).path("portfolio").path("valuation").path("totalValueKrw"),
+                "11000000");
+
+        // 오래된 작업이 뒤늦게 결과를 저장한다: 스냅샷은 남지만 포인터는 뒤로 가지 않는다.
+        UUID staleSnapshot = evaluator.store(stale);
+
+        assertThat(staleSnapshot.toString()).isNotEqualTo(latest);
+        JsonNode valuation = detail(f.client(), f.portfolioId()).path("portfolio").path("valuation");
+        assertThat(valuation.path("snapshotId").asString()).isEqualTo(latest);
+        assertThat(valuation.path("recalculationPending").asBoolean()).isFalse();
+        assertThat(UuidV7.fromBytes(jdbc.sql("SELECT current_snapshot_id FROM portfolio WHERE id = ?")
+                        .param(UuidV7.toBytes(portfolioId))
+                        .query(byte[].class)
+                        .single()))
+                .hasToString(latest);
+        // 같은 입력을 다시 저장해도 스냅샷이 늘지 않는다.
+        assertThat(evaluator.store(stale)).isEqualTo(staleSnapshot);
+    }
+
+    @Test
+    void at58_pastSnapshotsKeepThePlanOfTheirTime_at45_missingHistoryIsRefused() {
+        Instant beforeAnything = clock.instant();
+        clock.advance(Duration.ofSeconds(5));
+        Fixture f = fixture();
+        UUID portfolioId = UUID.fromString(f.portfolioId());
+        UUID owner = userId(f.email());
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "첫 계획", "본문", null);
+        String firstSnapshot = detail(f.client(), f.portfolioId()).path("portfolio").path("valuation")
+                .path("snapshotId").asString();
+        String firstHash = snapshotHash(firstSnapshot);
+        JsonNode firstDetail =
+                f.client().get("/portfolios/" + f.portfolioId() + "/snapshots/" + firstSnapshot).data();
+        clock.advance(Duration.ofSeconds(10));
+        Instant underFirstPlan = clock.instant();
+        clock.advance(Duration.ofSeconds(10));
+
+        publishPlan(
+                f.client(), f.portfolioId(),
+                List.of(target(key(LedgerFixture.X), "45"), target(key(LedgerFixture.Y), "25"),
+                        target(key(LedgerFixture.Z), "20"), target(KEY_CASH, "10")),
+                "둘째 계획", "본문", "목표를 현재 비중에 맞춥니다");
+
+        // 새 계획의 스냅샷이 생겼고, 이전 스냅샷은 그때 계획·값·해시 그대로다.
+        JsonNode snapshots = f.client().get("/portfolios/" + f.portfolioId() + "/snapshots").data().path("items");
+        assertThat(snapshots.get(0).path("planVersionNumber").asInt()).isEqualTo(2);
+        assertThat(f.client().get("/portfolios/" + f.portfolioId() + "/snapshots/" + firstSnapshot).data())
+                .isEqualTo(firstDetail);
+        assertThat(firstDetail.path("snapshot").path("planVersionNumber").asInt()).isEqualTo(1);
+        assertThat(snapshotHash(firstSnapshot)).isEqualTo(firstHash);
+        Map<String, JsonNode> oldItems = items(firstDetail);
+        assertDecimal(oldItems.get(key(LedgerFixture.X)).path("targetWeightPct"), "40");
+        assertDecimal(oldItems.get(key(LedgerFixture.X)).path("driftPp"), "5");
+        assertDecimal(oldItems.get(key(LedgerFixture.X)).path("tolerancePp"), "3");
+
+        // 과거 시점 재계산은 그때 적용 중이던 계획(v1)을 쓰고, 현재 포인터를 건드리지 않는다.
+        String pointerBefore = detail(f.client(), f.portfolioId()).path("portfolio").path("valuation")
+                .path("snapshotId").asString();
+        UUID historical = evaluator.recalculateAt(portfolioId, owner, underFirstPlan);
+        JsonNode recalculated =
+                f.client().get("/portfolios/" + f.portfolioId() + "/snapshots/" + historical).data();
+        assertThat(recalculated.path("snapshot").path("planVersionNumber").asInt()).isEqualTo(1);
+        assertDecimal(recalculated.path("snapshot").path("totalValueKrw"), "10000000");
+        assertDecimal(items(recalculated).get(key(LedgerFixture.X)).path("driftPp"), "5");
+        assertThat(detail(f.client(), f.portfolioId()).path("portfolio").path("valuation").path("snapshotId")
+                        .asString())
+                .isEqualTo(pointerBefore);
+
+        // AT-45: 그때의 자료가 없으면 지금 가격으로 대신하지 않고 거절한다.
+        assertThatThrownBy(() -> evaluator.recalculateAt(portfolioId, owner, beforeAnything))
+                .isInstanceOfSatisfying(DomainException.class, e ->
+                        assertThat(e.code()).isEqualTo(ErrorCode.HISTORICAL_INPUT_UNAVAILABLE));
+        // 배정은 있었지만 가격을 아직 받지 않았던 시점.
+        String email = verifiedUser();
+        ApiClient client = loggedIn(email);
+        String account = LedgerFixture.createAccount(client, "계좌");
+        Map<String, Object> buy = new LinkedHashMap<>(LedgerFixture.buy(account, LedgerFixture.US, "1", "100"));
+        buy.put("affectsCash", false);
+        LedgerFixture.recordOk(client, buy);
+        String noPrices = createPortfolio(client, "가격 없음");
+        allocateOk(client, noPrices, List.of(slots(client).get(key(LedgerFixture.US))));
+        jdbc.sql("DELETE FROM price_current WHERE instrument_id = ?").param(UuidV7.toBytes(LedgerFixture.US)).update();
+        jdbc.sql("DELETE FROM price_snapshot WHERE instrument_id = ?").param(UuidV7.toBytes(LedgerFixture.US)).update();
+        clock.advance(Duration.ofSeconds(5));
+        Instant withoutPrice = clock.instant();
+        clock.advance(Duration.ofSeconds(5));
+        assertThatThrownBy(() -> evaluator.recalculateAt(UUID.fromString(noPrices), userId(email), withoutPrice))
+                .isInstanceOfSatisfying(DomainException.class, e -> {
+                    assertThat(e.code()).isEqualTo(ErrorCode.HISTORICAL_INPUT_UNAVAILABLE);
+                    assertThat(e.details()).containsEntry("missing", "price");
+                });
+        // 남의 포트폴리오는 찾을 수 없다.
+        assertThatThrownBy(() -> evaluator.recalculateAt(portfolioId, userId(email), underFirstPlan))
+                .isInstanceOfSatisfying(DomainException.class, e ->
+                        assertThat(e.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    private String snapshotHash(String snapshotId) {
+        return jdbc.sql("SELECT input_hash FROM portfolio_snapshot WHERE id = ?")
+                .param(UuidV7.toBytes(UUID.fromString(snapshotId)))
+                .query(String.class)
+                .single();
+    }
+
+    @Test
+    void at80_deletingAnAccountRedactsOnlySnapshotsThatContainedIt() {
+        Fixture f = fixture();
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        // 계좌2의 자산만 가진 다른 포트폴리오.
+        String other = createPortfolio(f.client(), "계좌2만");
+        String cashSlot1 = f.slotByKey().get(f.account1() + ":" + KEY_CASH);
+        worker.drain();
+        // 계좌1의 0원 현금 슬롯은 어디에도 배정하지 않는다. 계좌2 자산을 옮겨 둘째 포트폴리오를 만든다.
+        JsonNode yAllocation =
+                activeAllocation(f.client(), List.of(f.portfolioId()), f.slotByKey().get(key(LedgerFixture.Y)));
+        assertThat(cashSlot1).isNotNull();
+        String mixedSnapshot = detail(f.client(), f.portfolioId()).path("portfolio").path("valuation")
+                .path("snapshotId").asString();
+        JsonNode mixedBefore =
+                f.client().get("/portfolios/" + f.portfolioId() + "/snapshots/" + mixedSnapshot).data();
+        assertThat(f.client().send("PATCH", "/allocations/" + yAllocation.path("allocationId").asString(),
+                                Map.of("portfolioId", other),
+                                Map.of("If-Match", "\"v" + yAllocation.path("version").asInt() + "\"",
+                                        "Idempotency-Key", LedgerFixture.key()))
+                        .status())
+                .isEqualTo(200);
+        worker.drain();
+        String otherSnapshot =
+                detail(f.client(), other).path("portfolio").path("valuation").path("snapshotId").asString();
+        JsonNode otherBefore = f.client().get("/portfolios/" + other + "/snapshots/" + otherSnapshot).data();
+        assertDecimal(otherBefore.path("snapshot").path("totalValueKrw"), "2500000");
+
+        int version = Integer.parseInt(
+                f.client().get("/accounts/" + f.account1()).etag().replaceAll("\\D", ""));
+        accountService.delete(userId(f.email()), UUID.fromString(f.account1()), version);
+        worker.drain();
+
+        // 계좌1이 들어 있던 스냅샷: 금액·비중·이탈만 비고, 평가 시각·계획 버전·상태는 그대로다.
+        JsonNode redacted = f.client().get("/portfolios/" + f.portfolioId() + "/snapshots/" + mixedSnapshot).data();
+        JsonNode snapshot = redacted.path("snapshot");
+        assertThat(snapshot.path("redactionReason").asString()).isEqualTo("ACCOUNT_DELETED");
+        assertThat(snapshot.path("redactedAt").isNull()).isFalse();
+        assertThat(snapshot.path("totalValueKrw").isNull()).isTrue();
+        assertThat(snapshot.path("knownValueKrw").isNull()).isTrue();
+        assertThat(snapshot.path("valuationAt")).isEqualTo(mixedBefore.path("snapshot").path("valuationAt"));
+        assertThat(snapshot.path("planVersionNumber").asInt()).isEqualTo(1);
+        assertThat(snapshot.path("calculationStatus").asString()).isEqualTo("COMPLETE");
+        for (JsonNode item : redacted.path("items")) {
+            assertThat(item.path("valueKrw").isNull()).isTrue();
+            assertThat(item.path("currentWeightPct").isNull()).isTrue();
+            assertThat(item.path("driftPp").isNull()).isTrue();
+            // 목표는 계획의 값이라 남는다.
+            assertThat(item.path("targetWeightPct").isNull()).isFalse();
+        }
+        // 목록에도 금액 없이 사유가 나온다.
+        boolean listed = false;
+        for (JsonNode row : f.client().get("/portfolios/" + f.portfolioId() + "/snapshots").data().path("items")) {
+            if (row.path("snapshotId").asString().equals(mixedSnapshot)) {
+                listed = true;
+                assertThat(row.path("totalValueKrw").isNull()).isTrue();
+                assertThat(row.path("redactionReason").asString()).isEqualTo("ACCOUNT_DELETED");
+            }
+        }
+        assertThat(listed).isTrue();
+        // 그 계좌가 없던 스냅샷은 그대로다.
+        assertThat(f.client().get("/portfolios/" + other + "/snapshots/" + otherSnapshot).data())
+                .isEqualTo(otherBefore);
+        // 삭제된 계좌를 가리키는 입력 참조는 남지 않는다.
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM valuation_input_reference WHERE reference_type = 'ACCOUNT' "
+                                + "AND reference_id = ?")
+                        .param(UuidV7.toBytes(UUID.fromString(f.account1())))
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+        // 현재 평가는 남은 자산(계좌2의 현금)으로 계산된다.
+        assertDecimal(detail(f.client(), f.portfolioId()).path("portfolio").path("valuation").path("totalValueKrw"),
+                "1000000");
+    }
+
+    // --- 점검 기록 ---
+
+    @Test
+    void reviewsAreAppendOnlyAndCorrectionsLinkToTheOriginal() {
+        Fixture f = fixture();
+        String base = "/portfolios/" + f.portfolioId() + "/reviews";
+        // 발행된 계획이 있어야 한다.
+        assertThat(f.client().send("POST", base, Map.of("decision", "KEEP"),
+                                Map.of("Idempotency-Key", LedgerFixture.key()))
+                        .status())
+                .isEqualTo(400);
+        publishPlan(f.client(), f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("decision", "ABANDON");
+        body.put("supportingEvidenceMarkdown", "가설이 맞았던 근거");
+        body.put("opposingEvidenceMarkdown", "<script>alert(1)</script> 틀렸던 근거");
+        body.put("nextCheckAt", "2027-03-31T00:00:00Z");
+        String idempotencyKey = LedgerFixture.key();
+        ApiClient.Response created = f.client().send("POST", base, body, Map.of("Idempotency-Key", idempotencyKey));
+        assertThat(created.status()).as(created.body().toString()).isEqualTo(201);
+        String reviewId = created.data().path("reviewId").asString();
+        assertThat(created.data().path("planVersionNumber").asInt()).isEqualTo(1);
+        assertThat(created.data().path("decision").asString()).isEqualTo("ABANDON");
+        // 같은 키로 다시 보내면 기록이 늘지 않는다.
+        assertThat(f.client().send("POST", base, body, Map.of("Idempotency-Key", idempotencyKey)).data()
+                        .path("reviewId").asString())
+                .isEqualTo(reviewId);
+
+        // ABANDON이어도 보관·매도는 일어나지 않는다.
+        JsonNode detail = detail(f.client(), f.portfolioId());
+        assertThat(detail.path("portfolio").path("status").asString()).isEqualTo("ACTIVE");
+        assertThat(detail.path("holdings")).hasSize(4);
+
+        // 정정은 이전 기록을 가리키는 새 기록이다.
+        Map<String, Object> correction = new LinkedHashMap<>(body);
+        correction.put("decision", "REVISE");
+        correction.put("correctionOfReviewId", reviewId);
+        ApiClient.Response corrected =
+                f.client().send("POST", base, correction, Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(corrected.status()).isEqualTo(201);
+        assertThat(corrected.data().path("correctionOfReviewId").asString()).isEqualTo(reviewId);
+        JsonNode list = f.client().get(base).data().path("items");
+        assertThat(list).hasSize(2);
+
+        // 고치거나 지우는 길은 없다.
+        assertThat(f.client().send("PATCH", base + "/" + reviewId, Map.of("decision", "KEEP"), Map.of()).status())
+                .isIn(404, 405);
+        assertThat(f.client().send("DELETE", base + "/" + reviewId, null, Map.of()).status()).isIn(404, 405);
+        // 잘못된 값.
+        assertThat(f.client().send("POST", base, Map.of("decision", "SELL"),
+                                Map.of("Idempotency-Key", LedgerFixture.key()))
+                        .status())
+                .isEqualTo(400);
+        assertThat(f.client().send("POST", base, Map.of("decision", "KEEP", "correctionOfReviewId",
+                                        UUID.randomUUID().toString()),
+                                Map.of("Idempotency-Key", LedgerFixture.key()))
+                        .status())
+                .isEqualTo(400);
+    }
+}

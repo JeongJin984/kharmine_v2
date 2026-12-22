@@ -2,6 +2,9 @@ package com.kharmine.common.application.ledger;
 
 import com.kharmine.common.application.ledger.LedgerStore.AccountRow;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
+import com.kharmine.common.application.portfolio.PortfolioStore;
+import com.kharmine.common.application.portfolio.RecalculationRequests;
+import com.kharmine.common.application.portfolio.SnapshotStore;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
@@ -32,11 +35,23 @@ public class AssetAccountService {
     }
 
     private final LedgerStore store;
+    private final PortfolioStore portfolios;
+    private final SnapshotStore snapshots;
+    private final RecalculationRequests recalculations;
     private final Ids ids;
     private final Clock clock;
 
-    public AssetAccountService(LedgerStore store, Ids ids, Clock clock) {
+    public AssetAccountService(
+            LedgerStore store,
+            PortfolioStore portfolios,
+            SnapshotStore snapshots,
+            RecalculationRequests recalculations,
+            Ids ids,
+            Clock clock) {
         this.store = store;
+        this.portfolios = portfolios;
+        this.snapshots = snapshots;
+        this.recalculations = recalculations;
         this.ids = ids;
         this.clock = clock;
     }
@@ -123,6 +138,14 @@ public class AssetAccountService {
         if (!store.updateAccount(updated, expectedVersion, clock.instant())) {
             throw versionConflict();
         }
+        if (status == AssetAccountStatus.ARCHIVED && current.status() == AssetAccountStatus.ACTIVE) {
+            // 보관하면 그 계좌 자산의 배정을 끝낸다. 보관을 풀어도 배정은 자동으로 돌아오지 않는다 (SPEC 6장).
+            lockPortfoliosHolding(accountId);
+            for (UUID portfolioId : portfolios.endAllocationsOfAccount(accountId, clock.instant())) {
+                portfolios.bumpStateGeneration(portfolioId);
+                recalculations.forPortfolio(portfolioId, ownerUserId);
+            }
+        }
         return updated;
     }
 
@@ -134,7 +157,24 @@ public class AssetAccountService {
         if (current.version() != expectedVersion) {
             throw versionConflict();
         }
+        // 그 계좌의 자산이 들어간 과거 평가는 금액·비중·이탈만 비운다(INV-05의 유일한 예외).
+        // 평가 시각·계획 버전은 남고, 다른 스냅샷은 건드리지 않는다.
+        java.util.Set<UUID> affected = lockPortfoliosHolding(accountId);
+        snapshots.redactSnapshotsOfAccount(accountId, "ACCOUNT_DELETED", clock.instant());
+        portfolios.deleteAllocationsOfAccount(accountId);
         store.deleteAccountWithLedger(accountId);
+        for (UUID portfolioId : affected) {
+            portfolios.bumpStateGeneration(portfolioId);
+            recalculations.forPortfolio(portfolioId, ownerUserId);
+        }
+    }
+
+    /** 계좌 다음에 포트폴리오를 ID 순서로 잠근다(배정과 같은 순서). */
+    private java.util.Set<UUID> lockPortfoliosHolding(UUID accountId) {
+        java.util.Set<UUID> affected = new java.util.TreeSet<>(portfolios.portfoliosHoldingSlots(
+                store.slotsOfAccount(accountId).stream().map(LedgerStore.SlotRef::assetSlotId).toList()));
+        affected.forEach(portfolios::lockPortfolioById);
+        return affected;
     }
 
     private void requireRoomForActiveAccount(UUID ownerUserId) {

@@ -128,6 +128,12 @@ public interface LedgerStore {
     /** 그 계좌·통화의 "최신 리비전이고 삭제되지 않은" 거래 내용(현금에 영향을 줄 수 있는 것 전부). */
     List<LedgerLine> currentCashLines(UUID accountId, String currency);
 
+    /**
+     * 그 시각까지 입력된 거래로 본 계좌의 원장(과거 평가용). 거래마다 그 시각 이전의 가장 최근 리비전을 쓰고,
+     * 그 시각에 이미 삭제돼 있던 거래는 뺀다.
+     */
+    List<LedgerLine> linesAt(UUID accountId, Instant at);
+
     List<EntryRow> listEntries(UUID ownerUserId, EntryFilter filter, EntryPosition after, int limit);
 
     // --- 슬롯·보유 ---

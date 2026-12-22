@@ -279,6 +279,20 @@ class JdbcLedgerStore implements LedgerStore {
     }
 
     @Override
+    public List<LedgerLine> linesAt(UUID accountId, Instant at) {
+        return jdbc.sql("SELECT " + LINE_COLUMNS + """
+                         FROM ledger_entry e JOIN ledger_entry_revision r ON r.entry_id = e.id
+                        WHERE e.account_id = ?
+                          AND r.revision_no = (SELECT MAX(r2.revision_no) FROM ledger_entry_revision r2
+                                               WHERE r2.entry_id = e.id AND r2.created_at <= ?)
+                          AND NOT (e.deleted AND r.id = e.current_revision_id)
+                        """)
+                .params(bytes(accountId), utc(at))
+                .query(JdbcLedgerStore::line)
+                .list();
+    }
+
+    @Override
     public List<EntryRow> listEntries(UUID ownerUserId, EntryFilter filter, EntryPosition after, int limit) {
         StringBuilder sql = new StringBuilder(ENTRY_SELECT).append("WHERE e.owner_user_id = ? AND e.deleted = FALSE");
         List<Object> params = new ArrayList<>();

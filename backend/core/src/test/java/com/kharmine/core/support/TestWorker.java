@@ -5,6 +5,8 @@ import com.kharmine.common.application.jobs.LightweightTaskRunner;
 import com.kharmine.common.application.marketdata.MarketDataStore;
 import com.kharmine.common.application.marketdata.PriceFetcher;
 import com.kharmine.common.application.marketdata.ProviderRateLimiter;
+import com.kharmine.common.application.portfolio.PortfolioEvaluator;
+import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.integrations.marketdata.mock.MockMarketDataAdapter;
 import com.kharmine.core.support.TestSupportConfiguration.MutableClock;
@@ -25,13 +27,21 @@ public final class TestWorker {
     public final PriceFetcher fetcher;
     private final JobQueue queue;
     private final MutableClock clock;
+    private final PortfolioEvaluator evaluator;
+    private final RecalculationRequests recalculations;
 
-    public TestWorker(JobQueue queue, MarketDataStore store, Ids ids, MutableClock clock) {
-        this(queue, store, ids, clock, new MockMarketDataAdapter());
+    public TestWorker(
+            JobQueue queue, MarketDataStore store, Ids ids, MutableClock clock, PortfolioEvaluator evaluator,
+            RecalculationRequests recalculations) {
+        this(queue, store, ids, clock, evaluator, recalculations, new MockMarketDataAdapter());
     }
 
-    public TestWorker(JobQueue queue, MarketDataStore store, Ids ids, MutableClock clock, MockMarketDataAdapter adapter) {
+    public TestWorker(
+            JobQueue queue, MarketDataStore store, Ids ids, MutableClock clock, PortfolioEvaluator evaluator,
+            RecalculationRequests recalculations, MockMarketDataAdapter adapter) {
         this.queue = queue;
+        this.evaluator = evaluator;
+        this.recalculations = recalculations;
         this.clock = clock;
         this.adapter = adapter;
         this.limiter = new ProviderRateLimiter(clock, 10);
@@ -48,7 +58,7 @@ public final class TestWorker {
     }
 
     public LightweightTaskRunner runner(String workerId) {
-        return new LightweightTaskRunner(queue, fetcher, clock, workerId);
+        return new LightweightTaskRunner(queue, fetcher, evaluator, recalculations, clock, workerId);
     }
 
     /** 큐가 빌 때까지 처리한다. 처리한 작업 수를 돌려준다. */

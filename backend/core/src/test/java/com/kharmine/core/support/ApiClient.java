@@ -30,6 +30,14 @@ public final class ApiClient {
         public JsonNode data() {
             return body.path("data");
         }
+
+        public String header(String name) {
+            return headers.firstValue(name).orElse(null);
+        }
+
+        public String etag() {
+            return header("ETag");
+        }
     }
 
     private final CookieManager cookies = new CookieManager();

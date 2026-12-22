@@ -29,6 +29,11 @@ public class SecurityConfiguration {
 
     private static final String API = "/api/v1";
 
+    private static final String[] PORTFOLIO_PATHS = {
+        API + "/portfolios", API + "/portfolios/**", API + "/allocations/**", API + "/reports", API + "/reports/**",
+        API + "/report-tags", API + "/report-tags/**"
+    };
+
     @Bean
     SecurityFilterChain apiSecurityFilterChain(
             HttpSecurity http,
@@ -61,6 +66,9 @@ public class SecurityConfiguration {
                         .hasAuthority("transaction:read:own")
                         .requestMatchers(API + "/transactions", API + "/transactions/**")
                         .hasAuthority("transaction:write:own")
+                        // 포트폴리오·배정·계획·리포트·태그는 같은 권한 묶음이다 (REST_API 2.3).
+                        .requestMatchers(HttpMethod.GET, PORTFOLIO_PATHS).hasAuthority("portfolio:read:own")
+                        .requestMatchers(PORTFOLIO_PATHS).hasAuthority("portfolio:write:own")
                         .anyRequest().authenticated())
                 // 필터 빈으로 등록하지 않고 이 체인 안에서만 돈다(보안 컨텍스트가 채워진 뒤여야 한다).
                 .addFilterBefore(

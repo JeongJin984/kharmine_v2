@@ -3,6 +3,8 @@ package com.kharmine.common.application.marketdata;
 import com.kharmine.common.application.ledger.LedgerStore;
 import com.kharmine.common.application.ledger.LedgerStore.AccountRow;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
+import com.kharmine.common.application.portfolio.PortfolioStore;
+import com.kharmine.common.application.portfolio.PortfolioStore.SlotAllocation;
 import com.kharmine.common.domain.ledger.AssetAccountStatus;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.valuation.AssetValuation;
@@ -31,10 +33,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class AssetQueryService {
 
     /** null인 항목은 조건 없음. */
-    public record Filter(UUID accountId, String institutionLabel, String market, String currency, UUID instrumentId) {
+    public record Filter(
+            UUID accountId, String institutionLabel, String market, String currency, UUID instrumentId,
+            AllocationStatus allocationStatus) {
 
-        boolean matches(HoldingRow holding, AccountRow account) {
-            return (accountId == null || accountId.equals(holding.accountId()))
+        boolean matches(HoldingRow holding, AccountRow account, SlotAllocation allocation) {
+            return (allocationStatus == null || (allocationStatus == AllocationStatus.ALLOCATED) == (allocation != null))
+                    && (accountId == null || accountId.equals(holding.accountId()))
                     && (institutionLabel == null || institutionLabel.equals(account.institutionLabel()))
                     && (market == null || market.equals(holding.venueMic()))
                     && (currency == null || currency.equals(holding.currency()))
@@ -42,7 +47,15 @@ public class AssetQueryService {
         }
     }
 
-    public record AssetRow(HoldingRow holding, AccountRow account, Quote price, Quote fx, ValuedPosition valuation) {
+    public enum AllocationStatus {
+        ALLOCATED,
+        UNALLOCATED
+    }
+
+    /** {@code allocation}은 그 슬롯의 활성 배정. 미배정이면 null. */
+    public record AssetRow(
+            HoldingRow holding, AccountRow account, Quote price, Quote fx, ValuedPosition valuation,
+            SlotAllocation allocation) {
     }
 
     /**
@@ -83,10 +96,12 @@ public class AssetQueryService {
 
     private final LedgerStore ledger;
     private final MarketDataStore marketData;
+    private final PortfolioStore portfolios;
     private final Clock clock;
 
-    public AssetQueryService(LedgerStore ledger, MarketDataStore marketData, Clock clock) {
+    public AssetQueryService(LedgerStore ledger, MarketDataStore marketData, PortfolioStore portfolios, Clock clock) {
         this.ledger = ledger;
+        this.portfolios = portfolios;
         this.marketData = marketData;
         this.clock = clock;
     }
@@ -114,6 +129,9 @@ public class AssetQueryService {
         Map<UUID, Quote> prices = marketData.priceQuotes(instrumentIds);
         Map<String, Quote> rates = marketData.fxQuotes(currencies);
 
+        Map<UUID, SlotAllocation> allocations = portfolios.activeAllocationsOfOwner(ownerUserId).stream()
+                .collect(Collectors.toMap(SlotAllocation::assetSlotId, Function.identity()));
+
         List<AssetRow> all = new ArrayList<>();
         for (HoldingRow holding : holdings) {
             Quote price = holding.kind() == SlotKind.SECURITY ? prices.get(holding.instrumentId()) : null;
@@ -122,10 +140,12 @@ public class AssetQueryService {
                     new Position(holding.assetSlotId(), holding.kind(), holding.currency(), holding.quantity(), price,
                             fx),
                     now);
-            all.add(new AssetRow(holding, accounts.get(holding.accountId()), price, fx, valuation));
+            all.add(new AssetRow(
+                    holding, accounts.get(holding.accountId()), price, fx, valuation,
+                    allocations.get(holding.assetSlotId())));
         }
         List<AssetRow> filtered = all.stream()
-                .filter(row -> filter.matches(row.holding(), row.account()))
+                .filter(row -> filter.matches(row.holding(), row.account(), row.allocation()))
                 .toList();
         return new Assets(
                 filtered,

@@ -90,4 +90,10 @@ public class TestSupportConfiguration {
     TestMailbox testMailbox() {
         return new TestMailbox();
     }
+
+    @Bean
+    @Primary
+    FakeReportBodyStore fakeReportBodyStore() {
+        return new FakeReportBodyStore();
+    }
 }

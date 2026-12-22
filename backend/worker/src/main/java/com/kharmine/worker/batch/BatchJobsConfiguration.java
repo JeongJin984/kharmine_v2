@@ -4,6 +4,8 @@ import com.kharmine.common.application.jobs.JobQueue;
 import com.kharmine.common.application.jobs.JobQueue.ClaimedTask;
 import com.kharmine.common.application.jobs.LeaseStore;
 import com.kharmine.common.application.jobs.LightweightTaskRunner;
+import com.kharmine.common.application.portfolio.RecalculationRequests;
+import com.kharmine.common.application.report.ReportObjects;
 import com.kharmine.common.application.marketdata.InstrumentSynchronizer;
 import com.kharmine.common.application.marketdata.PriceFetcher;
 import com.kharmine.common.application.marketdata.PriceFetcher.Outcome;
@@ -35,11 +37,14 @@ public class BatchJobsConfiguration {
 
     public static final String PRICE_SYNC_JOB = "priceSyncJob";
     public static final String INSTRUMENT_SYNC_JOB = "instrumentSyncJob";
+    public static final String REPORT_STORAGE_GC_JOB = "reportStorageGcJob";
+    /** 한 번 실행에 지우는 파일 수 상한. 남은 것은 다음 날 지운다. */
+    private static final int GC_BATCH = 5_000;
 
     @Bean(PRICE_SYNC_JOB)
     Job priceSyncJob(
             JobRepository jobRepository, RunningTasks running, PriceFetcher fetcher, JobQueue queue,
-            LeaseStore leases, Clock clock, WorkerIdentity identity) {
+            LeaseStore leases, Clock clock, WorkerIdentity identity, RecalculationRequests recalculations) {
         Tasklet tasklet = (contribution, chunkContext) -> {
             ClaimedTask task = begin(contribution, running, queue);
             PriceTaskParameters parameters = PriceTaskParameters.fromJson(task.fixedParametersJson());
@@ -51,6 +56,10 @@ public class BatchJobsConfiguration {
                             && leases.acquire(LeaseStore.PRICE_SYNC, leaseOwner, clock.instant(),
                                             LightweightTaskRunner.LEASE)
                                     .isPresent());
+            if (!task.dryRun()) {
+                // 가격이 바뀐 포트폴리오의 재계산 요청을 남긴 뒤에 이 단계를 끝낸다(실패하면 단계가 다시 돈다).
+                recalculations.afterPriceUpdate(parameters.instrumentIds(), parameters.currencies());
+            }
             running.finish(task.taskId(), outcome);
             return RepeatStatus.FINISHED;
         };
@@ -71,6 +80,30 @@ public class BatchJobsConfiguration {
         };
         return new JobBuilder(INSTRUMENT_SYNC_JOB, jobRepository)
                 .start(new StepBuilder("syncInstruments", jobRepository)
+                        .tasklet(tasklet, new ResourcelessTransactionManager())
+                        .build())
+                .build();
+    }
+
+    @Bean(REPORT_STORAGE_GC_JOB)
+    Job reportStorageGcJob(
+            JobRepository jobRepository, RunningTasks running, ReportObjects objects, JobQueue queue) {
+        Tasklet tasklet = (contribution, chunkContext) -> {
+            ClaimedTask task = begin(contribution, running, queue);
+            if (task.dryRun()) {
+                running.finish(task.taskId(), new Outcome(0, 0, 0, 0, null));
+                return RepeatStatus.FINISHED;
+            }
+            ReportObjects.GcResult result = objects.collectGarbage(GC_BATCH);
+            running.finish(
+                    task.taskId(),
+                    new Outcome(
+                            result.deleted() + result.failed(), result.deleted(), result.failed(), 0,
+                            result.failed() > 0 ? "REPORT_STORAGE_UNAVAILABLE" : null));
+            return RepeatStatus.FINISHED;
+        };
+        return new JobBuilder(REPORT_STORAGE_GC_JOB, jobRepository)
+                .start(new StepBuilder("deleteReportObjects", jobRepository)
                         .tasklet(tasklet, new ResourcelessTransactionManager())
                         .build())
                 .build();

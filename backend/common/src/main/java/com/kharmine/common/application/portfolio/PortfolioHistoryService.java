@@ -86,14 +86,13 @@ public class PortfolioHistoryService {
             }
         }
         List<Item> items = new ArrayList<>();
-        Map<TargetKey, ItemLabel> labels = new LinkedHashMap<>();
         for (Item item : snapshots.itemsOf(snapshotId)) {
             BigDecimal tolerance = tolerances.getOrDefault(item.key(), defaultTolerance);
             items.add(new Item(
                     item.key(), item.valueKrw(), item.targetWeightPct(), item.currentWeightPct(), item.driftPp(),
                     tolerance, item.state()));
-            labels.put(item.key(), portfolios.label(item.key()));
         }
+        Map<TargetKey, ItemLabel> labels = portfolios.labels(items.stream().map(Item::key).toList());
         // 입력 요약: 종류별 건수만 준다(내부 ID를 늘어놓지 않는다).
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (InputReference reference : snapshots.referencesOf(snapshotId)) {

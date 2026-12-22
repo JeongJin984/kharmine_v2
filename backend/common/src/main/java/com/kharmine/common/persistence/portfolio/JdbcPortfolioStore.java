@@ -174,14 +174,34 @@ class JdbcPortfolioStore implements PortfolioStore {
                         WHERE s.id = ? AND s.owner_user_id = ?
                         """ + lock)
                 .params(bytes(assetSlotId), bytes(ownerUserId))
-                .query((rs, rowNum) -> new SlotRow(
-                        uuid(rs, "id"),
-                        uuid(rs, "account_id"),
-                        "ACTIVE".equals(rs.getString("account_status")),
-                        SlotKind.valueOf(rs.getString("kind")),
-                        uuid(rs, "instrument_id"),
-                        rs.getString("cash_currency")))
+                .query(JdbcPortfolioStore::slotRow)
                 .optional();
+    }
+
+    @Override
+    public List<SlotRow> findSlots(Collection<UUID> assetSlotIds, UUID ownerUserId) {
+        if (assetSlotIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT s.id, s.account_id, a.status AS account_status, s.kind, s.instrument_id, s.cash_currency
+                        FROM asset_slot s JOIN asset_account a ON a.id = s.account_id
+                        WHERE s.id IN (:slots) AND s.owner_user_id = :owner
+                        """)
+                .param("slots", assetSlotIds.stream().map(id -> bytes(id)).toList())
+                .param("owner", bytes(ownerUserId))
+                .query(JdbcPortfolioStore::slotRow)
+                .list();
+    }
+
+    private static SlotRow slotRow(ResultSet rs, int rowNum) throws SQLException {
+        return new SlotRow(
+                uuid(rs, "id"),
+                uuid(rs, "account_id"),
+                "ACTIVE".equals(rs.getString("account_status")),
+                SlotKind.valueOf(rs.getString("kind")),
+                uuid(rs, "instrument_id"),
+                rs.getString("cash_currency"));
     }
 
     @Override

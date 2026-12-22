@@ -14,11 +14,14 @@ import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets;
+import com.kharmine.common.domain.portfolio.PortfolioValuation;
 import com.kharmine.common.domain.portfolio.TargetKey;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -198,10 +201,17 @@ public class PortfolioService {
         require(ownerUserId, portfolioId);
         Map<UUID, String> accountNames = new HashMap<>();
         ledger.listAccounts(ownerUserId, null).forEach(account -> accountNames.put(account.id(), account.name()));
+        List<AllocationRow> allocations = store.allocations(portfolioId, activeOnly);
+        // 슬롯과 종목 이름은 한 번에 읽는다(행마다 조회하지 않는다).
+        Map<UUID, SlotRow> slots = new HashMap<>();
+        store.findSlots(allocations.stream().map(AllocationRow::assetSlotId).distinct().toList(), ownerUserId)
+                .forEach(slot -> slots.put(slot.id(), slot));
+        Map<TargetKey, ItemLabel> labels = labels(slots.values().stream().map(PortfolioService::keyOf).toList());
         List<AllocationView> views = new ArrayList<>();
-        for (AllocationRow allocation : store.allocations(portfolioId, activeOnly)) {
-            SlotRow slot = store.findSlot(allocation.assetSlotId(), ownerUserId).orElseThrow();
-            views.add(new AllocationView(allocation, slot, label(keyOf(slot)), accountNames.get(slot.accountId())));
+        for (AllocationRow allocation : allocations) {
+            SlotRow slot = Optional.ofNullable(slots.get(allocation.assetSlotId())).orElseThrow();
+            views.add(new AllocationView(
+                    allocation, slot, labels.get(keyOf(slot)), accountNames.get(slot.accountId())));
         }
         return views;
     }
@@ -310,21 +320,29 @@ public class PortfolioService {
                 && current.get().inputHash().equals(evaluation.inputHash())
                 && java.util.Objects.equals(
                         current.get().planVersionId(), evaluation.plan() == null ? null : evaluation.plan().id());
-        Map<TargetKey, ItemLabel> labels = new HashMap<>();
-        evaluation.result().items().forEach(item -> labels.put(item.key(), label(item.key())));
+        Map<TargetKey, ItemLabel> labels =
+                labels(evaluation.result().items().stream().map(PortfolioValuation.Item::key).toList());
         return new PortfolioView(
                 portfolio, evaluation, upToDate ? current.get().id() : null, !upToDate, labels);
     }
 
-    /** 항목 키를 화면 이름으로 바꾼다. 카탈로그에서 빠진 종목은 이름 없이 키만 남는다. */
-    public ItemLabel label(TargetKey key) {
-        if (key.kind() == SlotKind.CASH) {
-            return new ItemLabel(key, null, null, null, key.currency());
+    /** 항목 키를 화면 이름으로 바꾼다(종목은 한 번에 읽는다). 상장이 끝난 종목도 자산·거래 목록처럼 이름을 보여 준다. */
+    public Map<TargetKey, ItemLabel> labels(Collection<TargetKey> keys) {
+        Map<UUID, InstrumentRow> instruments = new HashMap<>();
+        ledger.findInstruments(keys.stream()
+                        .filter(key -> key.kind() == SlotKind.SECURITY)
+                        .map(TargetKey::instrumentId)
+                        .distinct()
+                        .toList())
+                .forEach(row -> instruments.put(row.id(), row));
+        Map<TargetKey, ItemLabel> labels = new LinkedHashMap<>();
+        for (TargetKey key : keys) {
+            InstrumentRow row = key.kind() == SlotKind.CASH ? null : instruments.get(key.instrumentId());
+            labels.put(key, row == null
+                    ? new ItemLabel(key, null, null, null, key.kind() == SlotKind.CASH ? key.currency() : null)
+                    : new ItemLabel(key, row.symbol(), row.name(), row.venueMic(), row.currency()));
         }
-        Optional<InstrumentRow> instrument = ledger.findInstrument(key.instrumentId());
-        return instrument
-                .map(row -> new ItemLabel(key, row.symbol(), row.name(), row.venueMic(), row.currency()))
-                .orElseGet(() -> new ItemLabel(key, null, null, null, null));
+        return labels;
     }
 
     private void lockAccountsOf(UUID ownerUserId, Set<UUID> slotIds) {

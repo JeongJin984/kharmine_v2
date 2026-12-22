@@ -133,7 +133,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | instrument_id | BINARY(16) | FK→instrument | SECURITY면 NN |
 | cash_currency | char(3) | | CASH면 NN |
 | created_at | DATETIME(6) | NN | 해당 종목·통화 첫 거래 입력 시 생성 |
-| | | CK(kind별 null 규칙), U(account_id, instrument_id), U(account_id, cash_currency), IX(account_id, kind) | |
+| | | CK(kind별 null 규칙), U(account_id, instrument_id), U(account_id, cash_currency), IX(account_id, kind), IX(owner_user_id, kind) | 소유자 전체 보유 조회용 |
 
 ### holding_current (파생)
 원장 합계의 캐시. 원장과 같은 트랜잭션에서 갱신하고, 불일치하면 원장으로 다시 만든다(INV-09).
@@ -164,7 +164,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | account_id | BINARY(16) | NN, FK→asset_account | 복합 FK로 소유자 일치 |
 | current_revision_id | BINARY(16) | FK→ledger_entry_revision | 최신 리비전 |
 | deleted | boolean | NN | 삭제도 리비전으로 기록 |
-| | | IX(account_id, deleted) | |
+| | | IX(account_id, deleted), IX(owner_user_id, updated_at) | 뒤 인덱스는 어드민의 마지막 입력 시각용 |
 
 ### ledger_entry_revision (불변)
 | 컬럼 | 타입 | 제약 | 설명 |

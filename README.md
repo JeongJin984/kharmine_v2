@@ -2,7 +2,9 @@
 
 여러 계좌에 흩어진 보유 자산을 직접 기록하고, 목적별 포트폴리오의 목표 비중 대비 이탈을 시세로 보여 주는 웹 앱. 매매·주문 기능은 없다.
 
-현재 **M2(원장·시세)** 까지 되어 있다. 가입·로그인, 기록용 계좌, 거래 입력과 보유 계산, 모의 시세로 보는 자산 평가, 시세 갱신(화면 열기·버튼·매일 23:59)이 동작한다. 포트폴리오·목표 비중은 아직 없다(M3). 진행 상황은 [`docs/implementation-status.md`](docs/implementation-status.md).
+현재 **P0(M0~M6)** 이 되어 있다. 계좌·거래 입력 → 포트폴리오 배정 → 목표 비중과 투자 논리 발행 → 시세 갱신 → 이탈 확인의 한 사이클과 커뮤니티·라벨, 어드민, 탈퇴가 모의 시세로 동작한다.
+
+**아직 서비스로 열 수 없다.** 시세는 모의 값이고, 출시 게이트(GATE-01~12)는 하나도 승인되지 않았으며, 관리자 MFA가 없어 `APP_ENV=prod`로는 앱이 뜨지 않는다. 실제 시세는 M7이다. 진행 상황과 남은 일은 [`docs/implementation-status.md`](docs/implementation-status.md).
 
 ## 빠른 시작
 
@@ -173,7 +175,7 @@ BOOTSTRAP_ADMIN_PASSWORD=12자 이상의 비밀번호
 ## 5. 검증
 
 ```bash
-./scripts/verify.sh             # 프런트 타입·테스트·빌드, 백엔드 단위·MySQL 통합 테스트
+./scripts/verify.sh             # 프런트 타입·테스트·빌드, 백엔드 단위·MySQL 통합 테스트, 비밀값·의존성 검사
 ./scripts/verify.sh --compose   # 위에 더해, 떠 있는 스택의 서비스 상태 확인과 브라우저 E2E(Playwright)
 ```
 
@@ -186,7 +188,16 @@ BOOTSTRAP_ADMIN_PASSWORD=12자 이상의 비밀번호
 cd backend && ./gradlew check
 cd frontend && npm ci && npm run typecheck && npm test && npm run build
 cd frontend && npm run e2e      # 스택이 떠 있어야 한다
+./scripts/scan.sh               # 비밀값(gitleaks)과 의존성 취약점(osv-scanner). 첫 실행은 취약점 DB를 받느라 몇 분 걸린다
 ```
+
+- **API 계약:** `docs/openapi.yaml`은 코드에서 만든다. core 테스트가 코드 = 스펙 표 = yaml인지, 실제 응답이 yaml과 맞는지 검사한다. API를 바꿨으면 다시 만든다.
+
+  ```bash
+  cd backend && OPENAPI_WRITE=1 ./gradlew :core:test --tests '*OpenApiContractIT'
+  ```
+
+- **성능 측정:** `scripts/perf/run.sh`(대표 데이터 거래 100만 건, 동시 20명). 데이터를 대량으로 넣으므로 개발 스택과 이름이 다른 격리 스택에서만 돈다. 사용법은 파일 첫머리, 결과는 `docs/test-results.md`와 `docs/query-plans.md`.
 
 ## 6. 막혔을 때
 
@@ -199,7 +210,8 @@ cd frontend && npm run e2e      # 스택이 떠 있어야 한다
 | 포트가 이미 사용 중 | `.env`의 `*_HOST_PORT`를 바꾼다 |
 | 데모 사용자로 로그인이 안 됨 | `.env`의 `DEV_SEED_USER_PASSWORD` 값을 그대로 썼는지 확인한다. 계정이 만들어진 뒤에 이 값을 바꿨다면 기존 계정에는 반영되지 않는다 |
 | 가입 메일이 안 옴 | 실제 메일함이 아니라 http://localhost:8025 로 온다 |
-| 로그인 시도가 막힘(429) | 실패 10회에 15분 제한이 걸린다. 기다리거나 `./scripts/run.sh down` 후 다시 띄운다 |
+| 로그인 시도가 막힘(429) | 실패 10회에 15분 제한이 걸린다. 기다리거나 `./scripts/run.sh down` 후 다시 띄운다. "지금 요청이 많습니다"는 동시 로그인이 몰린 것이니 몇 초 뒤 다시 한다 |
+| 앱이 `Startup blocked by the readiness guard`로 멈춤 | `.env`의 `APP_ENV`가 `local`인지 확인한다. 비어 있거나 `prod`면 준비되지 않은 항목을 나열하고 뜨지 않는다 |
 
 ## 구조
 
@@ -207,9 +219,9 @@ cd frontend && npm run e2e      # 스택이 떠 있어야 한다
 backend/    Gradle 모듈 4개: common(라이브러리) · core(api) · admin · worker
 frontend/   React 19 + TypeScript + Vite, e2e/는 Playwright
 docker/     로컬 컨테이너 초기화 스크립트
-scripts/    dev-init, run, build, verify, bootstrap-dev-user, reset-dev-data, aws/
+scripts/    dev-init, run, build, verify, scan, bootstrap-dev-user, reset-dev-data, aws/, perf/
 spec/ ui/   기준 문서와 와이어프레임
-docs/       진행표, ADR, 의존성 근거, 아키텍처 요약, 테스트 결과
+docs/       진행표, ADR, 의존성 근거, 아키텍처 요약, 테스트 결과, OpenAPI, 쿼리 계획, 위협 모델, Runbook
 ```
 
 기준 문서와 작업 규칙은 [`CLAUDE.md`](CLAUDE.md)를 본다.

@@ -123,6 +123,9 @@ public interface PortfolioStore {
     /** 잠그지 않고 읽는다(소유자 조건 포함). */
     Optional<SlotRow> findSlot(UUID assetSlotId, UUID ownerUserId);
 
+    /** 여러 슬롯을 한 번에 읽는다(소유자 조건 포함, 순서 없음). */
+    List<SlotRow> findSlots(Collection<UUID> assetSlotIds, UUID ownerUserId);
+
     /** 잠금 읽기(FOR UPDATE): 변경 트랜잭션에서 지금 커밋된 배정을 본다. */
     Optional<AllocationRow> activeAllocationOfSlot(UUID assetSlotId);
 

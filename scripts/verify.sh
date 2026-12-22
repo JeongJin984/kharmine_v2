@@ -41,6 +41,9 @@ step "프런트: 의존성 취약점 점검"
 cd "$root/frontend"
 npm audit --audit-level=high
 
+step "비밀값·의존성 취약점 검사"
+"$root/scripts/scan.sh"
+
 if $check_compose; then
     step "Compose 서비스 상태"
     cd "$root"

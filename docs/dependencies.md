@@ -99,3 +99,19 @@
 |---|---|---|
 | `spring-boot-starter-micrometer-metrics` | Boot BOM 4.2.1 | ADR 0015-2 |
 | `micrometer-registry-prometheus` | Boot BOM 4.2.1 (Micrometer 1.17.1) | ADR 0015-2. 관리 포트는 JDK 내장 `HttpServer`로 내므로 웹 서버 의존성을 늘리지 않는다 |
+
+### 검사 도구 (앱에 들어가지 않음)
+
+| 항목 | 버전 | 근거 |
+|---|---|---|
+| gitleaks (`ghcr.io/gitleaks/gitleaks`) | 8.30.1, 다이제스트 고정 | GitHub releases의 최신 정식(2026-12-22 확인). 네트워크를 끊고 돌린다 |
+| osv-scanner (`ghcr.io/google/osv-scanner`) | 2.7.1, 다이제스트 고정 | GitHub releases 확인. 2.8.1은 확인 당일, 2.8.0은 5일 전에 나온 판이라 한 달 넘게 쓰인 2.7.1을 골랐다. 취약점 DB를 내려받아 비교하고 의존성 이름은 보내지 않는다 |
+
+Trivy는 2026년 3월 배포물이 변조된 적이 있어(GHSA-69fq-xp46-6x23) 쓰지 않는다(ADR 0016-9).
+
+### 취약점 검사 결과 (2026-12-22)
+
+- **백엔드 런타임 의존성(전이 포함) core 155·admin 168·worker 133개, 프런트 lockfile 247개: 알려진 취약점 0건.** 검사기가 실제로 잡는지는 log4j-core 2.14.1(8건 발견)로 확인했다.
+- **api 이미지의 OS 패키지(Ubuntu 26.04, `eclipse-temurin:21.0.13.1_2-jre`): 알려진 취약점이 있다.** krb5·perl(심각도 9.8 이상), expat·openssl·glibc 등 23개 패키지. DB에 배포판 수정본이 표시된 것은 없다. 베이스 이미지에 든 Go 1.27.3 도구에도 7건이 있고 1.27.4에서 고쳐졌다. 새 베이스 이미지가 나오면 올린다. admin·worker는 같은 베이스를 쓰지만 따로 검사하지 못했다.
+- **web 이미지(nginx 1.30.9-alpine):** zlib 1건, busybox 18건이 있고 배포판 수정본이 있다. 1.30 계열의 최신 태그에도 들어 있지 않아 이미지를 만들 때 `apk upgrade`로 받는다.
+- 라이선스 검토는 하지 않았다(GATE-12).

@@ -288,9 +288,7 @@ public class PlanService {
     }
 
     private Map<TargetKey, ItemLabel> labels(List<Target> targets) {
-        Map<TargetKey, ItemLabel> labels = new LinkedHashMap<>();
-        targets.forEach(target -> labels.put(target.key(), portfolios.label(target.key())));
-        return labels;
+        return portfolios.labels(targets.stream().map(Target::key).toList());
     }
 
     static String targetsJson(List<Target> targets) {

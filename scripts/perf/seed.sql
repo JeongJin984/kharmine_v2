@@ -76,6 +76,8 @@ FROM acc STRAIGHT_JOIN num WHERE n < 2000;
 INSERT INTO portfolio (id, created_at, updated_at, version, owner_user_id, name, base_currency, status, state_generation)
 SELECT UNHEX(CONCAT('018f0000a00970008000', LPAD(HEX(n), 12, '0'))), @now, @now, 0,
        UNHEX(CONCAT('018f0000a00170008000', LPAD(HEX(n), 12, '0'))), '부하 포트폴리오', 'KRW', 'DRAFT', 1 FROM num WHERE n < 100;
+INSERT INTO portfolio_plan_draft (portfolio_id, targets_json, version, updated_at)
+SELECT id, JSON_ARRAY(), 0, @now FROM portfolio WHERE HEX(id) LIKE '018F0000A009%';
 INSERT INTO portfolio_allocation (id, created_at, updated_at, version, owner_user_id, portfolio_id, asset_slot_id, valid_from)
 SELECT UNHEX(CONCAT('018f0000a00a', SUBSTR(HEX(s.id), 13))), @now, @now, 0, s.owner_user_id,
        UNHEX(CONCAT('018F0000A0097000', SUBSTR(HEX(s.owner_user_id), 17))), s.id, @now

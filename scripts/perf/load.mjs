@@ -68,11 +68,13 @@ async function visit(c, n) {
   await c.call("GET /instruments", "GET", `/instruments?q=${encodeURIComponent("P019")}`);
 }
 
-const clients = await Promise.all(Array.from({ length: USERS }, async (_, n) => {
+// 로그인은 준비 단계라 재지 않는다. 비밀번호 계산이 동시에 2건으로 묶여 있어 차례로 한다.
+const clients = [];
+for (let n = 0; n < USERS; n++) {
   const c = new Client();
   await c.login(n);
-  return c;
-}));
+  clients.push(c);
+}
 const end = Date.now() + SECONDS * 1000;
 const started = Date.now();
 await Promise.all(clients.map(async (c, n) => { while (Date.now() < end) await visit(c, n); }));

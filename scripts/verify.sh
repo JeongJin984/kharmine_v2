@@ -61,7 +61,8 @@ if $check_compose; then
     probe "api health"     "http://127.0.0.1:${API_HOST_PORT:-8080}/actuator/health"     200
     probe "api via web"    "http://127.0.0.1:${WEB_HOST_PORT:-8088}/api/v1/me"           401
     probe "admin health"   "http://127.0.0.1:${ADMIN_HOST_PORT:-8081}/actuator/health"   200
-    probe "admin via web"  "http://127.0.0.1:${WEB_HOST_PORT:-8088}/admin"               401
+    probe "admin via web"  "http://127.0.0.1:${WEB_HOST_PORT:-8088}/admin"               302
+    probe "admin login"    "http://127.0.0.1:${WEB_HOST_PORT:-8088}/admin/login"         200
     probe "mailpit"        "http://127.0.0.1:${MAILPIT_UI_HOST_PORT:-8025}/"             200
     probe "objectstore"    "http://127.0.0.1:${OBJECTSTORE_HOST_PORT:-8333}/"            403
     for svc in worker; do
@@ -73,6 +74,13 @@ if $check_compose; then
     seed_exit="$(docker compose --profile dev ps -a --format '{{.ExitCode}}' seed 2>/dev/null || true)"
     if [ "$seed_exit" = "0" ]; then echo "ok   seed (exit 0)"; else echo "FAIL seed (exit: ${seed_exit:-없음})"; fail=1; fi
     [ "$fail" = 0 ] || exit 1
+fi
+
+if $check_compose; then
+    step "브라우저 E2E (Playwright, 떠 있는 스택 대상)"
+    cd "$root/frontend"
+    npx playwright install chromium >/dev/null
+    npm run e2e
 fi
 
 printf '\n검증을 마쳤습니다.\n'

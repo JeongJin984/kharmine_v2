@@ -39,3 +39,12 @@ migrate = core 이미지를 migrate 프로필로 실행 → Flyway 적용 후 �
 - **Markdown:** 화면은 `shared/markdown/SafeMarkdown` 하나로만 그린다(원시 HTML 해석 없음 + 허용 목록). 제목 id는 서버와 같은 규칙의 `sec-N`.
 
 자세한 결정은 ADR 0011.
+
+## M4에서 더한 것 (커뮤니티·라벨)
+
+- **가명성:** 커뮤니티 응답의 작성자는 `public_profile`의 ID와 닉네임뿐이다. 내부 사용자 ID는 서버 안에서만 본인 여부·차단·라벨 판정에 쓴다.
+- **라벨:** `domain/community/BadgeRules`가 자격(보유 중, 고비중 20%)과 응답 시점 검사를 순수 함수로 정한다. `BadgeService`가 저장된 보유·가격으로 계산해 `badge_snapshot`에 두고, 보여 줄 때마다 동의 버전·숨김·만료·원장 변경·계정 상태를 다시 본다. 비중·금액·수량은 저장하지도 내보내지도 않는다.
+- **다시 계산:** 거래, 계좌 보관·해제·삭제, 시세 갱신 뒤에 `BADGE_REBUILD` 작업을 큐에 넣고 worker가 처리한다(공개를 켠 사용자만).
+- **쓰기 제한:** 커뮤니티 제한(`community_restricted_until`)은 글·댓글 쓰기·수정만 막고, 횟수 제한은 api 프로세스 메모리에 둔다.
+
+자세한 결정은 ADR 0012.

@@ -217,3 +217,43 @@ cd frontend && npx vitest run && npm run build && npx playwright test
 | 인쇄 레이아웃의 실제 출력 | 인쇄용 CSS는 넣었지만 브라우저 인쇄 결과를 눈으로 확인하지 않았다 |
 | 좁은 화면(360px)·키보드만으로의 조작 점검 | 따로 점검하지 않았다 |
 | `LS_SEC` 실제 시세 | M7 (운영자 키·약관 확인 필요) |
+
+## 2026-12-22 M4
+
+환경은 M3와 같다.
+
+### 실행한 명령
+
+```bash
+./scripts/run.sh up --build        # 기존 로컬 DB를 제자리에서 업그레이드(V0067~V0073)
+./scripts/verify.sh --compose      # 종료 코드 0 (마지막 실행)
+cd backend && ./gradlew check
+cd frontend && npx vitest run && npm run build && npx playwright test
+```
+
+### 통과
+
+- **백엔드 `./gradlew check`: 237건, 실패 0, 건너뜀 0** (common 93, core 124, admin 10, worker 10). M3의 224건은 그대로 통과한다.
+  - `BadgeRulesTest` 6건: 보유 중·고비중 자격(경계 20%, 여러 계좌 합산), 전체 범위가 COMPLETE·FRESH가 아니거나 제외 종목이 있으면 고비중 보류(AT-79의 라벨 부분), 문구에 "본인 입력"·금지 표현 없음·데모 표시(AT-49), 응답 시점 재검사 조건(AT-48), 커뮤니티 입력 규칙.
+  - `CommunityAcceptanceIT` 7건(실제 MySQL·HTTP): AT-46, 47, 48, 49, 50, 51과 피드·검색·신고 중복·차단·숨김·횟수 제한·페이지.
+- **프런트 Vitest: 35건** (M3 32건 + `CommunityScreens.test.tsx` 3건). `tsc --noEmit`, `vite build` 통과.
+- **Playwright: 5건** (`auth` 2, `ledger` 1, `portfolio` 1, `community` 1). `community.spec.ts`는 회원 두 명으로 보유 입력 → 라벨 공개 켜기 → 종목 글(본문 스크립트 무력화) → 다른 회원이 목록·상세에서 라벨 확인 → 댓글 → 신고 → 차단(목록에서 사라짐) → 차단 해제 → 작성자가 공개를 끄면 라벨이 사라짐까지 실제 스택에서 확인한다.
+- **`verify.sh --compose`: Compose 확인 11건 OK.** api·worker 로그 ERROR 0건.
+- **변이 검사(고친 뒤 원복):** 응답 시점 라벨 검사를 항상 통과로 → AT-48 실패 / 작성자 검사 제거 → AT-46 실패.
+
+### 실패했다가 고친 것
+
+- **라벨·종목 글 조회가 500**(`CommunityAcceptanceIT` 6건이 잡음): 계정 상태 컬럼 이름을 잘못 썼다(`status` → `account_status`).
+- **편집 화면이 입력 중인 내용을 덮어씀**(Playwright가 잡음): 발행이 거절되면 서버 초안을 다시 읽으며 폼이 새로 열렸고, 그 순간 입력한 값이 사라질 수 있었다. 계획·리포트·라벨 설정 폼이 자기 상태(저장된 버전 포함)를 스스로 지니도록 바꿨다. 저장 성공 문구가 사라지던 것도 같은 원인이었다.
+- 같은 시각에 쓴 댓글·글의 순서를 단정한 테스트 두 곳은 테스트 시계를 조금씩 흘려 고쳤다(테스트 시계가 멈춰 있어서 생긴 일).
+
+### 미실행
+
+| 항목 | 이유 |
+|---|---|
+| 데모 커뮤니티 글 seed를 실제 스택에서 만드는 것 | 로컬 DB에 E2E가 남긴 글이 이미 있어 seed가 건너뛰었다("already has posts"). `SeedProfileIT`(빈 DB)는 통과했지만 그 테스트가 글 생성 여부를 따로 단언하지는 않는다 |
+| 운영자 숨김·신고 처리·커뮤니티 제한 걸기 | 어드민 화면(M5). 테스트는 DB 값을 직접 바꿔 읽기 규칙만 확인했다 |
+| 탈퇴 시 라벨 숨김 (AT-60) | 탈퇴(AUTH-07)가 아직 없다. M6 필수 AT다 |
+| 전체 API 누출 스캔 (AT-59) | M6. 커뮤니티 응답은 AT-51로 확인했다 |
+| 실제 시세(LIVE)로 계산한 라벨에 데모 표시가 없는 것 | 단위 테스트로만 확인했다. 실제 시세는 M7 |
+| 좁은 화면·키보드만으로의 조작 점검 | 따로 점검하지 않았다 |

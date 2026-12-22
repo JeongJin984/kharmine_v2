@@ -3,7 +3,7 @@
 상태: `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED_MOCK`, `IMPLEMENTED`, `BLOCKED_EXTERNAL`, `DEFERRED`.
 TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `IMPLEMENTED`가 아니다. 실행 결과는 [`test-results.md`](test-results.md).
 
-최종 갱신: 2026-12-22 (M3 구현. 필수 AT 15~29, 45, 58, 68~80과 M2에서 넘긴 AT-40 포함, 브랜치 `m3-portfolio`)
+최종 갱신: 2026-12-22 (M4 구현. 필수 AT 25, 46~51, 브랜치 `m4-community`)
 
 ## M0 저장소
 
@@ -117,6 +117,27 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | 프런트 S16 목록, S17 작성, S18 뷰어, S19 전체, S20 태그 관리 | IMPLEMENTED | `frontend/src/features/reports/**`, `api/reports.ts` | `PortfolioScreens.test.tsx`, Playwright `portfolio.spec.ts` | S18의 "이전 리비전과 비교"는 없다(이전·다음 이동만) |
 | 로컬 데모 포트폴리오(사용자 A, 목표 40/30/20/10 + 리포트 1개), 로컬 버킷 준비 | IMPLEMENTED | `core/.../seed/{ReportBucketSeeder,DemoPortfolioSeeder}` | `SeedProfileIT`, Compose에서 45/25/20/10·+5/−5/0/0 확인 | – |
 
+## M4 커뮤니티
+
+브랜치 `m4-community`. 결정은 ADR 0012. 실행 결과는 `docs/test-results.md`의 M4.
+
+| 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
+|---|---|---|---|---|
+| Flyway V0067~V0073: community_post, community_comment, community_report, user_block, badge_preference, badge_hidden_instrument, badge_snapshot | IMPLEMENTED | `common/.../db/migration/V0067`~`V0073` | `EmptyDatabaseMigrationIT`, `UpgradeFromPreviousSchemaIT`, 로컬 DB 제자리 업그레이드 | 글·댓글에 `edited_at` 추가(ADR 0012-8) |
+| 게시판(GENERAL/INSTRUMENT/THESIS), 글·댓글 작성, 대댓글 1단계, 검색, 최신순 피드 | IMPLEMENTED | `domain/community/CommunityRules`, `application/community/CommunityService`, `persistence/community/JdbcCommunityStore`, `core/api/community/CommunityController` | `CommunityAcceptanceIT`(feedSearch…), `BadgeRulesTest.communityInputRules` | 정렬은 최신순만(ADR 0012-6) |
+| 본인 글·댓글만 수정·삭제, 수정 시각 표시, DELETED 본문 비노출 (AT-46) | IMPLEMENTED | `CommunityService` | AT-46(+변이 검사) | – |
+| HIDDEN은 작성자·운영 권한자만 조회, 댓글에도 부모 글 접근 범위 적용 | IMPLEMENTED | `CommunityService.readablePost` | `CommunityAcceptanceIT`(feedSearch…) | 숨기는 동작은 어드민 화면(M5) |
+| 커뮤니티 제한: 쓰기만 차단, 삭제·신고·차단 허용 (AT-47) | IMPLEMENTED | `CommunityService.requireNotRestricted` | AT-47 | 제한을 거는 동작은 어드민 화면(M5). 오류 코드는 `FORBIDDEN` + reason(ADR 0012-4) |
+| 신고(같은 미처리 신고 중복 금지), 차단(피드 숨김·직접 링크 안내) | IMPLEMENTED | `CommunityService`, `V0069`(생성 컬럼 UNIQUE) | `CommunityAcceptanceIT`(feedSearch…) | 신고 사유 코드는 잠정(ADR 0012-1). 신고 처리는 M5 |
+| 쓰기 횟수 제한(글·댓글 분당 5회, 신고·차단 별도) | IMPLEMENTED | `application/community/CommunityRateLimiter` | `CommunityAcceptanceIT`(feedSearch…) | 프로세스 메모리(api 1개 기준) |
+| 가명성: 응답에 공개 프로필 ID·닉네임만, 금융 정보 없음 (AT-51) | IMPLEMENTED | `CommunityController`의 응답 형태 | AT-51 | 전체 API 누출 스캔(AT-59)은 M6 |
+| 라벨: 보유 중·고비중(20%, 분모는 미배정 포함 전체), 본인 입력 기준 문구, 데모 표시 (AT-49·50) | IMPLEMENTED_MOCK | `domain/community/BadgeRules`, `application/community/BadgeService` | AT-49, AT-50, `BadgeRulesTest`(6) | 시세가 모의라 고비중은 항상 "데모"다 |
+| 동의(기본 꺼짐)·종목별 숨김·만료·철회·정지·원장 변경 시 숨김 (AT-48, INV-12) | IMPLEMENTED | `BadgeService.visibleBadges`, `BadgeRules.visible`, `persistence/community/JdbcBadgeStore` | AT-48(+변이 검사) | 탈퇴 시 숨김은 AUTH-07과 함께. 유효 기간 36시간은 잠정(ADR 0012-2) |
+| BADGE_REBUILD: 거래·계좌 보관/해제/삭제·시세 갱신 뒤 다시 계산 | IMPLEMENTED_MOCK | `BadgeService.requestRebuild*`, `jobs/LightweightTaskRunner`, `worker/batch/BatchJobsConfiguration` | AT-48(거래·보관 뒤 worker 처리) | 대량 재생성의 Spring Batch 경로는 없다(사용자 단위 가벼운 작업만) |
+| 안전 Markdown (AT-25): 커뮤니티 글·댓글도 같은 렌더러 | IMPLEMENTED | `frontend/src/shared/markdown/SafeMarkdown.tsx` | `SafeMarkdown.test.tsx`(7), `CommunityScreens.test.tsx`, Playwright `community.spec.ts` | – |
+| 프런트 S11 커뮤니티, S12 글 상세·글쓰기·신고, S13 프로필(라벨 공개·차단 목록) | IMPLEMENTED | `frontend/src/features/community/**`, `features/settings/ProfileSettingsPage.tsx`, `api/community.ts` | `CommunityScreens.test.tsx`(3), Playwright `community.spec.ts` | 닉네임 변경 화면·탈퇴 화면은 없다 |
+| 로컬 데모 글(사용자 A의 X 종목 글 + 사용자 B 댓글) | IMPLEMENTED | `core/.../seed/DemoCommunitySeeder.java` | `SeedProfileIT` | 커뮤니티에 글이 이미 있으면 넣지 않는다 |
+
 ## 확인이 필요한 결정
 
 - ADR 0004: 프레임워크 공식 스키마를 한 파일에 그대로 둔 것("DDL 하나씩" 규칙의 예외).
@@ -126,12 +147,12 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 - ADR 0008: PK를 UUIDv7 + BINARY(16) 표준 순서로 저장(문서의 `UUID_TO_BIN(uuid, 1)` 표기와 다름).
 - ADR 0010: M2 결정 중 잠정 코드 `ACCOUNT_ARCHIVED`, ADJUSTMENT의 의미(차이 기록), 음수가 되는 정정·삭제 거부.
 - ADR 0011: M3 결정 중 잠정 코드 `PORTFOLIO_LIMIT_EXCEEDED`, 상세 화면의 평가를 저장된 입력으로 즉석 계산하는 것, 시세 뒤 재계산 요청의 전달 방식, 계좌 삭제 시 배정 이력 삭제, 변경 사유 오류 코드, 멱등 재응답의 `recalculationRequestId`.
+- ADR 0012: M4 결정 중 신고 사유 코드 목록, 라벨 유효 기간 36시간, 원장·계좌 변경 시 다시 계산될 때까지 라벨 숨김, 커뮤니티 제한·남의 글 수정의 오류 코드(`FORBIDDEN` + reason), 신고·차단 횟수 제한 값, 정렬은 최신순만, 차단한 사용자 글의 직접 열람 응답.
 
 ## 이후 마일스톤
 
 | 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
 |---|---|---|---|---|
-| M4 커뮤니티 | NOT_STARTED | – | AT-25, 46~51 | – |
 | M5 Admin | NOT_STARTED | – | 어드민 TEST 2장 | – |
 | M6 P0 인수 | NOT_STARTED | – | 전체(57, 59, 60 포함) | – |
 | M7 P1 실제 시세 | NOT_STARTED | – | 계약 테스트 | 운영자 키·약관 확인 필요(GATE-02·05) |

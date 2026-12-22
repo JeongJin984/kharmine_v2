@@ -128,6 +128,7 @@ final class PortfolioDtos {
             String baseCurrency,
             PortfolioStatus status,
             Instant createdAt,
+            int version,
             PlanSummary currentPlan,
             ValuationResponse valuation) {
 
@@ -135,7 +136,8 @@ final class PortfolioDtos {
             PortfolioRow portfolio = view.portfolio();
             return new PortfolioResponse(
                     portfolio.id(), portfolio.name(), portfolio.description(), "KRW", portfolio.status(),
-                    portfolio.createdAt(), PlanSummary.of(view.evaluation().plan()), ValuationResponse.of(view));
+                    portfolio.createdAt(), portfolio.version(), PlanSummary.of(view.evaluation().plan()),
+                    ValuationResponse.of(view));
         }
     }
 

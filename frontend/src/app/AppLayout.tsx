@@ -49,7 +49,7 @@ export function AppLayout() {
   return (
     <>
       <DemoPriceBanner />
-      <header className="app-header">
+      <header className="app-header no-print">
         <Link to="/" className="brand">
           Kharmine
         </Link>
@@ -58,6 +58,8 @@ export function AppLayout() {
           <Link to="/accounts">계좌</Link>
           <Link to="/assets">자산</Link>
           <Link to="/transactions">거래내역</Link>
+          <Link to="/portfolios">포트폴리오</Link>
+          <Link to="/reports">리포트</Link>
           <Link to="/settings/security">보안 설정</Link>
         </nav>
         <span className="who">{me.data.nickname}</span>

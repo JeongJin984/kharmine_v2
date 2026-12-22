@@ -69,7 +69,8 @@ public final class ReportRules {
         }
         String openFence = null;
         int sequence = 0;
-        for (String line : markdown.split("\\R", -1)) {
+        // 줄 구분은 CommonMark와 같게 \r\n, \r, \n만 본다(화면 렌더러와 줄 번호·제목 판정이 어긋나지 않게).
+        for (String line : markdown.split("\\r\\n|\\r|\\n", -1)) {
             Matcher fence = FENCE.matcher(line);
             if (fence.find()) {
                 String marker = fence.group(1).substring(0, 1);

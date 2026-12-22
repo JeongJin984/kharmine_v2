@@ -54,3 +54,37 @@ export const ENTRY_TYPE_LABEL: Record<EntryType, string> = {
   TAX: "세금",
   ADJUSTMENT: "보유 맞추기",
 };
+
+/** 비중(%). 소수 둘째 자리까지 보여 준다. 값이 없으면 "–". */
+export function formatPct(value: string | null | undefined): string {
+  return formatDecimal(value, 2);
+}
+
+/** 이탈폭(%p). 양수에는 +를 붙인다. `+5%p`이지 `+5%`가 아니다. */
+export function formatDrift(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === "") {
+    return "–";
+  }
+  const text = formatDecimal(value, 2);
+  return text.startsWith("-") || text === "0" ? `${text}%p` : `+${text}%p`;
+}
+
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) {
+    return "–";
+  }
+  return new Date(iso).toLocaleDateString("ko-KR", { dateStyle: "medium" });
+}
+
+export const DRIFT_LABEL = {
+  IN_BAND: "범위 안",
+  OUT_OF_BAND: "허용 초과",
+  UNVERIFIED: "확인 필요(시세 지연)",
+  NOT_CALCULABLE: "계산 불가",
+} as const;
+
+export const PORTFOLIO_STATUS_LABEL = {
+  DRAFT: "계획 전",
+  ACTIVE: "진행 중",
+  ARCHIVED: "보관됨",
+} as const;

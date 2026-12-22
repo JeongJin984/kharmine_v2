@@ -6,6 +6,17 @@ import { VerifyEmailPage } from "../features/auth/VerifyEmailPage";
 import { AccountDetailPage } from "../features/accounts/AccountDetailPage";
 import { AccountsPage } from "../features/accounts/AccountsPage";
 import { AssetsPage } from "../features/assets/AssetsPage";
+import { AllocationsPage } from "../features/portfolios/AllocationsPage";
+import { HistoryPage } from "../features/portfolios/HistoryPage";
+import { PlanEditorPage } from "../features/portfolios/PlanEditorPage";
+import { PortfolioDetailPage } from "../features/portfolios/PortfolioDetailPage";
+import { PortfoliosPage } from "../features/portfolios/PortfoliosPage";
+import { ReviewsPage } from "../features/portfolios/ReviewsPage";
+import { ThesisViewerPage } from "../features/portfolios/ThesisViewerPage";
+import { NewReportPage, ReportEditorPage } from "../features/reports/ReportEditorPage";
+import { ReportViewerPage } from "../features/reports/ReportViewerPage";
+import { AllReportsPage, PortfolioReportsPage } from "../features/reports/ReportsPages";
+import { TagsPage } from "../features/reports/TagsPage";
 import { SecuritySettingsPage } from "../features/settings/SecuritySettingsPage";
 import { TransactionsPage } from "../features/transactions/TransactionsPage";
 import { AppLayout } from "./AppLayout";
@@ -28,6 +39,21 @@ export const routes: RouteObject[] = [
       { path: "/accounts/:accountId", element: <AccountDetailPage /> },
       { path: "/assets", element: <AssetsPage /> },
       { path: "/transactions", element: <TransactionsPage /> },
+      // 포트폴리오 (S06~S10, S15).
+      { path: "/portfolios", element: <PortfoliosPage /> },
+      { path: "/portfolios/:portfolioId", element: <PortfolioDetailPage /> },
+      { path: "/portfolios/:portfolioId/allocations", element: <AllocationsPage /> },
+      { path: "/portfolios/:portfolioId/plan", element: <PlanEditorPage /> },
+      { path: "/portfolios/:portfolioId/plans/:versionNumber/report", element: <ThesisViewerPage /> },
+      { path: "/portfolios/:portfolioId/history", element: <HistoryPage /> },
+      { path: "/portfolios/:portfolioId/reviews", element: <ReviewsPage /> },
+      // 추가 리포트·태그 (S16~S20).
+      { path: "/portfolios/:portfolioId/reports", element: <PortfolioReportsPage /> },
+      { path: "/portfolios/:portfolioId/reports/new", element: <NewReportPage /> },
+      { path: "/portfolios/:portfolioId/reports/:reportId", element: <ReportViewerPage /> },
+      { path: "/portfolios/:portfolioId/reports/:reportId/edit", element: <ReportEditorPage /> },
+      { path: "/reports", element: <AllReportsPage /> },
+      { path: "/settings/tags", element: <TagsPage /> },
       { path: "/settings/security", element: <SecuritySettingsPage /> },
     ],
   },

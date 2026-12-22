@@ -97,6 +97,10 @@ export interface AssetItem {
   freshness: Freshness;
   priceSource: PriceSource | null;
   lastEntryDate: string | null;
+  /** 활성 배정. 미배정이면 모두 null. */
+  allocationId: string | null;
+  portfolioId: string | null;
+  portfolioName: string | null;
 }
 
 export interface AssetSummary {
@@ -137,7 +141,7 @@ export interface MarketStatus {
   refreshButtonCooldownSeconds: number;
 }
 
-export type RefreshScope = "DASHBOARD" | "ASSETS" | "ACCOUNT";
+export type RefreshScope = "DASHBOARD" | "ASSETS" | "ACCOUNT" | "PORTFOLIO";
 
 export interface Refresh {
   refreshId: string;

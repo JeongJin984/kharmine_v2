@@ -57,6 +57,21 @@ services:
         condition: service_healthy
     restart: "no"
 
+  seed:
+    # 로컬 데모 데이터: migrate 다음에 core 이미지를 seed 프로필로 실행하고 끝낸다.
+    # 띄울 때마다 실행되며 여러 번 실행해도 결과가 같다. APP_ENV=local|test가 아니면 실패한다.
+    build:
+      <<: *backend-build
+      target: api
+    profiles: [dev]
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: seed
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   api:
     build:
       <<: *backend-build
@@ -67,7 +82,7 @@ services:
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
@@ -86,7 +101,7 @@ services:
     ports:
       - "127.0.0.1:${ADMIN_HOST_PORT:-8081}:8081"
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
@@ -104,7 +119,7 @@ services:
     environment:
       <<: *backend-env
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
 
   web:

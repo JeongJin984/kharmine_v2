@@ -1,0 +1,4 @@
+# 로컬 데모 데이터를 넣고 종료한다. 런타임 계정을 쓴다(DDL 권한 없음). APP_ENV=local|test에서만 동작한다.
+spring:
+  main:
+    web-application-type: none

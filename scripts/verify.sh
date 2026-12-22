@@ -70,6 +70,8 @@ if $check_compose; then
     done
     migrate_exit="$(docker compose --profile dev ps -a --format '{{.ExitCode}}' migrate 2>/dev/null || true)"
     if [ "$migrate_exit" = "0" ]; then echo "ok   migrate (exit 0)"; else echo "FAIL migrate (exit: ${migrate_exit:-없음})"; fail=1; fi
+    seed_exit="$(docker compose --profile dev ps -a --format '{{.ExitCode}}' seed 2>/dev/null || true)"
+    if [ "$seed_exit" = "0" ]; then echo "ok   seed (exit 0)"; else echo "FAIL seed (exit: ${seed_exit:-없음})"; fail=1; fi
     [ "$fail" = 0 ] || exit 1
 fi
 

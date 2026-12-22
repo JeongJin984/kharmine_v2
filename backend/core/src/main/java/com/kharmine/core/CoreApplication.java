@@ -1,6 +1,8 @@
 package com.kharmine.core;
 
+import com.kharmine.core.seed.SeedConfiguration;
 import java.util.Arrays;
+import java.util.List;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -14,7 +16,9 @@ public class CoreApplication {
 
     public static void main(String[] args) {
         ConfigurableApplicationContext context = SpringApplication.run(CoreApplication.class, args);
-        if (Arrays.asList(context.getEnvironment().getActiveProfiles()).contains(MIGRATE_PROFILE)) {
+        List<String> profiles = Arrays.asList(context.getEnvironment().getActiveProfiles());
+        // 한 번 실행하고 끝나는 작업 프로필 (Flyway 적용, 로컬 데모 데이터).
+        if (profiles.contains(MIGRATE_PROFILE) || profiles.contains(SeedConfiguration.PROFILE)) {
             System.exit(SpringApplication.exit(context));
         }
     }

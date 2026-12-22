@@ -25,6 +25,8 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M0-14 스크립트 | IN_PROGRESS | `scripts/dev-init.sh`, `verify.sh`, `reset-dev-data.sh`, `bootstrap-dev-user.sh` | dev-init 2회 실행(두 번째는 .env 유지) 수동 확인, verify 전체 실행 | `bootstrap-dev-user.sh`는 실패만 한다(사용자 테이블이 생기는 M1에서 구현). `reset-dev-data.sh`는 실행해 보지 않았다(`미실행`: 데이터 삭제 스크립트) |
 | M0-15 시세 어댑터 인터페이스(ARCH 11장) | IN_PROGRESS | `common/.../domain/marketdata/*` | 없음(인터페이스·값 타입만) | 구현 없음. `MockMarketDataAdapter`는 M2 |
 | M0-16 로컬 S3 호환 서버 선정 | IMPLEMENTED | `compose.yaml`(objectstore), ADR 0002 | curl SigV4 수동 확인(조건부 쓰기 412, 체크섬 400, 버전 관리) | AWS SDK for Java로는 `미실행`(M3) |
+| 리포트 본문용 실제 S3 버킷(dev, DB 6.1) | IN_PROGRESS | `scripts/aws/create-report-bucket.sh` → `kharmine-reports-dev-167684846858`(ap-northeast-2) | 2026-12-22 AWS CLI 수동 확인: 버전 관리 Enabled, 퍼블릭 차단 4개 true, 조건부 쓰기 재PUT `PreconditionFailed`, http 403, 익명 403 | 암호화는 SSE-S3(최소 기준). SSE-KMS 키, api·worker용 IAM 역할(ARCH 5.1 권한 최소화)은 아직 없음. 루트 자격 증명으로 만들었음. 앱 코드는 M3 |
+| 로컬 데모 데이터 자동 적재(seed) | IN_PROGRESS | `backend/core/.../seed/*`, `application-seed.yml`, `compose.yaml`(seed 서비스: migrate → seed → api·admin·worker), `scripts/verify.sh` | `SeedRunnerTest`(9), `SeedProfileIT`(2), `NoSeedOutsideProfileIT`(1), Compose seed 종료 코드 0, `APP_ENV=prod`로 실행 시 종료 코드 1 수동 확인 | **넣는 데이터가 아직 없다**(업무 테이블이 없음). 틀만 있다. M1부터 `DevSeeder`를 추가: 사용자 A·B(M1), TEST 3장 계좌·거래·종목 X/Y/Z(M2), 포트폴리오·목표(M3). 데모 사용자 비밀번호를 어떻게 줄지 미정(커밋된 기본 비밀번호 금지) |
 | M0-17 문서: ADR, 진행표, 의존성 근거, README | IMPLEMENTED | `docs/**`, `README.md` | – | `docs/openapi.yaml`, `query-plans.md`, `threat-model.md`, `operations-runbook.md`는 해당 마일스톤에서 작성 |
 | CI(호스팅) | DEFERRED | – | – | CI 플랫폼 미정. `scripts/verify.sh`가 단일 진입점(ADR 0006) |
 

@@ -1,0 +1,87 @@
+package com.kharmine.common.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.kharmine.common.testsupport.KharmineMySql;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 직전 스키마 버전(M0, V0004)에서 최신으로 올리는 마이그레이션 테스트 (TEST 6장).
+ * 데이터가 들어 있는 M0 스키마 위에 M1 마이그레이션이 적용되고, 기본 권한 데이터가 정확히 한 벌만 생기는지 본다.
+ */
+class UpgradeFromPreviousSchemaIT {
+
+    private static final String SCHEMA = "kharmine_upgrade_it";
+    private static final String PREVIOUS_VERSION = "0004";
+
+    @Test
+    void upgradesFromTheM0SchemaAndSeedsBuiltInIamDataOnce() throws Exception {
+        String rootUrl = KharmineMySql.jdbcUrl();
+        try (Connection root = DriverManager.getConnection(rootUrl, "root", KharmineMySql.password());
+                Statement statement = root.createStatement()) {
+            statement.execute("DROP DATABASE IF EXISTS " + SCHEMA);
+            statement.execute("CREATE DATABASE " + SCHEMA);
+        }
+        String url = rootUrl.replace("/kharmine?", "/" + SCHEMA + "?");
+
+        Flyway previous = Flyway.configure()
+                .dataSource(url, "root", KharmineMySql.password())
+                .locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion(PREVIOUS_VERSION))
+                .load();
+        assertThat(previous.migrate().migrationsExecuted).isEqualTo(4);
+
+        try (Connection connection = DriverManager.getConnection(url, "root", KharmineMySql.password());
+                Statement statement = connection.createStatement()) {
+            // M0 시점에 이미 있던 데이터.
+            statement.executeUpdate("""
+                    INSERT INTO SPRING_SESSION (PRIMARY_ID, SESSION_ID, CREATION_TIME, LAST_ACCESS_TIME,
+                        MAX_INACTIVE_INTERVAL, EXPIRY_TIME)
+                    VALUES ('p-1', 's-1', 1, 1, 1800, 1801)
+                    """);
+
+            Flyway latest = Flyway.configure()
+                    .dataSource(url, "root", KharmineMySql.password())
+                    .locations("classpath:db/migration")
+                    .load();
+            assertThat(latest.migrate().success).isTrue();
+            assertThat(latest.migrate().migrationsExecuted).isZero();
+            assertThat(latest.validateWithResult().validationSuccessful).isTrue();
+
+            assertThat(count(statement, "SELECT COUNT(*) FROM SPRING_SESSION")).isEqualTo(1);
+            assertThat(count(statement, "SELECT COUNT(*) FROM iam_permission")).isEqualTo(27);
+            assertThat(count(statement, "SELECT COUNT(*) FROM iam_role WHERE built_in")).isEqualTo(4);
+            assertThat(count(statement, "SELECT COUNT(*) FROM user_group WHERE built_in")).isEqualTo(2);
+            assertThat(count(statement, "SELECT COUNT(*) FROM iam_guard")).isEqualTo(1);
+            assertThat(count(statement, """
+                    SELECT COUNT(*) FROM group_role gr
+                    JOIN user_group g ON g.id = gr.group_id JOIN iam_role r ON r.id = gr.role_id
+                    WHERE (g.code = 'GROUP_MEMBERS' AND r.code = 'USER') OR (g.code = 'GROUP_OPERATORS' AND r.code = 'ADMIN')
+                    """)).isEqualTo(2);
+            // 역할별 권한 수: USER 16, BATCH_OPERATOR 3, MODERATOR 3, ADMIN 11 (admin SPEC A1).
+            assertThat(count(statement, "SELECT COUNT(*) FROM role_permission")).isEqualTo(33);
+            // CHECK 제약이 실제로 강제된다.
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> statement.executeUpdate("""
+                            INSERT INTO app_user (id, created_at, updated_at, version, nickname_normalized, account_status)
+                            VALUES (UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, 'x', 'ACTIVE')
+                            """))
+                    .isInstanceOf(java.sql.SQLException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> statement.executeUpdate("INSERT INTO iam_guard (singleton_key, version) VALUES ('OTHER', 0)"))
+                    .isInstanceOf(java.sql.SQLException.class);
+        }
+    }
+
+    private static int count(Statement statement, String sql) throws Exception {
+        try (ResultSet rs = statement.executeQuery(sql)) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+}

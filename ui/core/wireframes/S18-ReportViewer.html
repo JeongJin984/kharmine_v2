@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>추가 리포트 뷰어</title>
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#EDEDEA}
+a{color:#1F4FB8}a:hover{color:#163A88}
+.wf *{box-sizing:border-box}
+.wf table{border-collapse:collapse;width:100%;font-size:13px}
+.wf th{text-align:left;font-weight:500;color:#55554F;background:#F4F4F1;padding:8px 10px;border-bottom:1px solid #D4D4CE;white-space:nowrap}
+.wf td{padding:8px 10px;border-bottom:1px solid #E6E6E1;color:#1F1F1C;white-space:nowrap}
+.wf td.r,.wf th.r{text-align:right}
+.wf input,.wf select,.wf textarea{font:inherit;font-size:13px;border:1px solid #BDBDB6;border-radius:6px;padding:8px 10px;background:#fff;color:#1F1F1C;width:100%}
+.wf label{font-size:12px;color:#55554F;display:flex;flex-direction:column;gap:4px}
+</style>
+<div class="wf" style="width:1280px;min-height:1620px;background:#F7F7F5;font-family:'Noto Sans KR',system-ui,sans-serif;color:#1F1F1C;display:flex;flex-direction:column"><div style="background:#fff;border-bottom:1px solid #D4D4CE;padding:10px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<a href="S16-Reports.html" style="font:inherit;font-size:13px;font-weight:500;border-radius:6px;padding:8px 14px;min-height:36px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:transparent;color:#1F4FB8;border:1px solid transparent">← 리포트 목록</a><span style="flex:1"></span>
+<button type="button" style="font:inherit;font-size:13px;font-weight:500;border-radius:6px;padding:8px 14px;min-height:36px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#fff;color:#1F1F1C;border:1px solid #9A9A93">‹ r1</button><button type="button" style="font:inherit;font-size:13px;font-weight:500;border-radius:6px;padding:8px 14px;min-height:36px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#fff;color:#1F1F1C;border:1px solid #9A9A93">r3 ›</button><a href="S17-ReportEditor.html" style="font:inherit;font-size:13px;font-weight:500;border-radius:6px;padding:8px 14px;min-height:36px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#fff;color:#1F1F1C;border:1px solid #9A9A93">편집 (새 초안)</a><button type="button" style="font:inherit;font-size:13px;font-weight:500;border-radius:6px;padding:8px 14px;min-height:36px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#fff;color:#1F1F1C;border:1px solid #9A9A93">보관</button><button type="button" style="font:inherit;font-size:13px;font-weight:500;border-radius:6px;padding:8px 14px;min-height:36px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#fff;color:#1F1F1C;border:1px solid #9A9A93">인쇄</button>
+</div>
+<div style="font-size:11px;color:#6A6A63;padding:8px 24px 0">React · <code style="font-size:12px;color:#3D3D39;background:#F0F0EC;border:1px solid #D4D4CE;border-radius:4px;padding:2px 6px">/portfolios/:id/reports/:reportId?revision=N</code> · 읽기 전용 · 시세 없음 · 발행본이 없으면 미리보기만</div>
+<div role="alert" style="margin:10px 24px 0;font-size:12px;color:#8E1B12;border:1px dashed #E09A92;background:#FCE7E4;border-radius:6px;padding:8px 12px">본문을 못 불러올 때: "리포트 저장소에 연결할 수 없습니다. 잠시 후 다시 시도하세요." + [다시 시도] (표지 정보만 표시)</div>
+<main style="padding:24px;display:flex;flex-wrap:wrap;gap:32px;justify-content:center;align-items:flex-start">
+<nav aria-label="목차" style="flex:0 1 220px;font-size:13px"><div style="font-weight:700;margin-bottom:6px">목차</div><a href="#" style="display:block;text-decoration:none;font-size:13px;padding:5px 8px;border-left:2px solid #1F1F1C;color:#1F1F1C;font-weight:700">요약</a><a href="#" style="display:block;text-decoration:none;font-size:13px;padding:5px 8px;border-left:2px solid transparent;color:#3D3D39">사업·산업</a><a href="#" style="display:block;text-decoration:none;font-size:13px;padding:5px 8px;border-left:2px solid transparent;color:#3D3D39">숫자로 본 근거</a><a href="#" style="display:block;text-decoration:none;font-size:13px;padding:5px 8px;border-left:2px solid transparent;color:#3D3D39">위험</a><a href="#" style="display:block;text-decoration:none;font-size:13px;padding:5px 8px;border-left:2px solid transparent;color:#3D3D39">결론</a><div style="padding:5px 8px">관련 종목</div></nav>
+<article style="flex:1 1 560px;max-width:720px;min-width:0;background:#fff;border:1px solid #D4D4CE;border-radius:8px;padding:48px 56px">
+<div style="font-size:12px;color:#55554F;letter-spacing:.04em">리포트 · 장기 배당</div>
+<h1 style="margin:8px 0 6px;font-size:30px;line-height:1.3">삼성전자 메모리 업황 점검</h1>
+<div style="font-size:16px;color:#3D3D39;margin-bottom:14px">HBM 비중 확대가 배당 여력에 주는 영향</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid #E6E6E1;border-bottom:1px solid #E6E6E1;padding:10px 0"><a href="S16-Reports.html" style="display:inline-block;text-decoration:none;font-size:11px;font-weight:500;color:#3D3D39;background:#F0F0EC;border:1px solid #C9C9C2;border-radius:999px;padding:2px 8px">#분석</a><a href="S16-Reports.html" style="display:inline-block;text-decoration:none;font-size:11px;font-weight:500;color:#3D3D39;background:#F0F0EC;border:1px solid #C9C9C2;border-radius:999px;padding:2px 8px">#반도체</a><span style="display:inline-block;font-size:11px;font-weight:500;border-radius:999px;padding:2px 8px;color:#163A88;background:#E6EEFC;border:1px solid #8EA9E0">r2</span><span style="display:inline-block;font-size:11px;font-weight:500;border-radius:999px;padding:2px 8px;color:#3D3D39;background:#F0F0EC;border:1px solid #C9C9C2">발행 2026-12-18</span><span style="display:inline-block;font-size:11px;font-weight:500;border-radius:999px;padding:2px 8px;color:#3D3D39;background:#F0F0EC;border:1px solid #C9C9C2">작성 당시 계획 v3</span><span style="display:inline-block;font-size:11px;font-weight:500;border-radius:999px;padding:2px 8px;color:#3D3D39;background:#F0F0EC;border:1px solid #C9C9C2">읽는 데 약 4분</span></div>
+<div style="font-size:11px;color:#55554F;margin-top:4px">태그를 누르면 그 태그로 거른 목록으로 이동</div>
+<h2 style="margin:24px 0 10px;font-size:18px">관련 종목</h2>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span style="display:inline-block;font-size:11px;font-weight:500;border-radius:999px;padding:2px 8px;color:#3D3D39;background:#F0F0EC;border:1px solid #C9C9C2">삼성전자 005930 · XKRX</span><span style="display:inline-block;font-size:11px;font-weight:500;border-radius:999px;padding:2px 8px;color:#3D3D39;background:#F0F0EC;border:1px solid #C9C9C2">SK하이닉스 000660 · XKRX</span></div>
+<h2 style="margin:26px 0 10px;font-size:20px">요약</h2><p style="margin:0 0 10px;font-size:15px;line-height:1.8;color:#262624">본문 (안전 렌더링된 Markdown).</p><h2 style="margin:26px 0 10px;font-size:20px">사업·산업</h2><p style="margin:0 0 10px;font-size:15px;line-height:1.8;color:#262624">본문 (안전 렌더링된 Markdown).</p><h2 style="margin:26px 0 10px;font-size:20px">숫자로 본 근거</h2><p style="margin:0 0 10px;font-size:15px;line-height:1.8;color:#262624">본문 (안전 렌더링된 Markdown).</p><h2 style="margin:26px 0 10px;font-size:20px">위험</h2><p style="margin:0 0 10px;font-size:15px;line-height:1.8;color:#262624">본문 (안전 렌더링된 Markdown).</p>
+</article></main>
+<div style="padding:0 24px 24px"><aside style="background:#FFFBEA;border:1px solid #E3D38A;border-radius:8px;padding:14px 16px;font-size:12px;color:#3D3A20"><div style="font-weight:700;margin-bottom:6px">화면 메모</div><ul style="margin:0;padding-left:18px;line-height:1.6"><li style="margin:0 0 4px">S15와 같은 틀. 표지에 태그 칩·rN·작성 당시 계획 vN, 목표 비중 표 대신 관련 종목.</li><li style="margin:0 0 4px">보관된 포트폴리오에서는 편집·보관 버튼 숨김.</li><li style="margin:0 0 4px">관련 종목에 현재 가격·비중을 붙이지 않음(발행 시점 문서) <span style="display:inline-block;font-size:11px;font-weight:500;color:#7A4100;background:#FFEBD2;border:1px dashed #C27A2C;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle">추정</span></li></ul></aside></div></div>
+</body>
+</html>

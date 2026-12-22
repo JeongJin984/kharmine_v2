@@ -1,0 +1,7 @@
+﻿term,term_ko,category,definition,reference
+UserGroup,사용자 그룹,권한,"사용자를 묶는 단위. 그룹에 역할을 연결. 예 GROUP_MEMBERS, GROUP_OPERATORS",ADMIN A1
+Role,역할,권한,"권한 묶음. 기본 USER, BATCH_OPERATOR, MODERATOR, ADMIN",ADMIN A1
+Permission,권한,권한,코드로 등록된 기능 권한(예 portfolio:read:own). 화면에서 임의 생성 불가,ADMIN A1
+authorizationVersion,권한 버전,권한,권한 변경 시 증가해 다음 요청부터 즉시 반영되게 하는 값,"ADMIN A1, A2"
+Online User,온라인 사용자,운영,최근 5분 안에 활동한 유효 세션이 있는 사용자,ADMIN A3
+Audit Log,감사 로그,운영,제재·권한 변경·배치 운영·모더레이션 등의 append-only 기록,ADMIN A4

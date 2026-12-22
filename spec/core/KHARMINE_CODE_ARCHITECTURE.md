@@ -1,0 +1,226 @@
+# Kharmine 코어 코드 아키텍처
+
+> **문서 구성:** `spec/core/`(코어)와 `spec/admin/`(어드민) 두 폴더에 같은 이름의 문서가 한 벌씩 있다. SPEC(제품 규칙)·REST_API·DB·TEST·CODE_ARCHITECTURE·GLOSSARY. 단, 어드민은 Thymeleaf 서버 렌더링 화면이라 REST_API 대신 `KHARMINE_WEB.md`(화면·폼 라우트)를 둔다. 공통 규약(API 규칙, DB 공통 규약, 테스트 원칙, 스택)은 코어에 두고 어드민은 코어를 따른다. 코어는 어드민 없이도 동작해야 한다.
+> **기준 문서:** 이 분리본이 기준이다(jay, 2026-12-21). 처음 `KHARMINE_DEVELOPMENT_SPEC.md` v1.0.0에서 나눴지만 원본은 더 이상 기준이 아니다.
+> 이 문서는 **구현 방법**(스택·구조·저장 방식·실행·CI·성능·시세 어댑터·개발 진행·보안 구현·배치 엔진)을 다룬다. 어드민 구현은 `../admin/KHARMINE_CODE_ARCHITECTURE.md`이며 이 문서의 스택·구조를 따른다.
+
+---
+
+## 1. 기술 스택
+
+| 영역 | 기본값 (변경 가능) |
+|---|---|
+| 백엔드 | Java 21, Spring Boot 4.x 최신 정식(2026-12 기준 4.2), Spring MVC, Spring Security + Spring Session JDBC |
+| DB 접근 | Spring Data JPA + 복잡 조회·큐는 명시적 SQL |
+| 배치 | Spring Batch 6.x (Boot BOM 버전, JDBC JobRepository) |
+| 파일 저장 | 리포트 본문: **Amazon S3**(jay 2026-12-21), AWS SDK for Java 2.x S3 클라이언트(BOM 고정). 로컬·테스트는 S3 호환 서버 |
+| DB | **MySQL 9.7 LTS**(InnoDB, utf8mb4), Flyway(`flyway-mysql` 모듈), MySQL Connector/J |
+| 빌드 | Gradle Wrapper, Kotlin DSL, Java Toolchain |
+| 사용자 프런트 | React 19, TypeScript, Vite, Node 24, npm lockfile, React Router, TanStack Query |
+| Admin 화면 | **Thymeleaf** 서버 렌더링(`admin` 모듈, **별도 실행 앱·별도 프로세스**(jay 2026-12-21), React 미사용). jay 결정 2026-12-21. 세부는 `../admin/KHARMINE_CODE_ARCHITECTURE.md` 2장 |
+| 검증 | 서버 Bean Validation, 프런트 스키마 검증 |
+| Markdown | 원시 HTML 끈 렌더러 + 허용 목록 정화 |
+| 테스트 | JUnit, Spring 통합, Testcontainers MySQL(운영과 같은 버전, H2 금지), Vitest, Testing Library, Playwright |
+| API 계약 | OpenAPI 3.x + 계약 테스트 |
+| 로컬 | Docker Compose: mysql, migrate(core 이미지를 `migrate` 프로필로 실행해 Flyway만 적용하고 종료), api(core 앱), admin(admin 앱), worker(worker 앱), web, mailpit, objectstore(S3 호환) |
+
+- 부트스트랩 시 호환 정식 패치 버전으로 **구체 고정**. `latest`·`+`·SNAPSHOT·느슨한 태그 금지. 근거는 `docs/dependencies.md`.
+- Spring Security·Spring Batch 버전을 Boot BOM과 무관하게 교차 지정하지 않는다. Spring Boot 4.x 요구사항, Node 릴리스, MySQL 지원 상태는 공식 문서로 확인. Flyway·Spring Boot 관리 버전이 MySQL 9.7을 지원하는지 부트스트랩 때 확인하고, 안 되면 MySQL 8.4 LTS로 내리고 ADR에 남긴다.
+- 기존 저장소가 있으면 구조·의존성을 먼저 조사하고 스택을 임의로 바꾸지 않는다. 새 결정은 `docs/adr/`에 기록.
+
+## 2. 아키텍처 결정
+
+| ID | 결정 |
+|---|---|
+| D-01 | 모듈형 단일 코드베이스(Gradle 모듈 4개: common·core·admin·worker, 6장), 실행 프로세스 3개: api(core 앱)·admin(admin 앱)·worker. **첫 버전은 각각 1개만 띄운다**(jay 2026-12-21). 그래서 요청 제한(로그인·글쓰기)은 api·admin 각자 메모리(로그인 한도도 프로세스별로 센다), 운영자 키 토큰 버킷은 worker 메모리에 둔다. 여러 개로 늘릴 때는 이 둘을 DB로 옮기는 ADR이 먼저다 |
+| D-02 | MySQL = 원천·세션·작업 큐 (D-03 Redis 불필요). DB 선택은 jay 결정(2026-12-21), 원본의 PostgreSQL을 대체 |
+| D-04 | 금액·수량·환율 Decimal. float/double 금지 |
+| D-05 | UTC Instant 저장, 서비스 날짜·화면 시간대 별도 |
+| D-14 | API는 저장 데이터만 조회. 화면 조회 중 시세 제공자 호출 금지 |
+| D-18 | 데이터 검증 통과와 배치 코드 종료를 별도 판단 |
+| D-20 | 외부 연동은 `MarketDataAdapter` 하나. 증권사 계좌 어댑터 없음(jay 2026-12-21) |
+| D-21 | 발행된 리포트 본문은 S3, 메타·목차·태그·초안은 MySQL(jay 2026-12-21). 목록·필터·페이지네이션은 DB만으로 처리 |
+
+## 3. 배포 구조
+
+```text
+Browser
+  ├─ /            → web 정적 파일
+  ├─ /admin/*     → Admin 앱 (Thymeleaf) ──▶ MySQL
+  └─ /api/v1/*    → API 서버 (core 앱) ──▶ MySQL ◀── Batch Worker ──▶ MarketDataAdapter (MOCK / LS_SEC 시세 …)
+```
+
+- web·API·Admin 화면은 동일 출처(리버스 프록시가 `/`는 web, `/api/v1/*`는 API 서버, `/admin/*`는 Admin 앱으로). Admin 앱은 시세 제공자·S3를 부르지 않는다(작업은 DB 큐에 넣고 worker가 처리). 별도 출처가 필요할 때만 명시적 CORS 허용 목록.
+- 재계산 같은 긴 작업은 API 요청 안에서 끝내지 않고 요청을 저장한 뒤 `202 Accepted`.
+- 워커에는 공개 관리 API를 두지 않는다. 작업은 DB 작업 큐(`job_request`/`job_task`)로 전달.
+- DB 마이그레이션 파일은 common(`db/migration`)에 두고, 전용 migrate 작업(core 이미지, `migrate` 프로필, 마이그레이션 계정)이 실행. API·워커 시작 시 스키마를 만들거나 바꾸지 않는다(`ddl-auto=validate`).
+
+## 4. 숫자·시간 구현 규약
+
+- Java 금융 계산은 `BigDecimal`. float/double은 차트 좌표 생성에만.
+- DB: 금액·수량·가격 `DECIMAL(28,10)`, 환율 `DECIMAL(28,12)`, 비중·이탈폭 `DECIMAL(9,6)`.
+- 중간 나눗셈은 소수점 18자리 `HALF_EVEN`, 저장할 때 컬럼 scale로 마지막에 반올림. 표시용 반올림 값을 계산에 재사용하지 않는다.
+- 시간: Java `Instant` ↔ MySQL `DATETIME(6)`(UTC로 저장, 세션 시간대 `+00:00`, JDBC `connectionTimeZone=UTC`). DB 컬럼은 시간대를 담지 않으므로 시장 시간대가 필요하면 별도 컬럼. 테스트는 주입 가능한 `Clock`.
+
+## 5. 데이터 모델
+
+테이블·컬럼·제약·인덱스는 [`KHARMINE_DB.md`](KHARMINE_DB.md).
+
+### 5.1 리포트 본문 저장소 (S3)
+
+- 규칙(버킷·키·발행 순서·읽기·삭제·백업)은 DB 문서 6.1. 코드는 common `application` 패키지의 `ReportBodyStore` 인터페이스(`put(key, bytes, sha256)`, `get(key)`, `delete(key)`) 뒤에 두고, S3 구현은 `integrations` 패키지에 둔다. `domain`은 S3를 모른다.
+- **구현:** AWS SDK for Java 2.x `S3Client`. 업로드는 `PutObject` + `If-None-Match: *`(조건부 쓰기), `ChecksumAlgorithm.SHA256`. 운영은 IAM 역할 자격 증명(정적 키 금지). 로컬은 `REPORT_STORAGE_ENDPOINT` + path-style 접근.
+- **권한 최소화:** api 역할은 `reports/v1/*`에 `PutObject`·`GetObject`만, worker(REPORT_STORAGE_GC) 역할만 `DeleteObject`·`DeleteObjectVersion`·`ListBucketVersions`(prefix 제한). 버킷 정책으로 TLS 강제·퍼블릭 차단.
+- **타임아웃·재시도:** 연결 2초·요청 5초, SDK 기본 재시도(최대 3회). 발행 API 요청 안에서 업로드하는 것은 허용(사용자 데이터 저장이며 외부 시세 호출이 아니라 D-14와 무관). 실패는 503으로 돌려주고 멱등키로 재시도.
+- **캐시:** 발행본은 불변이라 api 메모리 LRU 캐시(키 = object_key, 상한 64 MB) 허용. 소유권 확인 뒤에만 캐시를 읽는다.
+- **로컬 S3 호환 서버:** MinIO는 2025년 말 커뮤니티판을 소스 공개만으로 바꿔 유지되는 공식 이미지가 없으므로 기본값으로 삼지 않는다. 부트스트랩 때 SeaweedFS·Garage 등 유지되는 S3 호환 서버 중 조건부 쓰기(`If-None-Match`)·버전 관리를 지원하는 것을 골라 버전을 고정하고 ADR에 남긴다. 지원하지 않으면 해당 테스트는 실제 AWS 승인 환경에서만 돌리고 `미실행` 사유를 적는다.
+- **목차·읽기 시간:** 발행 시 common `domain`의 순수 함수로 계산해 `outline_json`·`reading_minutes`에 저장한다(목록·표지는 S3를 읽지 않음).
+
+## 6. 저장소·실행
+
+
+```text
+kharmine/
+├── README.md, .env.example, .gitignore, compose.yaml
+├── scripts/      dev-init.sh, bootstrap-dev-user.sh, verify.sh, reset-dev-data.sh
+├── backend/      (Gradle KTS, 모듈 4개: 서비스별로 묶음, jay 2026-12-21)
+│   ├── common/   라이브러리. 도메인 규칙·계산(domain), JPA 엔티티·저장소·Flyway 마이그레이션(persistence), 시세 어댑터·S3(integrations), 유스케이스(application)
+│   ├── core/     실행 앱(api 프로세스). 사용자 REST API `/api/v1/**`
+│   ├── admin/    실행 앱(admin 프로세스). Thymeleaf 컨트롤러·templates, `/admin/**`
+│   └── worker/   실행 앱(worker 프로세스). Spring Batch 작업·큐 claim·스케줄러
+├── frontend/     src/{app,api,features/{auth,accounts,transactions,assets,market-data,portfolios,reports,community,settings},shared,test}, e2e/  (사용자 화면만)
+├── fixtures/     mock-market-data/, sample-ledgers/, expected-results/
+└── docs/         openapi.yaml, architecture.md, dependencies.md, implementation-status.md,
+                  test-results.md, query-plans.md, threat-model.md, operations-runbook.md, adr/
+```
+
+- **모듈 규칙:** 모듈은 서비스(실행 단위) 기준으로 최소한만 둔다. 의존 방향은 `core → common`, `admin → common`, `worker → common`뿐이다. core·admin·worker끼리 서로 의존하지 않는다(core는 admin 없이 빌드·테스트·동작). 세션 인증 주체 등 프로세스 간에 공유하는 직렬화 클래스는 common에 둔다. 계층 경계는 모듈 대신 common 안의 패키지로 나눈다: `domain`(순수 규칙·계산, Spring·JPA·외부 DTO 모름) ← `application`(유스케이스·트랜잭션) ← `persistence`·`integrations`(어댑터). 이 의존 방향은 ArchUnit 테스트로 강제하고 CI에서 실패시킨다. 시세 제공자·S3 코드는 `integrations` 패키지에만 둔다. api(core)·worker는 같은 유스케이스를 쓰고, core가 worker 클래스를 직접 실행하지 않는다. 큐 요청과 업무 변경은 원자적. 프런트는 서버 계산값만 표시(초안 입력 검증 제외). Controller에 계산·원장 합산 금지.
+- **로컬 실행:** `./scripts/dev-init.sh` → `docker compose --profile dev up --build` → `./scripts/bootstrap-dev-user.sh` → `./scripts/verify.sh`. dev-init은 기존 .env 덮어쓰기 금지. bootstrap은 대화형 입력(명령줄 인수·로그에 비밀번호 금지), 고정 admin/admin 금지. 외부 키 없이 P0 전체 동작. DB·Mailpit 포트는 localhost 바인딩. reset은 local + 재확인, 운영 불가.
+- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_MODE=MOCK, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키, 비밀 저장소 참조), REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
+- **CI:** 포맷·정적 검사 → 프런트 타입 → 도메인 단위 → MySQL 통합 → API 계약 → 프런트 컴포넌트 → 모의 E2E → 빌드 → 의존성·비밀값 검사. 불변조건 테스트 실패 시 빌드 실패. 실제 시세 제공자 네트워크는 CI 의존성 아님.
+- 테스트 수준·대상은 `KHARMINE_TEST.md` 6장.
+- CI에서 테스트를 실행하지 못했으면 `미실행`과 이유를 기록하고 통과로 쓰지 않는다. live sandbox 계약 테스트는 별도 승인 환경.
+
+## 7. 성능·관찰
+
+- **성능 목표(측정용):** 4 vCPU/8 GiB, 사용자 100·계좌 500·거래 100만·시세 대상 종목 2,000, 동시 20명(화면 열 때마다 갱신 요청), 저장 데이터 조회 API p95 ≤ 1초·오류율 < 1%. N+1·무제한 fetch·전체 COUNT 남용 검사, 프런트 최초 로딩에 전체 거래 금지.
+- **지표:** job_request_total{jobType,status}, job_task_duration, provider_error_total, price_lag_seconds, instruments_stale_total, price_missing_total, queue_oldest_age_seconds, lease_lost_total, ledger_cache_mismatch_total, valuation_failed_total, authentication_failed_total, authorization_denied_total, report_storage_error_total{operation}, report_object_pending_total. 계좌·이메일·사용자 ID·taskId를 label로 쓰지 않음. traceId/requestId 연결.
+- 시세 제공자 호출 한도(8장)가 PRICE_SYNC 소요 시간의 상한이다. 대상 종목 수 × 한도로 갱신 시간을 추정하고 측정한다.
+- 실제 측정 환경·데이터 생성 방법·콜드/웜 캐시 여부를 결과에 기록. 배치 외부 API 응답 시간을 일반 API 목표와 섞지 않는다. 정확성을 희생하는 캐시로 수치를 맞추지 않는다.
+
+## 8. 시세 제공자 어댑터
+
+- **선택:** `MARKET_DATA_PROVIDER` 설정으로 하나를 고른다. 코어는 `MarketDataAdapter`만 알고 제공자를 모른다. 제공자 교체는 어댑터 추가 + `provider_instrument_map` 채우기로 끝나야 한다.
+- **화면 갱신(PRICE_REFRESH):** `POST /market-data/refreshes`가 범위(화면)에서 종목을 정해 `job_request`(trigger_source PAGE_OPEN/BUTTON)를 저장하고 202. 응답의 `refreshId`는 이 job_request ID다. 워커가 처리한다. API 요청 안에서 제공자를 부르지 않는다(D-14).
+  - **캐시:** `price_current.last_fetched_at`이 60초 이내인 종목은 건너뜀(DB `market_data_setting.price_cache_ttl_seconds`, 기본 60, 어드민 A6에서 변경).
+  - **single-flight:** 같은 종목이 이미 대기·진행 중이면 새로 부르지 않고 그 결과를 기다린다(종목별 진행 표시를 DB에 둠).
+  - **전역 한도:** 워커(1개, D-01) 메모리에 제공자 한도의 토큰 버킷 하나(전 사용자 공유, 예: `t1102` 10건/초). 23:59 PRICE_SYNC도 같은 버킷을 쓰되 화면 요청을 먼저 처리한다(우선순위 큐).
+  - **사용자 한도:** 버튼 30초 1회, 화면 열기 요청은 같은 범위 10초 안 중복이면 합친다.
+  - 프런트는 `refreshId`를 1~2초 간격으로 조회(최대 30초)하고, 끝나면 해당 화면 데이터를 다시 불러온다.
+- **키:** 운영자 키 1쌍을 비밀 저장소 참조(`MARKET_DATA_APP_KEY_REF`, `MARKET_DATA_APP_SECRET_REF`)로 주입한다. DB·로그·응답·화면에 두지 않는다. 키 로테이션은 설정 교체 + 재시작.
+- **MockMarketDataAdapter(`MOCK`):** fixture + 주입 `Clock`으로 결정적 가격·환율. `KHARMINE_TEST.md` 2장 장애 시나리오 재현.
+
+### 8.1 LS증권 시세 (`LS_SEC`, 첫 후보)
+
+> 2026-12 기준 공개 자료로 확인한 내용이다. 구현 전에 LS OPEN API 공식 가이드(openapi.ls-sec.co.kr)로 다시 확인하고, 다른 점은 ADR에 기록한다. **계좌·잔고·체결 TR은 쓰지 않는다.**
+
+- **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 시세 경로 `/stock/market-data`(해외 `/overseas-stock/market-data`는 미확인). 실시간 WebSocket은 범위 밖.
+- **토큰:** `POST /oauth2/token`, form-urlencoded `grant_type=client_credentials`, `appkey`, `appsecretkey`, `scope=oob`. 응답 `expires_in`은 86400이지만 공식 안내는 "익일 07시까지"이므로 07:00 KST 전후 만료로 가정. 워커가 발급·메모리 캐시, PRICE_SYNC 시작 시 새로 확인.
+- **요청 헤더:** `authorization: Bearer <token>`, `content-type: application/json; charset=utf-8`, `tr_cd`, `tr_cont`(연속조회 Y/N), `tr_cont_key`.
+- **사용 TR:** `t1102` 현재가 → `getPrices`(price_type LAST, 장 마감 후면 종가로 저장 여부는 확인 필요), `t8436` 종목 마스터 → INSTRUMENT_SYNC(`provider_instrument_map`, KRX MIC `XKRX`).
+- **초당 한도:** `t1102` 10건/초(공개 자료 기준). 어댑터에 토큰 버킷, 재시도가 한도를 넘지 않게. 한도 초과 응답은 429와 같이 처리.
+- **미확인:** 환율 제공 여부(없으면 별도 환율 제공자 필요), 해외 종목 시세, 약관상 시세 재표시 허용(GATE-02·05).
+- **매핑:** 가격 문자열 → `BigDecimal`(부동소수점 파싱 금지). 응답 원문은 저장하지 않는다.
+
+## 9. 개발 진행
+
+- 아래 마일스톤 순서로 코드·마이그레이션·테스트·문서를 함께 작성한다. 진행은 `docs/implementation-status.md`에 요구사항 ID·테스트 ID로 기록(`| 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |`), 결정은 `docs/adr/`(ID/배경/대안/선택/영향/되돌리기/관련 요구사항).
+- 상태 값: `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED_MOCK`, `IMPLEMENTED`, `BLOCKED_EXTERNAL`, `DEFERRED`. TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 IMPLEMENTED 아님.
+- 완료 보고: 실제 실행한 명령, 통과·실패 테스트, 남은 범위, 외부 의존성을 구분. 미실행 테스트는 `미실행`+이유.
+
+| M | 작업 | 완료 기준 |
+|---|---|---|
+| M0 저장소 | 구조(backend 모듈 4개 + ArchUnit 의존 규칙)·버전 고정·Compose·Flyway·core/worker/web 골격·ADR·진행표·Decimal/시간/오류/인증 경계 | 빈 DB 마이그레이션, 전 서비스 기동, 단위·통합 테스트 각 1개+ 통과, 외부 키 불필요 |
+| M1 인증·소유권 | 가입·확인·로그인·세션·CSRF, 매 요청 상태 확인, 소유권 공통 정책 (권한 모델은 어드민 A1과 함께) | AT-01~05, 09. 가짜 JWT·프런트 전용 검사 없음, 기본 비밀번호 커밋 없음 |
+| M2 원장·시세 | 기록용 계좌·종목 카탈로그·거래 원장·보유 캐시, 정정 리비전, MockMarketDataAdapter, 큐·lease·Batch, 23:59 PRICE_SYNC·INSTRUMENT_SYNC, 장애 시나리오 | 입력한 데이터 UI 조회, AT-11~14, 30~43, 54~56, 63~67. 가격 실패≠0원, 보유=원장 합계 |
+| M3 포트폴리오 | 전량 배정·이동·보관, 초안·불변 버전, 투자 논리 리포트·추가 리포트(편집·미리보기·전용 뷰어·태그·목록 페이지네이션, 본문 S3), 안전 Markdown·점검, 현재·과거 평가, 품질 표시 | AT-15~29, 45, 58, 68~80 + 속성 테스트, fixture 45/25/20/10 · +5/−5/0/0 |
+| M4 커뮤니티 | 글·댓글·신고·차단·숨김, 가명 DTO, 동의·라벨(본인 입력 기준), 만료·철회 억제 | AT-25, 46~51, 금융정보 누출 없음 |
+| M5 Admin | 어드민 아키텍처 문서 3장 | |
+| M6 P0 인수 | 전체 E2E, 비밀·의존성·접근 검사, 쿼리 검토, README·OpenAPI·결과 정리 | 필수 AT 통과, README만으로 재현, 미통과 게이트·BLOCKED_EXTERNAL 명시 |
+| M7 P1 | 실제 시세 어댑터(첫 후보 LS 시세 TR) + 환율 제공자 (선행: 공식 문서 확인, 운영자 키, 약관상 시세 재표시 허용 여부) | 계약 테스트, 휴장·한도 처리, MFA·백업 검증, GATE-02·05 승인 전에는 내부용 |
+
+마일스톤별 필수 AT 전체 목록은 `KHARMINE_TEST.md` 7장.
+
+**산출물:** backend API·worker·frontend, 빈 DB부터의 Flyway, Compose·초기화 스크립트, 모의 시세 어댑터·장애 fixture, OpenAPI + 계약 테스트, 인수·E2E·보안·동시성·멱등 테스트, README·의존성 목록·ADR·Runbook, 요구사항별 진행표(`| 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |`), 실제 실행 결과와 미실행 항목.
+
+## 10. 보안 구현
+
+- **비밀번호:** Argon2id(64 MiB, 반복 3, 병렬 1).
+- **세션 쿠키:** `HttpOnly`, 운영 `Secure`, `SameSite=Lax`, `Path=/`. 로그인 시 세션 ID 회전. 세션은 Spring Session JDBC.
+- **브라우저 저장:** `localStorage`에 토큰 저장 금지. 금융·세션·개인화 커뮤니티 응답 `Cache-Control: no-store`.
+- **CSRF 유지**(SPA라고 끄지 않음). `GET /api/v1/csrf-token`으로 토큰·헤더명 발급, 로그인·로그아웃 후 재요청.
+- **소유권 쿼리:** `findByIdAndOwnerUserId`처럼 소유자 조건을 쿼리에 포함. 조회 후 메모리 필터 금지.
+- **Markdown 렌더링:** 원시 HTML 끈 렌더러 + 허용 목록 정화, 링크에 안전한 `rel`. 정화 안 된 문자열을 `dangerouslySetInnerHTML`에 넣지 않는다. 투자 논리 뷰어·추가 리포트 뷰어(별개 화면, 목차·표지 레이아웃 컴포넌트만 공유)·초안 미리보기·커뮤니티가 같은 Markdown 렌더러 컴포넌트를 쓴다. 제목 anchor는 서버가 준 `sec-N`만 쓰고 사용자 텍스트로 id를 만들지 않는다(DOM clobbering 방지). 목차·읽기 시간(한글 기준 분당 약 500자)은 백엔드 common `domain`의 순수 함수로 계산하고 프런트는 받은 값을 표시한다. 인쇄는 `@media print` CSS.
+- **서버:** 서버 최소 권한, HTTPS·CSP·보안 헤더, 마이그레이션 계정과 런타임 계정 분리, 외부 호출은 시세 제공자 승인 목록만, 서버 측 링크 fetch 미리보기 없음, 의존성 취약점 점검.
+
+## 11. 어댑터 인터페이스
+
+```java
+interface MarketDataAdapter {
+    MarketDataCapabilities capabilities();
+    PriceResult getPrices(Set<InstrumentRef> instruments, Instant valuationAt, PricePolicy policy);
+    FxResult getFxRates(Set<Currency> quoteCurrencies, Currency base /* KRW */, Instant valuationAt);
+    InstrumentMasterPage listInstruments(String market, String pageCursor);
+}
+```
+
+- **MarketDataCapabilities:** providerCode, mode(MOCK/LIVE), supportedMarkets, supportsFx, supportedPriceTypes, rateLimitPolicy. 모르면 false/미확인.
+- **PriceResult:** items[](instrumentId, price, currency, priceType, asOf), missing[](instrumentId, reason), providerWarnings[]. 일부 실패는 예외가 아니라 `missing`으로 돌려준다.
+- **FxResult:** items[](quoteCurrency, rate = 1 quote의 KRW 값, asOf), missing[].
+- **InstrumentMasterPage:** items[](providerInstrumentId, mic, symbol, name, currency, assetType, isin?), nextCursor.
+- 요청에 사용자 ID·계좌·수량을 넣지 않는다(INV-11). 실연동 없는 제공자 → `501 PROVIDER_NOT_IMPLEMENTED`(가짜 성공 금지, CORE 13).
+
+## 12. 배치·트랜잭션 구현
+
+### 12.1 작업 구조·스케줄
+
+**구조:** JobRequest → JobTask(종목 묶음·포트폴리오·사용자별) → 시도(`job_task_attempt`). 대상은 생성 시 고정, 실행 시 상태 재검사.
+
+**Spring Batch 사용 기준 (DB 9장):**
+- `SPRING_BATCH` 작업(PRICE_SYNC, INSTRUMENT_SYNC, REPORT_STORAGE_GC, ACCOUNT_DELETION, HOUSEKEEPING, 관리자 수동 실행, 대량 재계산·라벨): task 하나 = JobInstance 하나. identifying 파라미터는 불변 `taskId`(문자열) 하나, 나머지(`jobType`, `dryRun`)는 non-identifying. 실패 재시작은 같은 `taskId`로 다시 실행 → 같은 JobInstance에 새 JobExecution. `RunIdIncrementer`·`run.id`는 쓰지 않는다(재시작이 새 인스턴스가 됨).
+- `LIGHTWEIGHT` 작업(화면 PRICE_REFRESH, 단건 재계산): Spring Batch 없이 워커 스레드가 task를 claim해서 처리하고 결과를 `job_task_attempt`에 남긴다. 재시작 대신 새 요청.
+- **JobRepository는 JDBC로 명시:** Spring Batch 6의 기본은 메타데이터를 저장하지 않는 resourceless 저장소다. 재시작·이력이 필요하므로 JDBC 저장소(Boot `spring-boot-batch-jdbc` 모듈 또는 `@EnableJdbcJobRepository`)를 쓰고, 부트스트랩 때 실제로 `BATCH_*`에 행이 쌓이는지 테스트한다.
+- **기동 시 자동 실행 끔:** `spring.batch.job.enabled=false`. 작업은 워커가 큐에서 claim한 뒤 `JobOperator`로 시작한다. api·admin 프로세스는 Job을 실행하지 않는다.
+- **실행 흐름:** 큐 claim(짧은 트랜잭션, 커밋) → `JobOperator.start(job, {taskId})` → 생성된 JobExecution ID를 `job_task_attempt.batch_job_execution_id`에 기록 → 완료 시 `BatchStatus`를 job_task·job_request 상태로 매핑. 큐 행 잠금을 잡은 채로 Job을 실행하지 않는다.
+- **중지·복구:** STOP은 `JobOperator.stop`(협력적). 워커가 죽어 STARTED로 남은 실행은 `JobOperator.recover`로 정리한 뒤 재시작한다(메타데이터 직접 SQL 수정 금지). 판단이 안 서면 `RECOVERY_REQUIRED`.
+
+- PRICE_SYNC가 가격을 발행하면 영향받는 포트폴리오의 PORTFOLIO_RECALCULATE와 BADGE_REBUILD 요청을 **같은 DB 트랜잭션**에 저장(DB 작업 테이블이 신뢰 전달 수단, 메모리 이벤트만 쓰지 않음).
+- 거래 입력·정정·삭제, 배정 변경, 계획 발행 트랜잭션도 같은 트랜잭션에 재계산 요청을 저장한다. 같은 포트폴리오의 미시작 재계산은 하나로 합친다.
+
+**스케줄 `DAILY_PRICE_SYNC_KST`:** 23:59:00 `Asia/Seoul`(cron `0 59 23 * * *`). 중복 방지 키 `(scheduleId, scheduledForInstant)`, 최초 요청의 설정 버전 보존. 재시작 시 누락 탐지·자동 보충 48시간. **`DAILY_INSTRUMENT_SYNC`:** 하루 1회(기본 07:30 KST). **`DAILY_REPORT_STORAGE_GC`:** 하루 1회(기본 04:00 KST). **`DAILY_HOUSEKEEPING`:** 하루 1회(기본 04:30 KST). 단계: `holding_current` 대 원장 검증·재생성(12.2) → 끝난 작업 정리(DB 9.1 보관 기간) → 만료 `idempotency_record`·`verification_token` 삭제 → 끊긴 `user_session_activity` 정리. **ACCOUNT_DELETION**은 스케줄이 아니라 탈퇴 요청마다 1건(trigger_source SYSTEM), 실패하면 재시작.
+
+**PRICE_SYNC 대상:** 활성 계좌 보유 종목 ∪ 발행·초안 목표 종목(중복 제거). **PRICE_REFRESH 대상:** 요청 범위(대시보드=사용자 전체, 계좌·포트폴리오=해당 범위) 종목 중 60초 캐시가 지난 것. 종목을 제공자 한도에 맞는 묶음(task)으로 나눈다. 필요한 통화의 환율도 함께.
+
+**설정값:** maxAttempts 3, connect/response timeout 5초/30초, 묶음 크기는 제공자 한도에서 계산. 요청마다 설정 버전·파라미터 사본 저장. 운영자 변경 UI는 어드민 문서 A6.
+
+**JobRequest 상태:** QUEUED, RUNNING, SUCCEEDED, PARTIAL_FAILED, FAILED, STOP_REQUESTED, STOPPED, CANCELLED, RECOVERY_REQUIRED. BatchStatus와 명시적 매핑. 대상 0 → 수동은 422, 스케줄은 CANCELLED + `NO_ELIGIBLE_TARGETS`. 중지는 협력적(롤백 없음), 미시작 취소와 구분.
+
+### 12.2 원장·시세 반영
+
+- **거래 입력:** 소유 확인 → 계좌 행 잠금 → 새 리비전 저장 → 슬롯 생성(첫 거래면) → `holding_current` 재계산(해당 슬롯) → 음수면 롤백 422 → `ledger_generation` 증가 → 재계산 요청. 모두 한 트랜잭션.
+- **보유 캐시 검증:** HOUSEKEEPING 작업이 야간에 `holding_current`와 원장 합계를 비교하고, 다르면 원장으로 다시 만들고 `ledger_cache_mismatch_total`을 올린다.
+- **가격 반영:** 묶음별로 받은 가격을 `price_snapshot`에 넣고 `price_current`를 `generation` 비교로만 전진. 누락 종목은 `last_failure_at`만 갱신(가격 유지). 환율도 같은 방식(`fx_snapshot`·`fx_current`).
+
+### 12.3 동시성·오류
+
+**동시성:** 큐 claim은 짧은 트랜잭션(`SELECT … FOR UPDATE SKIP LOCKED`). PRICE_SYNC는 `resource_lease('PRICE_SYNC', GLOBAL)`로 동시에 하나만. 화면 갱신은 종목 단위 single-flight(`price_fetch_inflight`)로 겹침을 막는다. lease 120초·heartbeat 30초, 재획득마다 fencingToken 증가, 최종 반영 시 확인. lease는 Spring Batch의 실행 상태와 별개(같은 Job이 두 워커에서 동시에 도는 것을 막는 업무 잠금).
+
+**오류:** timeout·5xx → 제한된 지수 백오프(1초·2초 + 0~20% jitter) / 429 → Retry-After 준수 / 운영자 키 인증 실패 → 재시도 없이 FAILED + 운영 알림 / 미확인 종목 → missing, 매핑 격리 / 영구 입력 오류 → 재시도 금지 / lease 상실 → 반영 금지. 로그에 키·토큰·금융 payload 금지.
+
+### 12.4 도메인 트랜잭션
+
+- **배정·이동:** 소유 확인 → 슬롯 행 잠금(`SELECT … FOR UPDATE`) → 기존 배정 확인 → 있으면 명시적 이동인지 확인 → 이전 `validTo` + 새 배정 → 같은 트랜잭션에 평가 요청 저장 → 고유 제약 위반은 `409 ALLOCATION_CONFLICT`.
+- **평가 스냅샷 저장 항목:** `ownerUserId, portfolioId, valuationAt, allocationIds, planVersionId, ledgerRevisionWatermarks(계좌별 ledger_generation), priceSnapshotIds, fxSnapshotIds, calculationVersion, inputHash, generatedAt, priceAsOfMin/Max, 상태`. 작업 시작 시 입력 고정. 최신 포인터 갱신은 원장·가격 generation·계획·배정 버전의 원자적 비교(오래된 작업이 덮어쓰기 금지).
+- 모의 시세는 fixture + 주입 `Clock`으로 결정적.
+
+## 13. 어드민 구현 → `../admin/KHARMINE_CODE_ARCHITECTURE.md`

@@ -1,0 +1,73 @@
+﻿term,term_ko,category,definition,reference
+Provider,시세 제공자,연동,"시세·종목 마스터·환율을 주는 외부 제공자. P0 MOCK, P1 첫 후보 LS_SEC. 설정으로 교체 가능","CORE 13, ARCH 8"
+Account,계좌(기록용),도메인,사용자가 만드는 보유 기록 묶음. 실제 증권계좌와 연결되지 않음. 이름·기관명(자유 입력)·메모,CORE 6
+Instrument,종목,도메인,시장·상장 단위 종목. MIC+코드+통화+자산 종류로 식별. 티커 문자열만으로 식별하지 않음,CORE 4
+MIC,시장 식별 코드,도메인,거래소(시장) 식별 코드. 종목 식별의 일부,CORE 4
+AssetSlot,자산 슬롯,도메인,"배정 단위. SECURITY=계좌+종목, CASH=계좌+현금통화. 슬롯 ID는 불변",CORE 7
+Allocation,배정,도메인,AssetSlot 전체를 포트폴리오에 귀속하는 논리적 배정. 슬롯당 활성 배정 최대 1개,CORE 7
+Portfolio,포트폴리오,도메인,계좌와 독립적인 투자 목적별 묶음. 상태 DRAFT/ACTIVE/ARCHIVED,CORE 7
+Unallocated Asset,미배정 자산,도메인,어떤 포트폴리오에도 배정되지 않은 보유 자산,CORE 7
+Target Key,구성 항목 키,도메인,목표 비중 항목 식별자. SECURITY:{instrumentId} 또는 CASH:{currency},CORE 8
+Target Weight,목표 비중,도메인,"항목별 목표 %. 0~100, 소수 6자리, 발행 시 합계 정확히 100",CORE 8
+Drift,이탈폭,도메인,현재 비중 - 목표 비중. 단위 %p(퍼센트포인트),CORE 9
+Tolerance,허용 이탈폭,도메인,이탈폭 허용 범위. 기본 ±3%p. abs(이탈폭) > 허용폭이면 범위 밖,CORE 8
+driftState,이탈 상태,상태값,IN_BAND / OUT_OF_BAND / UNVERIFIED / NOT_CALCULABLE,CORE 9
+Plan Draft,계획 초안,도메인,포트폴리오당 1개인 공유 초안. 목표·Markdown·변경 사유. 발행 전 저장 가능,CORE 8
+PlanVersion,계획 버전,도메인,목표 비중·허용 이탈폭·Markdown 투자 논리를 묶은 불변 발행본,CORE 8
+Thesis,투자 논리,도메인,"계획 버전에 포함되는 리포트 형식 문서. 제목·요약·Markdown 본문(최대 50,000자)",CORE 8
+Thesis Report,투자 논리 리포트,도메인,"계획 버전 하나의 투자 논리를 읽기 전용으로 보여 주는 문서. 제목·요약·목차·목표 비중 표. 시세·평가는 넣지 않음",CORE 8
+Additional Report,추가 리포트,도메인,"계획과 별개로 포트폴리오에 여러 개 쓰는 리포트. 태그로 정리. 목표·평가에 영향 없음. 포트폴리오당 최대 100개",CORE 8
+Report Tag,리포트 태그,도메인,"사용자별 리포트 정리 라벨. 1~30자, 정규화 후 고유, 리포트당 10개·사용자당 200개. 필터는 ALL/ANY",CORE 8
+Report Object,리포트 파일,저장,"S3에 저장한 발행 리포트 본문. 불변, 키에 사용자 정보 없음. report_object로 상태 추적(PENDING/ATTACHED/DELETE_PENDING/DELETED)","CORE 8, DB 6.1, ARCH 5.1"
+REPORT_STORAGE_GC,리포트 파일 정리,배치,"연결 안 된 업로드(24시간)와 삭제 대기(30일) 파일을 S3에서 지우는 매일 작업",CORE 14
+Report Revision,리포트 리비전,도메인,"추가 리포트의 불변 발행본 rN. 발행 당시 적용 계획 버전을 기록",CORE 8
+Thesis Viewer,투자 논리 리포트 뷰어,화면,"/portfolios/:id/plans/:versionNumber/report. 목차·목표 비중 표·버전 이동·비교·인쇄. 계획 초안 미리보기도 이 뷰어",CORE 8·15
+Report Viewer,추가 리포트 뷰어,화면,"/portfolios/:id/reports/:reportId?revision=N. 투자 논리 뷰어와 별개 화면. 태그·관련 종목·리비전 이동·편집·보관",CORE 8·15
+Review,점검 기록,도메인,특정 계획 버전에 대한 점검. decision KEEP/REVISE/ABANDON. 작성 후 수정 불가,CORE 8
+PortfolioSnapshot,포트폴리오 평가 스냅샷,도메인,특정 평가시점·입력 집합·계획 버전으로 계산한 결과,CORE 9
+Valuation Input Set,평가 입력 집합,도메인,평가에 쓴 배정·계획·원장 세대·가격·환율 스냅샷 참조. 작업 시작 시 고정,CORE 9
+AsOf,가격 기준시각,시간,시세 제공자가 준 가격·환율의 기준시각,"CORE 4, 9"
+ValuationAt,평가 시점,시간,포트폴리오 결과를 평가하는 시점. 입력 AsOf는 이보다 늦을 수 없음,"CORE 4, 9"
+calculationStatus,계산 상태,상태값,COMPLETE / INCOMPLETE(입력 누락) / ZERO_VALUE(분모 0) / UNSUPPORTED,CORE 9
+freshness,시세 최신성,상태값,FRESH / STALE / MISSING. P0 기준 가격 AsOf로부터 36시간,CORE 9
+JobRequest,작업 요청,배치,사용자·관리자·스케줄러가 만든 논리적 작업 요청,CORE 14
+JobTask,작업 단위,배치,JobRequest를 종목 묶음·포트폴리오·사용자별로 나눈 작업(`job_task`). SPRING_BATCH면 JobInstance 1개와 대응,"ARCH 12, DB 9"
+JobExecution,실행 시도,배치,Spring Batch가 관리하는 실제 실행 시도(`BATCH_JOB_EXECUTION`). 재시작 시 같은 JobInstance에 새 execution,"ARCH 12, DB 9.2"
+PORTFOLIO_RECALCULATE,포트폴리오 재계산,배치,고정 입력 집합으로 평가를 다시 계산하는 작업,CORE 14
+BADGE_REBUILD,라벨 재생성,배치,동의·데이터 품질에 맞게 라벨을 다시 만드는 작업,CORE 14
+ACCOUNT_DELETION,탈퇴 처리,배치,"탈퇴 요청마다 개인 데이터 삭제·스냅샷 금액 비우기·리포트 파일 삭제 예약 후 WITHDRAWN으로 바꾸는 작업",CORE 14
+HOUSEKEEPING,정리 작업,배치,"매일 보유 캐시 검증과 끝난 작업·멱등키·만료 토큰·세션 활동 정리",CORE 14
+dryRun,검증 전용 실행,배치,리포트만 저장하고 가격·평가·라벨을 바꾸지 않는 실행,CORE 14
+Lease,리스,배치,"시세 갱신 동시 실행을 막는 자원 점유. 기본 120초, heartbeat 30초",ARCH 12
+Fencing Token,펜싱 토큰,배치,lease 재획득마다 증가하는 값. 오래된 워커의 늦은 반영을 거부,ARCH 12
+RECOVERY_REQUIRED,복구 필요,상태값,실제 중단 여부가 불명확한 작업 상태. 자동 성공·중복 실행 금지,CORE 14
+PARTIAL_FAILED,부분 실패,상태값,"일부 대상 성공, 일부 실패인 업무 집계 상태",CORE 14
+Idempotency-Key,멱등키,API,같은 변경 요청의 중복 생성을 막는 헤더. 수명 24시간,REST_API 1.9
+ETag / If-Match,낙관적 잠금,API,"자원 버전 기반 충돌 검사. 누락 428, 불일치 412",REST_API 1.8
+Public Profile,공개 프로필,커뮤니티,로그인 ID와 분리된 커뮤니티용 가명 식별자,CORE 10
+Board,게시판,커뮤니티,GENERAL / INSTRUMENT(종목 필수) / THESIS,CORE 10
+Badge,라벨,커뮤니티,커뮤니티에 표시하는 보유 라벨. 본인 입력 기준. 공개 동의 기본 OFF,CORE 10
+Account Status,계정 상태,상태값,PENDING_VERIFICATION / ACTIVE / SUSPENDED / WITHDRAWAL_PENDING / WITHDRAWN,CORE 5
+Community Restriction,커뮤니티 제한,운영,읽기·자산 기능은 유지하고 글·댓글 쓰기만 막는 제재. communityRestrictedUntil,"CORE 5, ADMIN A3"
+Mock Adapter,모의 시세 어댑터,연동,실제 제공자 대신 fixture로 결정적 가격·환율을 주는 어댑터. 장애 시나리오 재현,"CORE 13, ARCH 8"
+MarketDataAdapter,시세 어댑터,연동,가격·환율을 제공하는 인터페이스. 환율 방향은 1 quoteCurrency = rate KRW,CORE 13
+%p,퍼센트포인트,표기,비중 차이의 단위. 목표 40%·현재 45%는 +5%p(+5% 아님),CORE 9
+P0 / P1 / P2,개발 단계,범위,"P0 모의 시세로 전 기능 검증, P1 실제 시세 제공자, P2 후속 확장","CORE 0, 2"
+LS_SEC,LS증권 시세,연동,"첫 실제 시세 제공자 후보. LS OPEN API 시세 TR(t1102, t8436)만 사용, 계좌 TR 사용 안 함","CORE 13, ARCH 8.1"
+AppKey / AppSecretKey,운영자 시세 키,연동,"시세 제공자 호출용 운영자 키 1쌍. 서버 비밀 설정으로만 주입, 사용자는 입력하지 않음","CORE 13, ARCH 8"
+TR,TR 코드,연동,"LS API의 조회 단위 코드. 시세는 t1102(현재가), t8436(종목 마스터)",ARCH 8.1
+tr_cont / tr_cont_key,연속조회,연동,LS의 다음 페이지 조회 방식(종목 마스터 등),ARCH 8.1
+Ledger,거래 원장,도메인,사용자가 입력한 거래 기록. 보유 수량·현금의 유일한 기준,CORE 6
+Ledger Entry Revision,거래 리비전,도메인,거래 정정·삭제를 덮어쓰지 않고 쌓는 불변 버전. 최신 리비전만 합산,CORE 6
+OPENING_POSITION,시작 보유,도메인,처음 보유를 등록하는 거래 유형,CORE 6
+ADJUSTMENT,보유 맞추기,도메인,지금 보유를 지정 값으로 맞추고 차이를 원장에 기록하는 거래 유형,CORE 6
+ledgerGeneration,원장 세대,배치,계좌 원장이 바뀔 때마다 증가하는 번호. 평가·라벨이 최신인지 비교,"CORE 9, ARCH 12"
+priceSource,시세 구분,상태값,MOCK / LIVE / MIXED,CORE 9
+PRICE_SYNC,시세 갱신,배치,보유·목표 종목의 가격과 필요한 환율을 받아 저장하는 작업. 매일 23:59 KST,CORE 14
+INSTRUMENT_SYNC,종목 마스터 갱신,배치,제공자 종목 마스터로 종목 카탈로그를 갱신하는 작업,CORE 14
+HOLDING_DECLARED,보유 중(본인 입력),커뮤니티,원장 수량 > 0. 서비스가 확인하지 않음,CORE 10
+HIGH_WEIGHT_DECLARED,고비중(본인 입력 기준),커뮤니티,종목 평가액 / 전체 자산 총액 ≥ 20%. 모의 시세면 데모 표시,CORE 10
+Total Assets,전체 자산,도메인,사용자 활성 계좌의 종목·현금 전체. 미배정 포함. 고비중 라벨 분모,"CORE 7, 10"
+PRICE_REFRESH,화면 시세 갱신,배치,시세 화면을 열거나 갱신 버튼을 누를 때 그 화면 종목의 시세를 받는 작업. 60초 공유 캐시,CORE 13·14
+Price Cache,시세 캐시,연동,종목별로 모든 사용자가 공유하는 마지막 가격. 60초 안이면 제공자를 다시 부르지 않음,CORE 13
+SPRING_BATCH / LIGHTWEIGHT,실행 방식,배치,Spring Batch로 돌리는 작업(재시작·단계 기록 필요)과 워커가 바로 처리하는 가벼운 작업(화면 시세 갱신 등)의 구분,DB 9.1

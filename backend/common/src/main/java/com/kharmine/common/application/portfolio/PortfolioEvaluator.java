@@ -114,6 +114,23 @@ public class PortfolioEvaluator {
     }
 
     /**
+     * 검증 전용 실행(dry-run): 지금 입력으로 계산만 하고 저장·포인터 이동은 하지 않는다(가격·평가·후속 요청 불변).
+     *
+     * @return 계산했으면 true, 포트폴리오가 없으면 false
+     */
+    @Transactional
+    public boolean verify(UUID portfolioId) {
+        return portfolios.lockPortfolioById(portfolioId).map(this::prepare).isPresent();
+    }
+
+    /** 운영자 수동 실행: 지정 시각의 저장된 입력으로 다시 계산한다. 주인은 포트폴리오에서 읽는다. */
+    @Transactional
+    public Optional<UUID> recalculateAtAsSystem(UUID portfolioId, Instant at) {
+        Optional<PortfolioRow> portfolio = portfolios.lockPortfolioById(portfolioId);
+        return portfolio.map(row -> recalculateAt(portfolioId, row.ownerUserId(), at));
+    }
+
+    /**
      * 계산 결과를 저장한다. 같은 입력의 스냅샷이 이미 있으면 그것을 쓴다.
      * 포인터는 지금 가리키는 스냅샷보다 입력이 새롭거나 같을 때만 옮긴다(INV-10).
      */

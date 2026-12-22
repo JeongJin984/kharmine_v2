@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('작업')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content" th:attr="data-auto-refresh=${autoRefresh} ? '15' : null">
+<div th:replace="~{admin/layout :: breadcrumb('배치', '작업')}"></div>
+<main>
+    <h1>작업</h1>
+    <p class="lead">요청 단위 실행 기록입니다. 화면 시세 갱신(PRICE_REFRESH)은 양이 많아 기본으로 숨기고, 유형 필터로 볼 수 있습니다.
+        사용자 금액·보유·시세 키는 이 화면 어디에도 없습니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <p th:if="${permissions.contains('batch:run')}"><a th:href="@{/admin/jobs/new}">+ 수동 실행</a></p>
+
+    <form class="filters" method="get" th:action="@{/admin/jobs}">
+        <label for="type">유형
+            <select id="type" name="type"><option value="">전체(화면 갱신 제외)</option>
+                <option th:each="t : ${types}" th:value="${t.name()}" th:text="${@fmt.jobType(t)}" th:selected="${t.name() == filter.type}">유형</option>
+            </select></label>
+        <label for="status">상태
+            <select id="status" name="status"><option value="">전체</option>
+                <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.name()}" th:selected="${s.name() == filter.status}">상태</option>
+            </select></label>
+        <label for="trigger">요청 주체
+            <select id="trigger" name="trigger"><option value="">전체</option>
+                <option th:each="t : ${triggers}" th:value="${t.name()}" th:text="${@fmt.trigger(t)}" th:selected="${t.name() == filter.trigger}">주체</option>
+            </select></label>
+        <label for="from">시작일 <input id="from" name="from" type="date" th:value="${filter.from}"></label>
+        <label for="to">종료일 <input id="to" name="to" type="date" th:value="${filter.to}"></label>
+        <button type="submit" class="secondary">조회</button>
+    </form>
+
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">작업 목록</caption>
+            <thead><tr><th>요청</th><th>유형</th><th>주체</th><th>상태</th><th class="r">진행</th><th class="r">대상</th>
+                <th class="r">성공</th><th class="r">실패</th><th class="r">재시작</th><th>요청 시각</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${requests.items}">
+                <td><a th:href="@{/admin/jobs/{id}(id=${r.id})}"><code th:text="${#strings.substring(r.id.toString(), 0, 8)}">id</code></a>
+                    <span class="status st-OPEN" th:if="${r.dryRun}">검증 전용</span></td>
+                <td th:text="${@fmt.jobType(r.type)}">유형</td>
+                <td th:text="${@fmt.trigger(r.trigger)} + (${r.actorNickname} != null ? ' · ' + ${r.actorNickname} : '')">정기</td>
+                <td><span class="status" th:classappend="${'st-' + r.status.name()}" th:text="${r.status.name()}">RUNNING</span></td>
+                <td class="r" th:text="${r.finishedTaskCount} + ' / ' + ${r.taskCount}">0 / 0</td>
+                <td class="r" th:text="${r.targetCount}">0</td>
+                <td class="r" th:text="${r.successCount}">0</td>
+                <td class="r" th:text="${r.failedCount}">0</td>
+                <td class="r" th:text="${r.restartCount}">0</td>
+                <td th:text="${@fmt.dt(r.createdAt)}">–</td>
+            </tr>
+            <tr th:if="${requests.items.isEmpty()}"><td colspan="10" class="empty">조건에 맞는 작업이 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="pager" aria-label="쪽 이동">
+        <a th:if="${requests.hasPrevious()}" th:href="@{/admin/jobs(type=${filter.type},status=${filter.status},trigger=${filter.trigger},from=${filter.from},to=${filter.to},page=${requests.page - 1})}">‹ 이전</a>
+        <span th:text="${requests.page} + '쪽'">1쪽</span>
+        <a th:if="${requests.hasNext}" th:href="@{/admin/jobs(type=${filter.type},status=${filter.status},trigger=${filter.trigger},from=${filter.from},to=${filter.to},page=${requests.page + 1})}">다음 ›</a>
+    </nav>
+</main>
+</div>
+</div>
+</body>
+</html>

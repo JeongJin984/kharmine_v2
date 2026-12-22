@@ -164,3 +164,9 @@ label.check input { width: auto; }
 label.check small { flex-basis: 100%; margin: 0 0 0 26px; color: var(--muted); }
 details { margin: 8px 0; }
 details summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+
+/* 수동 실행: 검증 전용은 실제 반영과 색·문구를 다르게 (admin WEB 2.6) */
+.button-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.button-row button { margin: 0; }
+button.dry-run { background: #fff; color: #7a4100; border: 2px dashed #c27a2c; }
+button.dry-run:hover { background: #fff1dd; color: #7a4100; border-color: #7a4100; }

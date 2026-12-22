@@ -10,6 +10,15 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
+  // data-confirm이 있는 제출 버튼은 그 버튼으로 낼 때만 묻는다(검증 전용·실제 반영 버튼을 구분).
+  document.querySelectorAll("button[data-confirm]").forEach(function (button) {
+    button.addEventListener("click", function (event) {
+      if (!window.confirm(button.getAttribute("data-confirm"))) {
+        event.preventDefault();
+      }
+    });
+  });
+
   // 재인증 남은 시간(분:초).
   document.querySelectorAll("[data-seconds-left]").forEach(function (element) {
     var left = parseInt(element.getAttribute("data-seconds-left"), 10);

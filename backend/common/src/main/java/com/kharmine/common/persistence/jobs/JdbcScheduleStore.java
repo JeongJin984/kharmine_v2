@@ -27,7 +27,9 @@ class JdbcScheduleStore implements ScheduleStore {
     public List<Schedule> enabledSchedules() {
         return jdbc.sql("""
                         SELECT id, name, job_type, enabled, local_run_time, timezone, config_version, activated_at,
-                               last_planned_at
+                               last_planned_at,
+                               COALESCE(CAST(JSON_EXTRACT(parameter_defaults, '$.maxAttempts') AS SIGNED), 3)
+                                   AS max_attempts
                         FROM job_schedule WHERE enabled = TRUE ORDER BY name
                         """)
                 .query((rs, rowNum) -> {
@@ -41,7 +43,8 @@ class JdbcScheduleStore implements ScheduleStore {
                             ZoneId.of(rs.getString("timezone")),
                             rs.getInt("config_version"),
                             rs.getObject("activated_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
-                            planned == null ? null : planned.toInstant(ZoneOffset.UTC));
+                            planned == null ? null : planned.toInstant(ZoneOffset.UTC),
+                            rs.getInt("max_attempts"));
                 })
                 .list();
     }

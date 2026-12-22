@@ -15,7 +15,7 @@ public final class ErrorMessages {
             case FORBIDDEN, CSRF_INVALID, REAUTHENTICATION_REQUIRED, EMAIL_NOT_VERIFIED, ACCOUNT_SUSPENDED ->
                 HttpStatus.FORBIDDEN;
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case LAST_IAM_ADMIN_REQUIRED, NICKNAME_CONFLICT, IDEMPOTENCY_KEY_REUSED, JOB_ALREADY_RUNNING,
+            case LAST_IAM_ADMIN_REQUIRED, NICKNAME_CONFLICT, IDEMPOTENCY_KEY_REUSED, JOB_ALREADY_RUNNING, INVALID_JOB_STATE,
                     ACCOUNT_ARCHIVED, ALLOCATION_CONFLICT, PORTFOLIO_ARCHIVED, TAG_CONFLICT ->
                 HttpStatus.CONFLICT;
             case VERSION_CONFLICT -> HttpStatus.PRECONDITION_FAILED;
@@ -46,6 +46,7 @@ public final class ErrorMessages {
             case NICKNAME_CONFLICT -> "이미 사용 중인 닉네임입니다.";
             case IDEMPOTENCY_KEY_REUSED -> "같은 요청 키로 다른 내용을 보낼 수 없습니다.";
             case JOB_ALREADY_RUNNING -> "같은 작업이 이미 진행 중입니다.";
+            case INVALID_JOB_STATE -> "지금 작업 상태에서는 할 수 없는 동작입니다.";
             case ACCOUNT_ARCHIVED -> "보관된 계좌에는 거래를 입력할 수 없습니다.";
             case ACCOUNT_LIMIT_EXCEEDED -> "활성 계좌는 20개까지 만들 수 있습니다.";
             case NEGATIVE_HOLDING -> "보유 수량보다 많이 줄일 수 없습니다.";

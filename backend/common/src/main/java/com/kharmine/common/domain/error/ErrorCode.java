@@ -42,5 +42,7 @@ public enum ErrorCode {
     NICKNAME_CONFLICT,
     TOKEN_INVALID,
     EMAIL_NOT_VERIFIED,
-    ACCOUNT_SUSPENDED
+    ACCOUNT_SUSPENDED,
+    /** Admin 전용(admin WEB 3장). 지금 작업 상태에서 할 수 없는 재시작·중지·취소. */
+    INVALID_JOB_STATE
 }

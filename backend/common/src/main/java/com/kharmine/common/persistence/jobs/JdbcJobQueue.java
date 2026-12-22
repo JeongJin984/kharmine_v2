@@ -88,7 +88,8 @@ class JdbcJobQueue implements JobQueue {
         for (byte[] candidate : candidates) {
             row = jdbc.sql("""
                             SELECT t.id AS task_id, t.job_request_id, r.job_type, r.execution_mode, r.dry_run,
-                                   CAST(t.fixed_parameters AS CHAR) AS fixed_parameters, t.status AS task_status
+                                   CAST(t.fixed_parameters AS CHAR) AS fixed_parameters, t.status AS task_status,
+                                   CAST(JSON_EXTRACT(r.frozen_parameters, '$.maxAttempts') AS SIGNED) AS max_attempts
                             FROM job_task t JOIN job_request r ON r.id = t.job_request_id
                             WHERE t.id = :id
                               AND (t.status = 'QUEUED' OR (t.status = 'RUNNING' AND t.claimed_until < :now))
@@ -122,7 +123,19 @@ class JdbcJobQueue implements JobQueue {
                 .param(taskId)
                 .query(Integer.class)
                 .single();
-        if (attemptNo > maxAttempts) {
+        // 시도 한도는 요청에 고정된 값(스케줄 설정의 사본, admin SPEC A6)을 쓰고, 운영자가 재시작한 뒤의 시도만 센다.
+        Object frozenMax = row.get().get("max_attempts");
+        int limit = frozenMax instanceof Number number && number.intValue() >= 1 ? number.intValue() : maxAttempts;
+        int attemptsSinceRestart = jdbc.sql("""
+                        SELECT COUNT(*) FROM job_task_attempt a
+                        WHERE a.task_id = ? AND a.started_at >= COALESCE(
+                            (SELECT MAX(o.created_at) FROM job_operation o
+                             WHERE o.job_request_id = ? AND o.operation = 'RESTART'), '1970-01-01')
+                        """)
+                .params(taskId, requestId)
+                .query(Integer.class)
+                .single();
+        if (attemptsSinceRestart + 1 > limit) {
             // 자동으로 더 돌리지 않는다. 운영자가 판단한다.
             jdbc.sql("""
                             UPDATE job_task SET status = 'RECOVERY_REQUIRED', claimed_by = NULL, claimed_until = NULL,
@@ -244,15 +257,20 @@ class JdbcJobQueue implements JobQueue {
         return true;
     }
 
-    /** 대상들의 상태로 요청 상태를 정한다. */
+    /** 대상들의 상태로 요청 상태를 정한다. 중지 요청 중이면 남은 대상이 끝날 때 STOPPED가 된다. */
     private void refreshRequestStatus(byte[] requestId, Instant now) {
         List<String> statuses = jdbc.sql("SELECT status FROM job_task WHERE job_request_id = ?")
                 .param(requestId)
                 .query(String.class)
                 .list();
+        boolean stopRequested = "STOP_REQUESTED".equals(jdbc.sql("SELECT status FROM job_request WHERE id = ?")
+                .param(requestId).query(String.class).single());
         String status;
         if (statuses.stream().anyMatch(s -> s.equals("QUEUED") || s.equals("RUNNING"))) {
-            status = "RUNNING";
+            status = stopRequested ? "STOP_REQUESTED" : "RUNNING";
+        } else if (statuses.contains("STOPPED")) {
+            // 중지된 대상이 있으면 STOPPED. 중지가 반영되기 전에 다 끝났으면 아래에서 실제 결과로 둔다.
+            status = "STOPPED";
         } else if (statuses.contains("RECOVERY_REQUIRED")) {
             status = "RECOVERY_REQUIRED";
         } else if (statuses.stream().allMatch(s -> s.equals("SUCCEEDED"))) {

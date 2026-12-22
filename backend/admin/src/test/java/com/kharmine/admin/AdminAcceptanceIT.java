@@ -171,18 +171,19 @@ class AdminAcceptanceIT {
         assertThat(batchOperator.get("/admin/roles").status()).isEqualTo(403);
         assertThat(batchOperator.get("/admin/community-reports").status()).isEqualTo(403);
         assertThat(postAs(batchOperator, "/admin/posts/" + UUID.randomUUID() + "/hide").status()).isEqualTo(403);
-        assertThat(batchOperator.get("/admin/jobs").status()).isEqualTo(404);
-        assertThat(batchOperator.get("/admin/jobs/new").status()).isEqualTo(404);
-        assertThat(postAs(batchOperator, "/admin/jobs").status()).isEqualTo(404);
+        assertThat(batchOperator.get("/admin/jobs").status()).isEqualTo(200);
+        assertThat(batchOperator.get("/admin/jobs/new").status()).isEqualTo(200);
+        // 수동 실행 접수는 허용되지만 재인증 전에는 재인증 화면으로 보낸다.
+        assertThat(postAs(batchOperator, "/admin/jobs").status()).isEqualTo(302);
         assertThat(postAs(batchOperator, "/admin/schedules/" + UUID.randomUUID()).status()).isEqualTo(403);
         assertThat(postAs(batchOperator, "/admin/users/" + UUID.randomUUID() + "/suspend").status()).isEqualTo(403);
 
         // ADMIN은 운영 영역 전부에 들어갈 수 있다. 규칙에 없는 경로는 ADMIN도 거부된다(만능 분기 없음).
         for (String path : List.of("/admin/users", "/admin/sessions", "/admin/audit-logs", "/admin/community-reports",
-                "/admin/groups", "/admin/roles")) {
+                "/admin/groups", "/admin/roles", "/admin/jobs", "/admin/jobs/new", "/admin/schedules")) {
             assertThat(admin.get(path).status()).as(path).isEqualTo(200);
         }
-        for (String path : List.of("/admin/jobs", "/admin/market-data")) {
+        for (String path : List.of("/admin/market-data")) {
             assertThat(admin.get(path).status()).as(path).isEqualTo(404);
         }
         assertThat(admin.get("/admin/anything-else").status()).isEqualTo(403);

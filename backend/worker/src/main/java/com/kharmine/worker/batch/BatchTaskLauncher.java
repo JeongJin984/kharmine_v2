@@ -1,5 +1,6 @@
 package com.kharmine.worker.batch;
 
+import com.kharmine.common.application.jobs.JobAdminStore;
 import com.kharmine.common.application.jobs.JobQueue;
 import com.kharmine.common.application.jobs.JobQueue.ClaimedTask;
 import com.kharmine.common.application.jobs.JobQueue.ExecutionMode;
@@ -41,6 +42,7 @@ public class BatchTaskLauncher {
     private static final Logger log = LoggerFactory.getLogger(BatchTaskLauncher.class);
 
     private final JobQueue queue;
+    private final JobAdminStore jobAdmin;
     private final LeaseStore leases;
     private final JobOperator jobOperator;
     private final JobRepository jobRepository;
@@ -51,6 +53,7 @@ public class BatchTaskLauncher {
 
     BatchTaskLauncher(
             JobQueue queue,
+            JobAdminStore jobAdmin,
             LeaseStore leases,
             JobOperator jobOperator,
             JobRepository jobRepository,
@@ -59,8 +62,11 @@ public class BatchTaskLauncher {
             WorkerIdentity identity,
             @Qualifier(BatchJobsConfiguration.PRICE_SYNC_JOB) Job priceSyncJob,
             @Qualifier(BatchJobsConfiguration.INSTRUMENT_SYNC_JOB) Job instrumentSyncJob,
-            @Qualifier(BatchJobsConfiguration.REPORT_STORAGE_GC_JOB) Job reportStorageGcJob) {
+            @Qualifier(BatchJobsConfiguration.REPORT_STORAGE_GC_JOB) Job reportStorageGcJob,
+            @Qualifier(BatchJobsConfiguration.PORTFOLIO_RECALCULATE_JOB) Job portfolioRecalculateJob,
+            @Qualifier(BatchJobsConfiguration.BADGE_REBUILD_JOB) Job badgeRebuildJob) {
         this.queue = queue;
+        this.jobAdmin = jobAdmin;
         this.leases = leases;
         this.jobOperator = jobOperator;
         this.jobRepository = jobRepository;
@@ -70,7 +76,9 @@ public class BatchTaskLauncher {
         this.jobs = Map.of(
                 JobType.PRICE_SYNC, priceSyncJob,
                 JobType.INSTRUMENT_SYNC, instrumentSyncJob,
-                JobType.REPORT_STORAGE_GC, reportStorageGcJob);
+                JobType.REPORT_STORAGE_GC, reportStorageGcJob,
+                JobType.PORTFOLIO_RECALCULATE, portfolioRecalculateJob,
+                JobType.BADGE_REBUILD, badgeRebuildJob);
     }
 
     /** @return 대상을 하나 처리했으면 true. 가져올 것이 없거나 업무 잠금 때문에 미뤘으면 false */
@@ -104,10 +112,18 @@ public class BatchTaskLauncher {
             } else {
                 JobExecution execution = start(job, parameters(task));
                 Outcome outcome = running.outcome(task.taskId());
-                if (execution.getStatus() == BatchStatus.COMPLETED && outcome != null) {
-                    status = LightweightTaskRunner.statusOf(outcome);
+                if (outcome != null) {
                     counts = LightweightTaskRunner.counts(
                             outcome.target(), outcome.success(), outcome.failed(), outcome.skipped());
+                }
+                if (running.stopRequested(task.taskId()) || execution.getStatus() == BatchStatus.STOPPED) {
+                    // 운영자 중지(협력적). 이미 반영된 결과는 되돌리지 않는다. 같은 taskId로 재시작할 수 있다.
+                    status = JobStatus.STOPPED;
+                    errorCode = "STOPPED";
+                } else if (outcome != null
+                        && (execution.getStatus() == BatchStatus.COMPLETED || execution.getStatus() == BatchStatus.FAILED)) {
+                    // FAILED 실행이어도 단계가 업무 결과를 남겼으면 그 결과가 기준이다(업무상 실패를 재시작 가능하게 끝낸 경우).
+                    status = LightweightTaskRunner.statusOf(outcome);
                     errorCode = outcome.errorCode();
                 } else {
                     status = JobStatus.FAILED;
@@ -131,6 +147,36 @@ public class BatchTaskLauncher {
             leases.release(LeaseStore.PRICE_SYNC, leaseOwner);
         }
         return true;
+    }
+
+    /**
+     * 운영자가 중지를 요청한 대상을 멈춘다(admin SPEC A6). 단계에 멈출 표시를 하고 {@code JobOperator.stop}으로 실행을
+     * STOPPING으로 바꾼다. 실제로는 단계의 다음 확인 지점에서 멈춘다(협력적, 되돌리지 않음).
+     *
+     * @return 중지를 알린 대상 수
+     */
+    public int applyStopRequests() {
+        int stopped = 0;
+        for (JobAdminStore.StopTarget target : jobAdmin.stopTargets(workerId)) {
+            if (!running.isRunning(target.taskId()) || running.stopRequested(target.taskId())) {
+                continue;
+            }
+            running.requestStop(target.taskId());
+            if (target.batchJobExecutionId() != null) {
+                try {
+                    JobExecution execution = jobRepository.getJobExecution(target.batchJobExecutionId());
+                    if (execution != null && execution.isRunning()) {
+                        jobOperator.stop(execution);
+                    }
+                } catch (Exception e) {
+                    // 이미 끝났거나 아직 시작 전이면 단계의 멈춤 표시만으로 충분하다.
+                    log.info("Stop request not applied to batch execution. taskId={} type={}", target.taskId(),
+                            e.getClass().getSimpleName());
+                }
+            }
+            stopped++;
+        }
+        return stopped;
     }
 
     private JobExecution start(Job job, JobParameters parameters) throws Exception {

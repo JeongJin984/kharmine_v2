@@ -19,7 +19,9 @@ public interface ScheduleStore {
             ZoneId timezone,
             int configVersion,
             Instant activatedAt,
-            Instant lastPlannedAt) {
+            Instant lastPlannedAt,
+            /** 최대 시도 횟수(최초 포함, 1~5). 회차 요청의 고정 파라미터로 복사한다(admin SPEC A6). */
+            int maxAttempts) {
     }
 
     List<Schedule> enabledSchedules();

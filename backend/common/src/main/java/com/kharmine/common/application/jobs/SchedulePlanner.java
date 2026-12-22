@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SchedulePlanner {
 
     public static final Duration CATCH_UP_WINDOW = Duration.ofHours(48);
-    private static final int INSTRUMENTS_PER_TASK = 50;
+    public static final int INSTRUMENTS_PER_TASK = 50;
 
     private final ScheduleStore schedules;
     private final JobQueue queue;
@@ -106,7 +106,7 @@ public class SchedulePlanner {
             // 대상: 활성 계좌 보유 종목 전체(중복 제거)와 필요한 통화. 사용자 정보는 들어가지 않는다.
             List<UUID> instruments = new ArrayList<>(new TreeSet<>(marketData.allHeldInstrumentIds()));
             Set<String> currencies = new TreeSet<>(marketData.allHeldForeignCurrencies());
-            parameters = PriceTaskParameters.toJson(schedule.name(), instruments, currencies);
+            parameters = withSettings(PriceTaskParameters.toJson(schedule.name(), instruments, currencies), schedule);
             for (int from = 0; from < instruments.size() || (from == 0 && !currencies.isEmpty()); from +=
                     INSTRUMENTS_PER_TASK) {
                 List<UUID> batch = instruments.subList(
@@ -117,7 +117,7 @@ public class SchedulePlanner {
                         PriceTaskParameters.toJson(schedule.name(), batch, from == 0 ? currencies : Set.of())));
             }
         } else {
-            parameters = "{\"schedule\":\"" + schedule.name() + "\"}";
+            parameters = withSettings("{\"schedule\":\"" + schedule.name() + "\"}", schedule);
             tasks.add(new NewTask(ids.next(), "SYSTEM", schedule.jobType().name(), parameters));
         }
         NewRequest request = new NewRequest(
@@ -133,6 +133,13 @@ public class SchedulePlanner {
             throw new DuplicateFiring();
         }
         return requestId;
+    }
+
+    /** 요청에 설정 버전과 최대 시도 횟수의 사본을 남긴다(ARCH 12.1). 바뀐 설정은 이후 요청부터 적용된다. */
+    static String withSettings(String json, Schedule schedule) {
+        String body = json.strip();
+        String extra = "\"configVersion\":" + schedule.configVersion() + ",\"maxAttempts\":" + schedule.maxAttempts();
+        return body.equals("{}") ? "{" + extra + "}" : body.substring(0, body.length() - 1) + "," + extra + "}";
     }
 
     /** 같은 회차가 이미 등록됐을 때 트랜잭션을 되돌리기 위한 신호. */

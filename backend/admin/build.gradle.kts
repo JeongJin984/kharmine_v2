@@ -9,6 +9,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // 실행 기록 화면이 단계별 결과를 JobRepository로 읽는다(admin ARCH 1장). admin은 Job을 정의·실행하지 않는다.
+    implementation("org.springframework.boot:spring-boot-starter-batch-jdbc")
 
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")

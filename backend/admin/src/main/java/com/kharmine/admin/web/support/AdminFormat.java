@@ -31,6 +31,42 @@ public class AdminFormat {
         this.clock = clock;
     }
 
+    private static final Map<String, String> JOB_TYPES = Map.of(
+            "PRICE_REFRESH", "화면 시세 갱신",
+            "PRICE_SYNC", "전체 시세 갱신",
+            "INSTRUMENT_SYNC", "종목 마스터 갱신",
+            "PORTFOLIO_RECALCULATE", "평가 재계산",
+            "BADGE_REBUILD", "라벨 재생성",
+            "REPORT_STORAGE_GC", "리포트 파일 정리",
+            "ACCOUNT_DELETION", "탈퇴 처리",
+            "HOUSEKEEPING", "정리 작업");
+
+    private static final Map<String, String> TRIGGERS = Map.of(
+            "SCHEDULE", "정기", "PAGE_OPEN", "화면 열기", "BUTTON", "갱신 버튼", "ADMIN", "수동", "SYSTEM", "시스템");
+
+    /** 작업 유형 이름(코드는 그대로 함께 보여 준다). */
+    public String jobType(Object type) {
+        String code = type == null ? "" : type.toString();
+        return JOB_TYPES.getOrDefault(code, code);
+    }
+
+    public String trigger(Object trigger) {
+        String code = trigger == null ? "" : trigger.toString();
+        return TRIGGERS.getOrDefault(code, code);
+    }
+
+    /** 실행 시간(시작~종료). 끝나지 않았으면 "진행 중". */
+    public String duration(Instant start, Instant end) {
+        if (start == null) {
+            return "–";
+        }
+        if (end == null) {
+            return "진행 중";
+        }
+        long seconds = java.time.Duration.between(start, end).toSeconds();
+        return seconds < 60 ? seconds + "초" : (seconds / 60) + "분 " + (seconds % 60) + "초";
+    }
+
     /** 아직 지나지 않은 시각인지(예: 커뮤니티 제한이 지금 걸려 있는지). */
     public boolean future(Instant value) {
         return value != null && value.isAfter(clock.instant());

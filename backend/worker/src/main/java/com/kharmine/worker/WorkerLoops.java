@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  *   <li>화면 시세 갱신(LIGHTWEIGHT): 스레드 둘. 큐가 비면 잠깐 쉰다.</li>
- *   <li>배치 작업(SPRING_BATCH): 스레드 하나.</li>
+ *   <li>배치 작업(SPRING_BATCH): 스레드 하나. 운영자 중지 요청은 2초마다 확인한다.</li>
  *   <li>스케줄 등록: 30초마다(끄려면 {@code BATCH_SCHEDULER_ENABLED=false}).</li>
  * </ul>
  * 테스트에서는 {@code kharmine.worker.loops-enabled=false}로 끄고 각 부품을 직접 부른다.
@@ -29,6 +29,7 @@ class WorkerLoops implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(WorkerLoops.class);
     private static final Duration IDLE = Duration.ofMillis(500);
     private static final Duration PLAN_INTERVAL = Duration.ofSeconds(30);
+    private static final Duration STOP_CHECK_INTERVAL = Duration.ofSeconds(2);
 
     private final LightweightTaskRunner lightweight;
     private final BatchTaskLauncher batch;
@@ -60,6 +61,10 @@ class WorkerLoops implements SmartLifecycle {
         spawn("price-refresh-1", lightweight::runNext, IDLE);
         spawn("price-refresh-2", lightweight::runNext, IDLE);
         spawn("batch", batch::runNext, IDLE);
+        spawn("stop-watcher", () -> {
+            batch.applyStopRequests();
+            return false;
+        }, STOP_CHECK_INTERVAL);
         if (schedulerEnabled) {
             spawn("schedule-planner", () -> {
                 planner.planDue();

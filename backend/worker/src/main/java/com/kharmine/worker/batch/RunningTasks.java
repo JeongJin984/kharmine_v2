@@ -16,10 +16,27 @@ public class RunningTasks {
 
     private final Map<UUID, ClaimedTask> tasks = new ConcurrentHashMap<>();
     private final Map<UUID, Outcome> outcomes = new ConcurrentHashMap<>();
+    private final java.util.Set<UUID> stopRequested = ConcurrentHashMap.newKeySet();
 
     void start(ClaimedTask task) {
         tasks.put(task.taskId(), task);
         outcomes.remove(task.taskId());
+        stopRequested.remove(task.taskId());
+    }
+
+    /** 운영자가 중지를 요청했다(admin SPEC A6). 단계는 다음 확인 지점에서 멈춘다. */
+    void requestStop(UUID taskId) {
+        if (tasks.containsKey(taskId)) {
+            stopRequested.add(taskId);
+        }
+    }
+
+    boolean stopRequested(UUID taskId) {
+        return stopRequested.contains(taskId);
+    }
+
+    boolean isRunning(UUID taskId) {
+        return tasks.containsKey(taskId);
     }
 
     ClaimedTask task(UUID taskId) {
@@ -42,5 +59,6 @@ public class RunningTasks {
     void clear(UUID taskId) {
         tasks.remove(taskId);
         outcomes.remove(taskId);
+        stopRequested.remove(taskId);
     }
 }

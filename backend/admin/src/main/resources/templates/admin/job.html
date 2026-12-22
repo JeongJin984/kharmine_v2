@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('작업 상세')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content" th:attr="data-auto-refresh=${autoRefresh} ? '10' : null">
+<div th:replace="~{admin/layout :: breadcrumb('배치', '작업 상세')}"></div>
+<main th:with="r=${detail.request}">
+    <h1><span th:text="${@fmt.jobType(r.type)}">유형</span> <code th:text="${r.type.name()}">TYPE</code></h1>
+    <p class="lead"><a th:href="@{/admin/jobs}">‹ 작업 목록</a> ·
+        <span class="status" th:classappend="${'st-' + r.status.name()}" th:text="${r.status.name()}">RUNNING</span>
+        <span class="status st-OPEN" th:if="${r.dryRun}">검증 전용 — 가격·평가·라벨 불변</span>
+        · <span th:text="${@fmt.trigger(r.trigger)}">정기</span><span th:if="${r.actorNickname != null}" th:text="' · ' + ${r.actorNickname}"></span>
+        · <span th:text="${@fmt.dts(r.createdAt)}">–</span>
+        <span th:if="${autoRefresh}"> · 10초마다 새로 고침</span></p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <div class="summary-cards">
+        <div class="card"><div class="card-label">대상</div><div class="card-value" th:text="${r.targetCount}">0</div></div>
+        <div class="card"><div class="card-label">성공</div><div class="card-value" th:text="${r.successCount}">0</div></div>
+        <div class="card"><div class="card-label">실패</div><div class="card-value" th:text="${r.failedCount}">0</div></div>
+        <div class="card"><div class="card-label">건너뜀</div><div class="card-value" th:text="${r.skippedCount}">0</div></div>
+        <div class="card"><div class="card-label">진행(대상 묶음)</div><div class="card-value" th:text="${r.finishedTaskCount} + ' / ' + ${r.taskCount}">0 / 0</div></div>
+    </div>
+
+    <section class="panel">
+        <h2>요청</h2>
+        <table class="kv">
+            <tr><th>요청 ID</th><td><code th:text="${r.id}">id</code></td></tr>
+            <tr><th>실행 방식</th><td th:text="${r.mode.name()}">SPRING_BATCH</td></tr>
+            <tr><th>사유</th><td class="prewrap" th:text="${r.reason} ?: '–'">–</td></tr>
+            <tr><th>고정 파라미터</th><td class="json" th:text="${detail.frozenParametersJson} ?: '–'">{}</td></tr>
+            <tr><th>원래 요청</th><td>
+                <a th:if="${r.sourceRequestId != null}" th:href="@{/admin/jobs/{id}(id=${r.sourceRequestId})}" th:text="${r.sourceRequestId}">id</a>
+                <span th:unless="${r.sourceRequestId != null}">없음</span></td></tr>
+            <tr><th>재시작 횟수</th><td th:text="${r.restartCount}">0</td></tr>
+        </table>
+    </section>
+
+    <section class="panel">
+        <h2>대상별 실행 <span class="count">(task → 시도 → Spring Batch 실행)</span></h2>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>대상</th><th>결과</th><th>시도</th><th>Batch 실행 ID</th><th>실행 상태</th><th class="r">대상</th>
+                    <th class="r">성공</th><th class="r">실패</th><th class="r">건너뜀</th><th>오류 코드</th><th>소요</th></tr></thead>
+                <tbody>
+                <th:block th:each="t : ${detail.tasks}">
+                    <tr th:if="${t.attempts.isEmpty()}">
+                        <td><span th:text="${t.targetType}">TYPE</span><br><small th:text="${t.targetKey}">key</small></td>
+                        <td><span class="status" th:classappend="${'st-' + t.status.name()}" th:text="${t.status.name()}">QUEUED</span></td>
+                        <td colspan="9" class="empty">아직 실행하지 않음</td>
+                    </tr>
+                    <tr th:each="a, it : ${t.attempts}" th:with="ex=${a.batchJobExecutionId != null ? executions.get(a.batchJobExecutionId) : null}">
+                        <td><th:block th:if="${it.first}"><span th:text="${t.targetType}">TYPE</span><br><small th:text="${t.targetKey}">key</small><br>
+                            <small>task <code th:text="${#strings.substring(t.id.toString(), 0, 8)}">id</code></small></th:block></td>
+                        <td><span th:if="${it.last}" class="status" th:classappend="${'st-' + t.status.name()}" th:text="${t.status.name()}">상태</span></td>
+                        <td th:text="${a.attemptNo}">1</td>
+                        <td th:text="${a.batchJobExecutionId} ?: '–(LIGHTWEIGHT)'">–</td>
+                        <td th:text="${ex != null} ? ${ex.status + ' / ' + ex.exitCode} : '–'">–</td>
+                        <td class="r" th:text="${a.target} ?: '–'">0</td>
+                        <td class="r" th:text="${a.success} ?: '–'">0</td>
+                        <td class="r" th:text="${a.failed} ?: '–'">0</td>
+                        <td class="r" th:text="${a.skipped} ?: '–'">0</td>
+                        <td><code th:text="${a.errorCode} ?: '–'">–</code></td>
+                        <td th:text="${@fmt.duration(a.startedAt, a.endedAt)}">–</td>
+                    </tr>
+                </th:block>
+                </tbody>
+            </table>
+        </div>
+        <p class="note">포트폴리오·사용자 대상은 ID만 보여 줍니다. 단계별 건수는 Spring Batch 실행 기록(JobRepository)에서 읽습니다.</p>
+        <table th:unless="${executions.isEmpty()}">
+            <thead><tr><th>Batch 실행 ID</th><th>인스턴스</th><th>단계</th><th>단계 상태</th><th class="r">읽음</th><th class="r">씀</th><th class="r">건너뜀</th><th>종료 코드</th></tr></thead>
+            <tbody>
+            <th:block th:each="e : ${executions.values()}">
+                <tr th:each="s : ${e.steps}">
+                    <td th:text="${e.executionId}">1</td>
+                    <td th:text="${e.instanceId}">1</td>
+                    <td th:text="${s.name}">step</td>
+                    <td th:text="${s.status}">COMPLETED</td>
+                    <td class="r" th:text="${s.readCount}">0</td>
+                    <td class="r" th:text="${s.writeCount}">0</td>
+                    <td class="r" th:text="${s.skipCount}">0</td>
+                    <td th:text="${s.exitCode}">COMPLETED</td>
+                </tr>
+            </th:block>
+            </tbody>
+        </table>
+    </section>
+
+    <section class="panel">
+        <h2>재시작·중지·취소 이력</h2>
+        <table>
+            <thead><tr><th>일시</th><th>동작</th><th>작업자</th><th>사유</th></tr></thead>
+            <tbody>
+            <tr th:each="o : ${detail.operations}">
+                <td th:text="${@fmt.dts(o.createdAt)}">–</td><td th:text="${o.operation}">RESTART</td>
+                <td th:text="${o.actorNickname}">운영자</td><td class="prewrap" th:text="${o.reason}">사유</td>
+            </tr>
+            <tr th:if="${detail.operations.isEmpty()}"><td colspan="4" class="empty">아직 없음</td></tr>
+            </tbody>
+        </table>
+    </section>
+
+    <section class="panel" th:if="${permissions.contains('batch:run') and (canRestart or canStop or canCancel)}">
+        <h2>동작</h2>
+        <div class="grid-2">
+            <form th:if="${canRestart}" method="post" th:action="@{/admin/jobs/{id}/restart(id=${r.id})}"
+                  data-confirm="실패·중단된 대상만 다시 실행합니다. 성공한 대상은 다시 돌지 않습니다.">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('restart-reason')}"></label>
+                <p class="note">실패·중단 대상만 같은 실행 인스턴스에 새 실행으로 다시 돕니다. 일부 종목만 실패했다면 그 종목으로 새 수동 갱신을 요청하세요.</p>
+                <button type="submit">재시작</button>
+            </form>
+            <form th:if="${canStop}" method="post" th:action="@{/admin/jobs/{id}/stop(id=${r.id})}"
+                  data-confirm="실행 중인 작업을 멈춥니다. 이미 반영된 결과는 되돌리지 않습니다.">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('stop-reason')}"></label>
+                <button type="submit" class="danger">중지</button>
+            </form>
+            <form th:if="${canCancel}" method="post" th:action="@{/admin/jobs/{id}/cancel(id=${r.id})}">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('cancel-reason')}"></label>
+                <p class="note">시작 전 요청만 취소됩니다.</p>
+                <button type="submit" class="secondary">취소</button>
+            </form>
+        </div>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

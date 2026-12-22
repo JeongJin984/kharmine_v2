@@ -32,7 +32,7 @@ test("record trades in an account and see them valued with demo prices", async (
   await page.getByRole("button", { name: "결과 미리보기" }).click();
   await expect(page.getByText("저장하면: 보유 수량 10, 현금 500,000 KRW")).toBeVisible();
   await page.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(page.getByRole("cell", { name: "가상종목 X (KHX)" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "가상종목 X (KHX)", exact: true })).toBeVisible();
 
   // 보유보다 많이 팔 수는 없다.
   await page.getByLabel("유형").selectOption("SELL");
@@ -45,7 +45,8 @@ test("record trades in an account and see them valued with demo prices", async (
   // 어느 쪽이든 갱신 버튼을 누르면 평가금액이 나온다(가격이 없을 때의 "계산 불가"는 단위·통합 테스트가 본다).
   await page.getByRole("button", { name: "시세 갱신" }).click();
   await expect(page.getByText("이 계좌 합계 1,000,000원")).toBeVisible({ timeout: 20_000 });
-  const holding = page.getByRole("row", { name: /가상종목 X \(KHX\)/ });
+  // 같은 화면의 거래 목록에도 종목명이 있다. 보유 표의 행은 평가 상태("계산됨")로 가른다.
+  const holding = page.getByRole("row", { name: /가상종목 X \(KHX\).*계산됨/ });
   await expect(holding).toContainText("500,000원");
   await expect(holding).toContainText("데모");
   // 갱신 버튼은 바로 다시 누를 수 없다.

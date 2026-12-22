@@ -13,7 +13,7 @@ async function buy(page: Page, symbol: string, name: string, quantity: string, p
   await page.getByLabel("수량").fill(quantity);
   await page.getByLabel("단가").fill(price);
   await page.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(page.getByRole("cell", { name: `${name} (${symbol})` })).toBeVisible();
+  await expect(page.getByRole("cell", { name: `${name} (${symbol})`, exact: true })).toBeVisible();
 }
 
 // 거래 입력 → 포트폴리오 생성 → 배정 → 투자 논리 발행 → 리포트 뷰어 → 이탈 확인 → 추가 리포트 발행 (S06~S09, S15~S18).

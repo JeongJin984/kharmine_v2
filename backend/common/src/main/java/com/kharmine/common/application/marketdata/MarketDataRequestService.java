@@ -43,7 +43,7 @@ public class MarketDataRequestService {
         PORTFOLIO
     }
 
-    /** 같은 범위의 화면 열기 요청은 이 시간 안이면 하나로 합친다. */
+    /** 같은 범위·같은 자산의 화면 열기 요청은 이 시간 안이면 하나로 합친다. */
     private static final Duration PAGE_OPEN_MERGE_WINDOW = Duration.ofSeconds(10);
 
     public record Accepted(RequestView request, boolean merged) {
@@ -121,13 +121,6 @@ public class MarketDataRequestService {
                         "시세 갱신은 잠시 후 다시 할 수 있습니다.",
                         Map.of("retryAfterSeconds", Long.toString(retryAfter)));
             }
-        } else {
-            Optional<RequestView> recent = queue.latestRequest(
-                    userId, JobType.PRICE_REFRESH, TriggerSource.PAGE_OPEN, scopeKey,
-                    now.minus(PAGE_OPEN_MERGE_WINDOW));
-            if (recent.isPresent()) {
-                return new Accepted(recent.get(), true);
-            }
         }
 
         // 종목·통화만 담는다. 사용자·계좌·수량은 작업 파라미터에 넣지 않는다(제공자에게 갈 정보가 아니다).
@@ -152,6 +145,15 @@ public class MarketDataRequestService {
             }
         }
         String parameters = PriceTaskParameters.toJson(scopeKey, instruments, currencies);
+        if (trigger == TriggerSource.PAGE_OPEN) {
+            // 앞선 요청이 지금 필요한 종목·통화를 모두 담고 있을 때만 합친다. 그 사이 자산이 늘었으면 새로 요청한다.
+            Optional<RequestView> recent = queue.latestRequest(
+                    userId, JobType.PRICE_REFRESH, TriggerSource.PAGE_OPEN, parameters,
+                    now.minus(PAGE_OPEN_MERGE_WINDOW));
+            if (recent.isPresent()) {
+                return new Accepted(recent.get(), true);
+            }
+        }
         UUID requestId = ids.next();
         queue.enqueue(
                 new NewRequest(

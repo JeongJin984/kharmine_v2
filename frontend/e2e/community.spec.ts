@@ -21,7 +21,7 @@ test("write an instrument post with self-declared labels; another member comment
   await page.getByLabel("수량").fill("100");
   await page.getByLabel("단가").fill("50000");
   await page.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(page.getByRole("cell", { name: "가상종목 X (KHX)" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "가상종목 X (KHX)", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "시세 갱신" }).click();
   await expect(page.getByText("이 계좌 합계 10,000,000원")).toBeVisible({ timeout: 30_000 });
 

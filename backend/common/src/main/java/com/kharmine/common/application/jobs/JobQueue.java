@@ -132,7 +132,11 @@ public interface JobQueue {
     /** {@code ownerUserId}가 null이 아니면 그 사용자에게 귀속된 요청만 찾는다. */
     Optional<RequestView> findRequest(UUID requestId, UUID ownerUserId);
 
-    /** 같은 사용자·같은 범위의 최근 요청(화면 열기 합치기, 버튼 간격 판정). */
+    /**
+     * 같은 사용자의 최근 요청(화면 열기 합치기, 버튼 간격 판정).
+     *
+     * @param coveringJson null이 아니면 이 파라미터를 모두 담고 있는 요청만 찾는다(범위가 같고 종목·통화가 빠짐없는 요청)
+     */
     Optional<RequestView> latestRequest(
-            UUID actorUserId, JobType type, TriggerSource trigger, String scopeKey, Instant since);
+            UUID actorUserId, JobType type, TriggerSource trigger, String coveringJson, Instant since);
 }

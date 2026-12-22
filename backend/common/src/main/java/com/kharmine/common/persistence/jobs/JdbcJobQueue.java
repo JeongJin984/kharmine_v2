@@ -324,20 +324,20 @@ class JdbcJobQueue implements JobQueue {
 
     @Override
     public Optional<RequestView> latestRequest(
-            UUID actorUserId, JobType type, TriggerSource trigger, String scopeKey, Instant since) {
+            UUID actorUserId, JobType type, TriggerSource trigger, String coveringJson, Instant since) {
         List<Object> params = new ArrayList<>();
         params.add(bytes(actorUserId));
         params.add(type.name());
         params.add(trigger.name());
         params.add(utc(since));
-        String scope = "";
-        if (scopeKey != null) {
-            scope = " AND JSON_UNQUOTE(JSON_EXTRACT(r.frozen_parameters, '$.scopeKey')) = ?";
-            params.add(scopeKey);
+        String covering = "";
+        if (coveringJson != null) {
+            covering = " AND JSON_CONTAINS(r.frozen_parameters, CAST(? AS JSON))";
+            params.add(coveringJson);
         }
         return jdbc.sql(REQUEST_SELECT
                         + " WHERE r.actor_user_id = ? AND r.job_type = ? AND r.trigger_source = ? AND r.created_at > ?"
-                        + scope + REQUEST_GROUP + " ORDER BY r.created_at DESC, r.id DESC LIMIT 1")
+                        + covering + REQUEST_GROUP + " ORDER BY r.created_at DESC, r.id DESC LIMIT 1")
                 .params(params)
                 .query(JdbcJobQueue::request)
                 .optional();

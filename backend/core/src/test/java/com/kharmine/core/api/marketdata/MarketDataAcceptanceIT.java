@@ -346,6 +346,21 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("AT-66 화면을 연 뒤 자산이 늘었으면 10초 안이라도 새 요청으로 그 종목의 시세를 받는다")
+    void at66_pageOpenIsNotMergedWhenEarlierRequestLacksAnInstrument() {
+        ApiClient alice = loggedIn(verifiedUser());
+        String empty = refresh(alice, "PAGE_OPEN");
+        LedgerFixture.userALedger(alice);
+
+        String withAssets = refresh(alice, "PAGE_OPEN");
+        assertThat(withAssets).isNotEqualTo(empty);
+        assertThat(refresh(alice, "PAGE_OPEN")).isEqualTo(withAssets);
+
+        worker.drain();
+        assertDecimal(assetsByKey(alice, "").get(X.toString()).path("valueKrw"), "4500000");
+    }
+
+    @Test
     @DisplayName("AT-66 갱신 버튼은 30초 안에 다시 누르면 429, 화면 열기는 10초 안이면 합쳐진다")
     void at66_refreshButtonCooldownAndPageOpenMerging() {
         ApiClient alice = loggedIn(verifiedUser());

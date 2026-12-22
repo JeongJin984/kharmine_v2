@@ -1,0 +1,143 @@
+# 로컬 개발용. 외부 키 없이 전부 뜬다. 실행: ./scripts/dev-init.sh 후 docker compose --profile dev up --build
+name: kharmine
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-local}
+  DB_URL: ${DB_URL:?run scripts/dev-init.sh first}
+  DB_USERNAME: ${DB_USERNAME:?}
+  DB_PASSWORD: ${DB_PASSWORD:?}
+  SESSION_IDLE_TIMEOUT: ${SESSION_IDLE_TIMEOUT:-30m}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+
+x-backend-build: &backend-build
+  context: ./backend
+
+services:
+  mysql:
+    image: mysql:9.7.4
+    profiles: [dev]
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?run scripts/dev-init.sh first}
+      MYSQL_DATABASE: kharmine
+      MYSQL_USER: ${DB_MIGRATION_USERNAME:?}
+      MYSQL_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      KHARMINE_RUNTIME_USER: ${DB_USERNAME:?}
+      KHARMINE_RUNTIME_PASSWORD: ${DB_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # 초기화 중인 임시 서버는 TCP를 열지 않으므로, TCP 응답이 곧 준비 완료다.
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping --protocol=tcp -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  migrate:
+    # core 이미지를 migrate 프로필로 실행해 Flyway만 적용하고 끝낸다 (ARCH 3장).
+    build:
+      <<: *backend-build
+      target: api
+    profiles: [dev]
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: migrate
+      DB_USERNAME: ${DB_MIGRATION_USERNAME:?}
+      DB_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      DB_MIGRATION_USERNAME: ${DB_MIGRATION_USERNAME:?}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      <<: *backend-build
+      target: api
+    profiles: [dev]
+    environment:
+      <<: *backend-env
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  admin:
+    build:
+      <<: *backend-build
+      target: admin
+    profiles: [dev]
+    environment:
+      <<: *backend-env
+    ports:
+      - "127.0.0.1:${ADMIN_HOST_PORT:-8081}:8081"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  worker:
+    # 공개 포트 없음. 작업은 DB 큐로만 받는다 (ARCH 3장).
+    build:
+      <<: *backend-build
+      target: worker
+    profiles: [dev]
+    environment:
+      <<: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ./frontend
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8088}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_HOST_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_HOST_PORT:-1025}:1025"
+
+  objectstore:
+    # S3 호환 서버 (ADR 0002). 리포트 본문 저장은 M3에서 쓴다.
+    image: chrislusf/seaweedfs:4.59
+    profiles: [dev]
+    environment:
+      AWS_ACCESS_KEY_ID: ${OBJECTSTORE_ACCESS_KEY:?}
+      AWS_SECRET_ACCESS_KEY: ${OBJECTSTORE_SECRET_KEY:?}
+    ports:
+      - "127.0.0.1:${OBJECTSTORE_HOST_PORT:-8333}:8333"
+    volumes:
+      - objectstore-data:/data
+
+volumes:
+  mysql-data:
+  objectstore-data:

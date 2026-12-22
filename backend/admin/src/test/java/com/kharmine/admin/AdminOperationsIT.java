@@ -216,6 +216,8 @@ class AdminOperationsIT {
     @Test
     @DisplayName("세션 화면은 관리용 ID만 쓰고, 종료하면 그 세션은 다음 요청부터 끊긴다")
     void sessionsUseManagementIdsAndCanBeRevoked() {
+        // 목록은 닉네임순 한 쪽만 보인다. 다른 테스트가 남긴 세션이 많으면 이 사용자가 다음 쪽으로 밀린다.
+        jdbc.sql("DELETE FROM SPRING_SESSION").update();
         Account member = accounts.account(false);
         AdminBrowser memberBrowser = new AdminBrowser(port);
         memberBrowser.login(member.email(), TestAccounts.PASSWORD);

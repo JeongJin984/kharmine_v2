@@ -1,0 +1,4 @@
+# 로컬 최초 관리자를 만들고 종료한다. APP_ENV=local|test에서만 동작한다.
+spring:
+  main:
+    web-application-type: none

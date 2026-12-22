@@ -1,0 +1,17 @@
+/* Admin 공통 스타일. 외부 글꼴·CDN 없음. */
+body { margin: 0; font-family: system-ui, "Malgun Gothic", sans-serif; color: #1f1f1c; background: #f6f6f3; }
+.top { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: #fff; border-bottom: 1px solid #d4d4ce; }
+.brand { font-weight: 600; }
+main { max-width: 960px; margin: 24px auto; padding: 0 24px; }
+main.narrow { max-width: 420px; }
+h1 { font-size: 22px; }
+h2 { font-size: 16px; margin-top: 24px; }
+form { display: flex; flex-direction: column; gap: 8px; }
+form.inline { display: inline; }
+label { font-size: 13px; color: #55554f; }
+input { font: inherit; padding: 8px 10px; border: 1px solid #bdbdb6; border-radius: 6px; }
+button { font: inherit; padding: 8px 14px; border: 1px solid #1f4fb8; border-radius: 6px; background: #1f4fb8; color: #fff; cursor: pointer; }
+.top button { background: #fff; color: #1f4fb8; }
+.error { padding: 10px 12px; border: 1px solid #b3261e; border-radius: 6px; background: #fdecea; color: #7a1a14; }
+.error small, small { color: #55554f; margin-left: 6px; }
+.note { color: #55554f; font-size: 13px; }

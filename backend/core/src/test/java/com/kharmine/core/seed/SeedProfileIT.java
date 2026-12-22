@@ -63,6 +63,51 @@ class SeedProfileIT {
     }
 
     @Test
+    void demoUsersAreCreatedOnceWithThePasswordFromTheEnvironment() {
+        String password = "seed passphrase " + java.util.UUID.randomUUID();
+        for (int run = 0; run < 2; run++) {
+            try (ConfigurableApplicationContext context =
+                    seedApp("local").properties("DEV_SEED_USER_PASSWORD=" + password).run()) {
+                var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
+                assertThat(jdbc.sql("""
+                                        SELECT COUNT(*) FROM app_user
+                                        WHERE email_normalized IN ('demo-a@example.com', 'demo-b@example.com')
+                                          AND account_status = 'ACTIVE'
+                                        """)
+                                .query(Integer.class)
+                                .single())
+                        .isEqualTo(2);
+                // 회원 그룹에만 들어간다(운영 권한 없음).
+                assertThat(jdbc.sql("""
+                                        SELECT COUNT(*) FROM user_group_member m
+                                        JOIN app_user u ON u.id = m.user_id
+                                        JOIN user_group g ON g.id = m.group_id
+                                        WHERE u.email_normalized = 'demo-a@example.com' AND g.code <> 'GROUP_MEMBERS'
+                                        """)
+                                .query(Integer.class)
+                                .single())
+                        .isZero();
+            }
+        }
+    }
+
+    @Test
+    void withoutASeedPasswordNoDemoUserIsCreatedWithADefault() {
+        try (ConfigurableApplicationContext context = seedApp("local").run()) {
+            var hasher = context.getBean(com.kharmine.common.application.identity.PasswordHasher.class);
+            var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
+            // 앞선 테스트가 만들었을 수 있다. 있더라도 흔한 기본 비밀번호로는 열리지 않는다.
+            for (String hash : jdbc.sql("SELECT password_hash FROM app_user WHERE email_normalized LIKE 'demo-%'")
+                    .query(String.class)
+                    .list()) {
+                for (String guess : java.util.List.of("admin", "password", "demo", "kharmine", "changeme1234")) {
+                    assertThat(hasher.matches(guess, hash)).isFalse();
+                }
+            }
+        }
+    }
+
+    @Test
     void seedProfileRefusesToStartOutsideLocalOrTest() {
         assertThatThrownBy(() -> seedApp("prod").run()).hasRootCauseInstanceOf(IllegalStateException.class);
         assertThat(RUNS.get()).isZero();

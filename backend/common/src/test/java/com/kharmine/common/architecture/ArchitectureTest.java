@@ -16,6 +16,8 @@ class ArchitectureTest {
     private static final String APPLICATION = "com.kharmine.common.application..";
     private static final String PERSISTENCE = "com.kharmine.common.persistence..";
     private static final String INTEGRATIONS = "com.kharmine.common.integrations..";
+    /** 웹 앱(core·admin)만 쓰는 서블릿·보안 어댑터. */
+    private static final String SECURITY = "com.kharmine.common.security..";
 
     @ArchTest
     static final ArchRule domainKnowsNoFrameworkOrOuterLayer = noClasses()
@@ -30,19 +32,30 @@ class ArchitectureTest {
                     "software.amazon.awssdk..",
                     APPLICATION,
                     PERSISTENCE,
-                    INTEGRATIONS);
+                    INTEGRATIONS,
+                    SECURITY);
 
     @ArchTest
     static final ArchRule applicationDoesNotDependOnAdapters = noClasses()
             .that().resideInAPackage(APPLICATION)
-            .should().dependOnClassesThat().resideInAnyPackage(PERSISTENCE, INTEGRATIONS)
-            .allowEmptyShould(true);
+            .should().dependOnClassesThat().resideInAnyPackage(PERSISTENCE, INTEGRATIONS, SECURITY, "jakarta.servlet..");
 
     @ArchTest
     static final ArchRule persistenceAndIntegrationsAreIndependent = noClasses()
             .that().resideInAPackage(PERSISTENCE)
             .should().dependOnClassesThat().resideInAPackage(INTEGRATIONS)
             .allowEmptyShould(true);
+
+    @ArchTest
+    static final ArchRule servletAndWebSecurityOnlyInSecurityPackage = noClasses()
+            .that().resideOutsideOfPackage(SECURITY)
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "jakarta.servlet..", "org.springframework.security.web..", "org.springframework.web..");
+
+    @ArchTest
+    static final ArchRule adaptersDoNotDependOnEachOther = noClasses()
+            .that().resideInAnyPackage(PERSISTENCE, INTEGRATIONS)
+            .should().dependOnClassesThat().resideInAPackage(SECURITY);
 
     @ArchTest
     static final ArchRule externalSdksOnlyInIntegrations = noClasses()

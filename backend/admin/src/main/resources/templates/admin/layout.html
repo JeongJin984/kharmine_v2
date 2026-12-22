@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!-- 공통 레이아웃. 사용자 입력은 이스케이프되는 th:text로만 출력한다(admin ARCH 2장). 외부 CDN을 쓰지 않는다. -->
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title th:text="${title} + ' · Kharmine Admin'">Kharmine Admin</title>
+    <link rel="stylesheet" th:href="@{/admin/assets/admin.css}">
+</head>
+<body>
+<header th:fragment="header(signedIn)" class="top">
+    <span class="brand">Kharmine Admin</span>
+    <form th:if="${signedIn}" th:action="@{/admin/logout}" method="post" class="inline">
+        <button type="submit">로그아웃</button>
+    </form>
+</header>
+</body>
+</html>

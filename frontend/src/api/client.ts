@@ -3,6 +3,7 @@
 // 금액·수량·비율은 서버가 준 Decimal 문자열을 그대로 쓰고, 프런트에서 계산하지 않는다.
 
 const BASE_URL = "/api/v1";
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export interface ApiMeta {
   requestId: string | null;
@@ -38,6 +39,18 @@ export class ApiError extends Error {
   }
 }
 
+interface CsrfToken {
+  token: string;
+  headerName: string;
+}
+
+// CSRF 토큰은 메모리에만 둔다. 로그인·로그아웃 뒤에는 서버 토큰이 바뀌므로 비운다.
+let csrfToken: CsrfToken | null = null;
+
+export function clearCsrfToken(): void {
+  csrfToken = null;
+}
+
 function isErrorEnvelope(value: unknown): value is ErrorEnvelope {
   if (typeof value !== "object" || value === null || !("error" in value)) {
     return false;
@@ -59,14 +72,7 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-/**
- * `/api/v1` 아래 경로를 호출하고 봉투의 `data`를 돌려준다.
- * 204는 `undefined`. 오류 응답은 `ApiError`로 던진다.
- */
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  headers.set("Accept", "application/json");
-
+async function request<T>(path: string, init: RequestInit, headers: Headers): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, {
     ...init,
     headers,
@@ -97,4 +103,54 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiError(response.status, "UNKNOWN", "응답 형식이 올바르지 않습니다.", {}, null);
   }
   return (body as SuccessEnvelope<T>).data;
+}
+
+async function currentCsrfToken(): Promise<CsrfToken> {
+  if (csrfToken === null) {
+    csrfToken = await request<CsrfToken>("/csrf-token", {}, new Headers({ Accept: "application/json" }));
+  }
+  return csrfToken;
+}
+
+/**
+ * `/api/v1` 아래 경로를 호출하고 봉투의 `data`를 돌려준다.
+ * 204는 `undefined`. 오류 응답은 `ApiError`로 던진다.
+ * 변경 요청(POST·PUT·PATCH·DELETE)에는 CSRF 토큰을 자동으로 붙이고, 토큰이 낡았으면 한 번만 다시 받아 재시도한다.
+ */
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const buildHeaders = async (): Promise<Headers> => {
+    const headers = new Headers(init.headers);
+    headers.set("Accept", "application/json");
+    if (!SAFE_METHODS.has(method)) {
+      const csrf = await currentCsrfToken();
+      headers.set(csrf.headerName, csrf.token);
+    }
+    return headers;
+  };
+
+  try {
+    return await request<T>(path, init, await buildHeaders());
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "CSRF_INVALID" && !SAFE_METHODS.has(method)) {
+      clearCsrfToken();
+      return request<T>(path, init, await buildHeaders());
+    }
+    throw error;
+  }
+}
+
+/** JSON 본문을 보내는 변경 요청. */
+export function apiSend<T>(
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  const init: RequestInit = { method, headers: { ...headers } };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    (init.headers as Record<string, string>)["Content-Type"] ??= "application/json";
+  }
+  return apiFetch<T>(path, init);
 }

@@ -1,0 +1,91 @@
+/* 기본 스타일. 색만으로 상태를 표시하지 않는다(오류는 문구와 role로도 전달). 360px까지 지원한다 (SPEC 15장). */
+:root {
+  color-scheme: light;
+  --text: #1f1f1c;
+  --muted: #55554f;
+  --line: #d4d4ce;
+  --bg: #f6f6f3;
+  --accent: #1f4fb8;
+  --danger: #7a1a14;
+  --danger-bg: #fdecea;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, "Malgun Gothic", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  line-height: 1.5;
+}
+
+a { color: var(--accent); }
+
+main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+main.auth { max-width: 400px; }
+
+h1 { font-size: 22px; margin: 0 0 16px; }
+h2 { font-size: 17px; margin: 28px 0 12px; }
+
+form { display: flex; flex-direction: column; gap: 6px; }
+form.narrow { max-width: 400px; }
+label { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+input {
+  font: inherit;
+  padding: 9px 10px;
+  border: 1px solid #bdbdb6;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  width: 100%;
+}
+
+button {
+  font: inherit;
+  padding: 9px 14px;
+  margin-top: 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+button.secondary { background: #fff; color: var(--accent); margin-top: 0; }
+button.link { background: none; border: none; color: var(--accent); padding: 0; margin: 0; text-decoration: underline; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+:focus-visible { outline: 3px solid #f0a000; outline-offset: 2px; }
+
+.hint { font-size: 12px; color: var(--muted); margin: 0; }
+.form-error { margin: 8px 0 0; padding: 9px 12px; border: 1px solid var(--danger); border-radius: 6px; background: var(--danger-bg); color: var(--danger); }
+.form-info { margin: 8px 0 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.auth-links { display: flex; gap: 16px; margin-top: 18px; font-size: 14px; }
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.app-header .brand { font-weight: 600; text-decoration: none; color: var(--text); }
+.app-header nav { display: flex; gap: 14px; flex: 1; }
+.app-header .who { color: var(--muted); font-size: 14px; }
+
+.table-scroll { overflow-x: auto; margin-bottom: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: #fff; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 500; color: var(--muted); background: #f4f4f1; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

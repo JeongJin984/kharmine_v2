@@ -16,13 +16,14 @@ class MigrateProfileIT {
     void migrateProfileStartsWithoutWebAndAppliesMigrations() {
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(CoreApplication.class)
                 .profiles(CoreApplication.MIGRATE_PROFILE)
-                .properties(
-                        "DB_URL=" + KharmineMySql.jdbcUrl(),
-                        "DB_USERNAME=" + KharmineMySql.username(),
-                        "DB_PASSWORD=" + KharmineMySql.password(),
-                        "DB_MIGRATION_USERNAME=" + KharmineMySql.username(),
-                        "DB_MIGRATION_PASSWORD=" + KharmineMySql.password())
-                .run()) {
+                // 인수로 준다. 셸에 .env가 export돼 있어도 그 값을 집어 쓰지 않게 한다.
+                .run(
+                        "--DB_URL=" + KharmineMySql.jdbcUrl(),
+                        "--DB_USERNAME=" + KharmineMySql.username(),
+                        "--DB_PASSWORD=" + KharmineMySql.password(),
+                        "--DB_MIGRATION_USERNAME=" + KharmineMySql.username(),
+                        "--DB_MIGRATION_PASSWORD=" + KharmineMySql.password(),
+                        "--DB_RUNTIME_USERNAME=")) {
             Integer applied = context.getBean(JdbcTemplate.class)
                     .queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class);
             assertThat(applied).isGreaterThanOrEqualTo(4);

@@ -524,13 +524,13 @@ class WorkerAcceptanceIT {
     @Test
     void unknownProviderStopsTheWorkerInsteadOfPretendingToWork() {
         assertThatThrownBy(() -> new SpringApplicationBuilder(WorkerApplication.class)
-                        .properties(
-                                "MARKET_DATA_PROVIDER=LS_SEC",
-                                "kharmine.worker.loops-enabled=false",
-                                "DB_URL=" + KharmineMySql.jdbcUrl(),
-                                "DB_USERNAME=" + KharmineMySql.username(),
-                                "DB_PASSWORD=" + KharmineMySql.password())
-                        .run())
+                        // 인수로 준다. 셸에 .env가 export돼 있어도 그 값을 집어 쓰지 않게 한다.
+                        .run(
+                                "--MARKET_DATA_PROVIDER=LS_SEC",
+                                "--kharmine.worker.loops-enabled=false",
+                                "--DB_URL=" + KharmineMySql.jdbcUrl(),
+                                "--DB_USERNAME=" + KharmineMySql.username(),
+                                "--DB_PASSWORD=" + KharmineMySql.password()))
                 .hasRootCauseInstanceOf(IllegalStateException.class)
                 .rootCause()
                 .hasMessageContaining("PROVIDER_NOT_IMPLEMENTED");

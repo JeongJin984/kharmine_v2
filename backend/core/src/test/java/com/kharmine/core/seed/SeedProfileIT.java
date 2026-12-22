@@ -24,6 +24,30 @@ class SeedProfileIT {
      */
     private static final String MIGRATE_FIRST = "--spring.flyway.enabled=true";
 
+    /**
+     * 실행 인수. DB 접속 정보도 인수로 준다. 개발자 셸에 .env가 export돼 있어도(DB_URL 등) 테스트가 그 값을 집어
+     * 쓰지 않게 하기 위해서다(환경변수가 기본 속성보다 우선한다).
+     */
+    private static String[] args(String... extra) {
+        java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
+        values.put("DB_URL", KharmineMySql.jdbcUrl());
+        values.put("DB_USERNAME", KharmineMySql.username());
+        values.put("DB_PASSWORD", KharmineMySql.password());
+        // 셸에 남아 있을 수 있는 값을 비운다. 테스트가 필요한 것만 아래에서 다시 준다.
+        values.put("DEV_SEED_USER_PASSWORD", "");
+        values.put("BOOTSTRAP_ADMIN_EMAIL", "");
+        values.put("BOOTSTRAP_ADMIN_NICKNAME", "");
+        values.put("BOOTSTRAP_ADMIN_PASSWORD", "");
+        for (String value : extra) {
+            int separator = value.indexOf('=');
+            values.put(value.substring(0, separator), value.substring(separator + 1));
+        }
+        java.util.List<String> all = new java.util.ArrayList<>();
+        all.add(MIGRATE_FIRST);
+        values.forEach((key, value) -> all.add("--" + key + "=" + value));
+        return all.toArray(String[]::new);
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class CountingSeederConfiguration {
 
@@ -51,16 +75,12 @@ class SeedProfileIT {
     private static SpringApplicationBuilder seedApp(String appEnv) {
         return new SpringApplicationBuilder(CoreApplication.class, CountingSeederConfiguration.class)
                 .profiles(SeedConfiguration.PROFILE)
-                .properties(
-                        "APP_ENV=" + appEnv,
-                        "DB_URL=" + KharmineMySql.jdbcUrl(),
-                        "DB_USERNAME=" + KharmineMySql.username(),
-                        "DB_PASSWORD=" + KharmineMySql.password());
+                .properties("kharmine.test.app-env=" + appEnv);
     }
 
     @Test
     void seedProfileRunsSeedersOnceWithoutWeb() {
-        try (ConfigurableApplicationContext context = seedApp("local").run(MIGRATE_FIRST)) {
+        try (ConfigurableApplicationContext context = seedApp("local").run(args("APP_ENV=local"))) {
             assertThat(RUNS.get()).isEqualTo(1);
             assertThat(context.getBeansOfType(SeedRunner.class)).hasSize(1);
         }
@@ -71,7 +91,7 @@ class SeedProfileIT {
         String password = "seed passphrase " + java.util.UUID.randomUUID();
         for (int run = 0; run < 2; run++) {
             try (ConfigurableApplicationContext context =
-                    seedApp("local").properties("DEV_SEED_USER_PASSWORD=" + password).run(MIGRATE_FIRST)) {
+                    seedApp("local").run(args("APP_ENV=local", "DEV_SEED_USER_PASSWORD=" + password))) {
                 var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
                 assertThat(jdbc.sql("""
                                         SELECT COUNT(*) FROM app_user
@@ -96,8 +116,41 @@ class SeedProfileIT {
     }
 
     @Test
+    void demoLedgerIsCreatedOnceThroughTheLedgerUseCases() {
+        String password = "seed passphrase " + java.util.UUID.randomUUID();
+        for (int run = 0; run < 2; run++) {
+            try (ConfigurableApplicationContext context =
+                    seedApp("local").run(args("APP_ENV=local", "DEV_SEED_USER_PASSWORD=" + password))) {
+                var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
+                String owner = "(SELECT id FROM app_user WHERE email_normalized = 'demo-a@example.com')";
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM asset_account WHERE owner_user_id = " + owner)
+                                .query(Integer.class).single())
+                        .isEqualTo(2);
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM ledger_entry WHERE owner_user_id = " + owner)
+                                .query(Integer.class).single())
+                        .isEqualTo(5);
+                // 보유는 원장에서 계산된 값이다: X 90주, 계좌2 현금 1,000,000.
+                assertThat(jdbc.sql("""
+                                        SELECT GROUP_CONCAT(CONCAT(COALESCE(i.symbol, s.cash_currency), '=',
+                                            TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM h.quantity)))
+                                            ORDER BY a.name, s.kind DESC, i.symbol)
+                                        FROM asset_slot s JOIN holding_current h ON h.asset_slot_id = s.id
+                                        JOIN asset_account a ON a.id = s.account_id
+                                        LEFT JOIN instrument i ON i.id = s.instrument_id
+                                        WHERE s.owner_user_id =\s""" + owner)
+                                .query(String.class).single())
+                        .isEqualTo("KHX=90,KHZ=20,KRW=0,KHY=50,KRW=1000000");
+                // 종목은 모의 제공자 코드와 연결돼 있고, 가격은 넣지 않는다.
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM provider_instrument_map WHERE provider_instrument_id LIKE 'MOCK:%'")
+                                .query(Integer.class).single())
+                        .isGreaterThanOrEqualTo(4);
+            }
+        }
+    }
+
+    @Test
     void withoutASeedPasswordNoDemoUserIsCreatedWithADefault() {
-        try (ConfigurableApplicationContext context = seedApp("local").run(MIGRATE_FIRST)) {
+        try (ConfigurableApplicationContext context = seedApp("local").run(args("APP_ENV=local"))) {
             var hasher = context.getBean(com.kharmine.common.application.identity.PasswordHasher.class);
             var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
             // 앞선 테스트가 만들었을 수 있다. 있더라도 흔한 기본 비밀번호로는 열리지 않는다.
@@ -117,12 +170,7 @@ class SeedProfileIT {
         String nickname = "s" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String first = "first admin passphrase 1";
         for (String password : java.util.List.of(first, "changed in env later 2")) {
-            try (ConfigurableApplicationContext context = seedApp("local")
-                    .properties(
-                            "BOOTSTRAP_ADMIN_EMAIL=" + email,
-                            "BOOTSTRAP_ADMIN_NICKNAME=" + nickname,
-                            "BOOTSTRAP_ADMIN_PASSWORD=" + password)
-                    .run(MIGRATE_FIRST)) {
+            try (ConfigurableApplicationContext context = seedApp("local").run(args("APP_ENV=local", "BOOTSTRAP_ADMIN_EMAIL=" + email, "BOOTSTRAP_ADMIN_NICKNAME=" + nickname, "BOOTSTRAP_ADMIN_PASSWORD=" + password))) {
                 var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
                 var hasher = context.getBean(com.kharmine.common.application.identity.PasswordHasher.class);
                 assertThat(jdbc.sql("""
@@ -147,27 +195,20 @@ class SeedProfileIT {
 
     @Test
     void partlySetAdminValuesFailInsteadOfBeingSkipped() {
-        assertThatThrownBy(() -> seedApp("local")
-                        .properties("BOOTSTRAP_ADMIN_EMAIL=only-email@example.com")
-                        .run(MIGRATE_FIRST))
+        assertThatThrownBy(() -> seedApp("local").run(args("APP_ENV=local", "BOOTSTRAP_ADMIN_EMAIL=only-email@example.com")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("BOOTSTRAP_ADMIN_PASSWORD");
     }
 
     @Test
     void adminWithATooShortPasswordIsRejected() {
-        assertThatThrownBy(() -> seedApp("local")
-                        .properties(
-                                "BOOTSTRAP_ADMIN_EMAIL=short-" + java.util.UUID.randomUUID() + "@example.com",
-                                "BOOTSTRAP_ADMIN_NICKNAME=shortpw" + java.util.UUID.randomUUID().toString().substring(0, 6),
-                                "BOOTSTRAP_ADMIN_PASSWORD=admin")
-                        .run(MIGRATE_FIRST))
+        assertThatThrownBy(() -> seedApp("local").run(args("APP_ENV=local", "BOOTSTRAP_ADMIN_EMAIL=short-" + java.util.UUID.randomUUID() + "@example.com", "BOOTSTRAP_ADMIN_NICKNAME=shortpw" + java.util.UUID.randomUUID().toString().substring(0, 6), "BOOTSTRAP_ADMIN_PASSWORD=admin")))
                 .isInstanceOf(com.kharmine.common.domain.error.DomainException.class);
     }
 
     @Test
     void seedProfileRefusesToStartOutsideLocalOrTest() {
-        assertThatThrownBy(() -> seedApp("prod").run(MIGRATE_FIRST)).hasRootCauseInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> seedApp("prod").run(args("APP_ENV=prod"))).hasRootCauseInstanceOf(IllegalStateException.class);
         assertThat(RUNS.get()).isZero();
     }
 }

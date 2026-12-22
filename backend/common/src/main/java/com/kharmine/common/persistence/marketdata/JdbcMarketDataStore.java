@@ -63,16 +63,19 @@ class JdbcMarketDataStore implements MarketDataStore {
 
     @Override
     public List<InstrumentTarget> targets(Collection<UUID> instrumentIds) {
+        // 종목마다 한 줄만 돌려준다. 유효한 매핑이 둘 이상이어도 같은 종목을 두 번 받지 않는다.
         if (instrumentIds.isEmpty()) {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT i.id, m.provider_instrument_id, i.venue_mic, i.symbol, i.currency
+                        SELECT i.id, MIN(m.provider_instrument_id) AS provider_instrument_id, i.venue_mic, i.symbol,
+                               i.currency
                         FROM instrument i
                         LEFT JOIN provider_instrument_map m ON m.instrument_id = i.id AND m.valid_to IS NULL
                             AND m.provider_id = (SELECT id FROM market_data_provider WHERE active = TRUE
                                                  ORDER BY code LIMIT 1)
                         WHERE i.id IN (:ids)
+                        GROUP BY i.id, i.venue_mic, i.symbol, i.currency
                         ORDER BY i.venue_mic, i.symbol
                         """)
                 .param("ids", byteList(instrumentIds))

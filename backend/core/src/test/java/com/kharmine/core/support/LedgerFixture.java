@@ -14,11 +14,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 public final class LedgerFixture {
 
-    public static final UUID X = UUID.fromString("018f0000-0000-7000-8000-00000000a001");
-    public static final UUID Y = UUID.fromString("018f0000-0000-7000-8000-00000000a002");
-    public static final UUID Z = UUID.fromString("018f0000-0000-7000-8000-00000000a003");
+    // 종목 ID는 ensureInstruments()가 채운다. 다른 테스트(seed)가 같은 종목을 먼저 만들었을 수 있으므로
+    // 고정 ID를 가정하지 않고 시장·코드로 찾은 실제 ID를 쓴다.
+    public static UUID X;
+    public static UUID Y;
+    public static UUID Z;
     /** USD 상장, 소수 수량 허용. */
-    public static final UUID US = UUID.fromString("018f0000-0000-7000-8000-00000000a004");
+    public static UUID US;
 
     public static final String TRADE_DATE = "2026-12-01";
 
@@ -26,29 +28,37 @@ public final class LedgerFixture {
     }
 
     public static void ensureInstruments(JdbcClient jdbc) {
-        insert(jdbc, X, "XKRX", "KHX", "KRW", "가상종목 X", false);
-        insert(jdbc, Y, "XKRX", "KHY", "KRW", "가상종목 Y", false);
-        insert(jdbc, Z, "XKRX", "KHZ", "KRW", "가상종목 Z", false);
-        insert(jdbc, US, "XNAS", "KHUS", "USD", "Virtual US ETF", true);
+        X = insert(jdbc, "XKRX", "KHX", "KRW", "가상종목 X", false);
+        Y = insert(jdbc, "XKRX", "KHY", "KRW", "가상종목 Y", false);
+        Z = insert(jdbc, "XKRX", "KHZ", "KRW", "가상종목 Z", false);
+        US = insert(jdbc, "XNAS", "KHUS", "USD", "Virtual US ETF", true);
     }
 
-    private static void insert(
-            JdbcClient jdbc, UUID id, String mic, String symbol, String currency, String name, boolean fractional) {
+    private static UUID insert(
+            JdbcClient jdbc, String mic, String symbol, String currency, String name, boolean fractional) {
+        UUID candidate = UUID.randomUUID();
         jdbc.sql("""
                         INSERT IGNORE INTO instrument (id, created_at, updated_at, venue_mic, symbol, currency,
                             asset_type, name, fractional_allowed, valid_from)
                         VALUES (?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), ?, ?, ?, ?, ?, ?, '2020-01-01')
                         """)
-                .params(UuidV7.toBytes(id), mic, symbol, currency, fractional ? "ETF" : "STOCK", name, fractional)
+                .params(UuidV7.toBytes(candidate), mic, symbol, currency, fractional ? "ETF" : "STOCK", name, fractional)
                 .update();
+        UUID id = UuidV7.fromBytes(jdbc.sql("SELECT id FROM instrument WHERE active_listing_key = ?")
+                .param(mic + ":" + symbol)
+                .query(byte[].class)
+                .single());
         // 모의 제공자의 종목 코드와 연결한다(종목 마스터 동기화가 하는 일).
         jdbc.sql("""
                         INSERT IGNORE INTO provider_instrument_map (provider_id, provider_instrument_id, instrument_id,
                             valid_from, valid_to)
                         SELECT p.id, ?, ?, '2020-01-01', NULL FROM market_data_provider p WHERE p.code = 'MOCK'
+                          AND NOT EXISTS (SELECT 1 FROM provider_instrument_map m
+                                          WHERE m.provider_id = p.id AND m.instrument_id = ?)
                         """)
-                .params("MOCK:" + mic + ":" + symbol, UuidV7.toBytes(id))
+                .params("MOCK:" + mic + ":" + symbol, UuidV7.toBytes(id), UuidV7.toBytes(id))
                 .update();
+        return id;
     }
 
     public static String createAccount(ApiClient client, String name) {

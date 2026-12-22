@@ -24,6 +24,9 @@ public interface UserAccountStore {
 
     void changePasswordHash(UUID id, String passwordHash);
 
+    /** 탈퇴 완료: 이메일·비밀번호 해시를 비우고 WITHDRAWN으로 바꾼다. 닉네임은 풀지 않는다(사칭 방지, SPEC 5장). */
+    void eraseCredentials(UUID id);
+
     /** 버전이 다르면 VERSION_CONFLICT, 닉네임이 겹치면 NICKNAME_CONFLICT. */
     UserAccount changeNickname(UUID id, int expectedVersion, Nickname nickname);
 

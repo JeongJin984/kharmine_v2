@@ -106,7 +106,7 @@ public class PortfolioEvaluator {
     /** worker가 부른다: 지금 입력으로 계산해 저장하고 포인터를 옮긴다. */
     @Transactional
     public Optional<UUID> recalculate(UUID portfolioId) {
-        Optional<PortfolioRow> portfolio = portfolios.lockPortfolioById(portfolioId);
+        Optional<PortfolioRow> portfolio = lockForSystem(portfolioId);
         if (portfolio.isEmpty()) {
             return Optional.empty();
         }
@@ -120,13 +120,19 @@ public class PortfolioEvaluator {
      */
     @Transactional
     public boolean verify(UUID portfolioId) {
-        return portfolios.lockPortfolioById(portfolioId).map(this::prepare).isPresent();
+        return lockForSystem(portfolioId).map(this::prepare).isPresent();
+    }
+
+    /** 탈퇴한 사용자의 뼈대 포트폴리오에는 새 평가를 만들지 않는다(삭제 전에 쌓인 재계산 작업이 뒤늦게 돌 때). */
+    private Optional<PortfolioRow> lockForSystem(UUID portfolioId) {
+        return portfolios.lockPortfolioById(portfolioId)
+                .filter(portfolio -> !portfolios.ownerWithdrawn(portfolio.ownerUserId()));
     }
 
     /** 운영자 수동 실행: 지정 시각의 저장된 입력으로 다시 계산한다. 주인은 포트폴리오에서 읽는다. */
     @Transactional
     public Optional<UUID> recalculateAtAsSystem(UUID portfolioId, Instant at) {
-        Optional<PortfolioRow> portfolio = portfolios.lockPortfolioById(portfolioId);
+        Optional<PortfolioRow> portfolio = lockForSystem(portfolioId);
         return portfolio.map(row -> recalculateAt(portfolioId, row.ownerUserId(), at));
     }
 

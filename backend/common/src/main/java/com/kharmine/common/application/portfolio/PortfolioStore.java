@@ -102,6 +102,9 @@ public interface PortfolioStore {
     /** 소유자 확인 없이 잠근다. worker의 재계산처럼 사용자 요청이 아닌 경로에서만 쓴다. */
     Optional<PortfolioRow> lockPortfolioById(UUID portfolioId);
 
+    /** 소유자가 탈퇴를 마쳤는지. 포트폴리오 행을 잠근 뒤에 읽어야 삭제 작업과 순서가 정해진다. */
+    boolean ownerWithdrawn(UUID ownerUserId);
+
     List<PortfolioRow> listPortfolios(UUID ownerUserId);
 
     boolean updatePortfolio(

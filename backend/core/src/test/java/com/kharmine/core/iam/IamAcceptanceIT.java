@@ -39,6 +39,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class IamAcceptanceIT extends ApiIntegrationTest {
 
     @Autowired
+    com.kharmine.common.application.identity.WithdrawalService withdrawals;
+
+    @Autowired
     IamAdminService iamAdmin;
 
     @Autowired
@@ -162,6 +165,12 @@ class IamAcceptanceIT extends ApiIntegrationTest {
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.LAST_IAM_ADMIN_REQUIRED));
         assertThat(users.findById(only).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
         assertThat(iam.countActiveIamManagers()).isEqualTo(1);
+
+        // 탈퇴로도 0명이 되면 안 된다(AUTH-07, admin ARCH 1장).
+        assertThatThrownBy(() -> withdrawals.request(only, "test-" + UUID.randomUUID(), null))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.LAST_IAM_ADMIN_REQUIRED));
+        assertThat(users.findById(only).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
 
         // 관리자가 둘이면 한 명은 정지할 수 있다.
         iamAdmin.addGroupMember(only, operatorsGroup, other, "테스트", null);

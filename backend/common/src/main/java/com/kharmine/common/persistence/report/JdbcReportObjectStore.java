@@ -56,6 +56,16 @@ class JdbcReportObjectStore implements ReportObjects.Store {
     }
 
     @Override
+    public void markDeletePendingOfOwner(UUID ownerUserId, Instant deleteAfter) {
+        jdbc.sql("""
+                        UPDATE report_object SET status = 'DELETE_PENDING', delete_after = ?
+                        WHERE owner_user_id = ? AND status IN ('PENDING', 'ATTACHED')
+                        """)
+                .params(utc(deleteAfter), bytes(ownerUserId))
+                .update();
+    }
+
+    @Override
     public List<String> collectable(Instant now, Instant pendingBefore, int limit) {
         return jdbc.sql("""
                         SELECT object_key FROM report_object

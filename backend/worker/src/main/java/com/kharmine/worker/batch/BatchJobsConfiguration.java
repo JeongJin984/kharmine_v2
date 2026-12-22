@@ -197,7 +197,7 @@ public class BatchJobsConfiguration {
     }
 
     /** 이 실행이 맡은 대상을 찾고, 생성된 JobExecution ID를 시도 기록에 남긴다. */
-    private static ClaimedTask begin(StepContribution contribution, RunningTasks running, JobQueue queue) {
+    static ClaimedTask begin(StepContribution contribution, RunningTasks running, JobQueue queue) {
         var stepExecution = contribution.getStepExecution();
         UUID taskId = UUID.fromString(stepExecution.getJobExecution().getJobParameters().getString("taskId"));
         ClaimedTask task = running.task(taskId);

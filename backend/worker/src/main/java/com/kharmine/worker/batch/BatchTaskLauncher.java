@@ -64,7 +64,9 @@ public class BatchTaskLauncher {
             @Qualifier(BatchJobsConfiguration.INSTRUMENT_SYNC_JOB) Job instrumentSyncJob,
             @Qualifier(BatchJobsConfiguration.REPORT_STORAGE_GC_JOB) Job reportStorageGcJob,
             @Qualifier(BatchJobsConfiguration.PORTFOLIO_RECALCULATE_JOB) Job portfolioRecalculateJob,
-            @Qualifier(BatchJobsConfiguration.BADGE_REBUILD_JOB) Job badgeRebuildJob) {
+            @Qualifier(BatchJobsConfiguration.BADGE_REBUILD_JOB) Job badgeRebuildJob,
+            @Qualifier(MaintenanceJobsConfiguration.ACCOUNT_DELETION_JOB) Job accountDeletionJob,
+            @Qualifier(MaintenanceJobsConfiguration.HOUSEKEEPING_JOB) Job housekeepingJob) {
         this.queue = queue;
         this.jobAdmin = jobAdmin;
         this.leases = leases;
@@ -78,7 +80,9 @@ public class BatchTaskLauncher {
                 JobType.INSTRUMENT_SYNC, instrumentSyncJob,
                 JobType.REPORT_STORAGE_GC, reportStorageGcJob,
                 JobType.PORTFOLIO_RECALCULATE, portfolioRecalculateJob,
-                JobType.BADGE_REBUILD, badgeRebuildJob);
+                JobType.BADGE_REBUILD, badgeRebuildJob,
+                JobType.ACCOUNT_DELETION, accountDeletionJob,
+                JobType.HOUSEKEEPING, housekeepingJob);
     }
 
     /** @return 대상을 하나 처리했으면 true. 가져올 것이 없거나 업무 잠금 때문에 미뤘으면 false */

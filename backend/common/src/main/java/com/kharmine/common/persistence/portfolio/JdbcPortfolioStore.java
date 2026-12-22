@@ -105,6 +105,14 @@ class JdbcPortfolioStore implements PortfolioStore {
     }
 
     @Override
+    public boolean ownerWithdrawn(UUID ownerUserId) {
+        return jdbc.sql("SELECT COUNT(*) FROM app_user WHERE id = ? AND account_status = 'WITHDRAWN'")
+                .param(bytes(ownerUserId))
+                .query(Integer.class)
+                .single() > 0;
+    }
+
+    @Override
     public List<PortfolioRow> listPortfolios(UUID ownerUserId) {
         return jdbc.sql("SELECT " + PORTFOLIO_COLUMNS
                         + " FROM portfolio WHERE owner_user_id = ? ORDER BY (status = 'ARCHIVED'), created_at, id")

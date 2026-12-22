@@ -72,6 +72,13 @@ class JpaUserAccountStore implements UserAccountStore {
     }
 
     @Override
+    public void eraseCredentials(UUID id) {
+        AppUserEntity user = require(id);
+        user.eraseCredentials(clock.instant());
+        users.saveAndFlush(user);
+    }
+
+    @Override
     public UserAccount changeNickname(UUID id, int expectedVersion, Nickname nickname) {
         AppUserEntity user = require(id);
         if (user.getVersion() != expectedVersion) {

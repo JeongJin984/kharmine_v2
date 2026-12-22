@@ -121,6 +121,14 @@ public class AppUserEntity {
         this.updatedAt = now;
     }
 
+    void eraseCredentials(Instant now) {
+        this.email = null;
+        this.emailNormalized = null;
+        this.passwordHash = null;
+        this.accountStatus = AccountStatus.WITHDRAWN;
+        this.updatedAt = now;
+    }
+
     void changePasswordHash(String hash, Instant now) {
         this.passwordHash = hash;
         this.updatedAt = now;

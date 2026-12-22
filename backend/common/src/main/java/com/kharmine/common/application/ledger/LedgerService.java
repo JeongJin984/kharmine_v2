@@ -198,7 +198,7 @@ public class LedgerService {
     @Transactional
     public int verifyAndRebuildHoldings(UUID ownerUserId, UUID accountId) {
         AccountRow account = store.lockAccount(accountId, ownerUserId).orElseThrow(AssetAccountService::notFound);
-        int repaired = 0;
+        List<UUID> repaired = new ArrayList<>();
         for (LedgerStore.SlotRef slot : store.slotsOfAccount(account.id())) {
             BigDecimal quantity;
             BigDecimal averageCost = null;
@@ -216,11 +216,16 @@ public class LedgerService {
             }
             BigDecimal cached = store.cachedQuantity(slot.assetSlotId()).orElse(null);
             if (cached == null || cached.compareTo(quantity) != 0) {
-                repaired++;
+                repaired.add(slot.assetSlotId());
             }
             store.upsertHolding(slot.assetSlotId(), quantity, averageCost, account.ledgerGeneration(), last);
         }
-        return repaired;
+        if (!repaired.isEmpty()) {
+            // 틀린 보유로 만든 평가·라벨이 남지 않게 다시 계산한다.
+            recalculations.forSlots(repaired, ownerUserId);
+            badges.requestRebuild(ownerUserId);
+        }
+        return repaired.size();
     }
 
     // --- 내부 ---

@@ -3,13 +3,20 @@ package com.kharmine.core.api.auth;
 import com.kharmine.common.application.identity.AccountService;
 import com.kharmine.common.application.identity.AccountService.Profile;
 import com.kharmine.common.application.identity.SessionService;
+import com.kharmine.common.application.identity.WithdrawalService;
+import com.kharmine.common.application.identity.WithdrawalService.RequestRow;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.identity.AccountStatus;
 import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.Reauthentication;
 import com.kharmine.core.api.ApiResponse;
 import com.kharmine.core.api.ApiResponses;
+import com.kharmine.core.web.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.net.URI;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.TreeSet;
@@ -23,6 +30,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -58,12 +66,20 @@ class MeController {
             String userAgentSummary) {
     }
 
+    /** 접수 결과. 세션이 바로 끝나므로 이후 진행 상태는 사용자가 조회할 수 없다. */
+    record WithdrawalResponse(UUID withdrawalRequestId, String status, Instant requestedAt) {
+    }
+
     private final AccountService accounts;
     private final SessionService sessions;
+    private final WithdrawalService withdrawals;
+    private final Clock clock;
 
-    MeController(AccountService accounts, SessionService sessions) {
+    MeController(AccountService accounts, SessionService sessions, WithdrawalService withdrawals, Clock clock) {
         this.accounts = accounts;
         this.sessions = sessions;
+        this.withdrawals = withdrawals;
+        this.clock = clock;
     }
 
     @GetMapping
@@ -115,6 +131,23 @@ class MeController {
         }
         sessions.terminateOthers(user.userId(), request.getSession().getId());
         return ResponseEntity.noContent().build();
+    }
+
+    /** 탈퇴 (AUTH-07). 최근 재인증이 필요하다(R). 접수하면 이 요청의 세션을 포함한 모든 세션이 끝난다. */
+    @PostMapping("/withdrawal-requests")
+    ResponseEntity<ApiResponse<WithdrawalResponse>> withdraw(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        Reauthentication.require(session, clock);
+        RequestRow accepted = withdrawals.request(user.userId(), idempotencyKey, RequestIdFilter.current(request));
+        // 응답이 끝날 때 이 세션이 다시 저장되지 않게 한다.
+        session.invalidate();
+        return ResponseEntity.accepted()
+                .location(URI.create("/api/v1/me/jobs/" + accepted.jobRequestId()))
+                .body(ApiResponses.of(
+                        new WithdrawalResponse(accepted.id(), accepted.status(), accepted.requestedAt()), request));
     }
 
     private static ResponseEntity<ApiResponse<MeResponse>> respond(Profile profile, HttpServletRequest request) {

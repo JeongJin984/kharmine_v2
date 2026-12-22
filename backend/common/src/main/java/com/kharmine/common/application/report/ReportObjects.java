@@ -43,6 +43,9 @@ public class ReportObjects {
 
         void markDeletePending(List<String> objectKeys, Instant deleteAfter);
 
+        /** 그 사용자의 아직 지우지 않은 파일 전부(연결되지 않은 PENDING 포함). */
+        void markDeletePendingOfOwner(UUID ownerUserId, Instant deleteAfter);
+
         /** 지울 파일: 기한이 지난 DELETE_PENDING과, 오래 연결되지 않은 PENDING. */
         List<String> collectable(Instant now, Instant pendingBefore, int limit);
 
@@ -110,6 +113,12 @@ public class ReportObjects {
         if (!objectKeys.isEmpty()) {
             store.markDeletePending(objectKeys, clock.instant().plus(DELETE_AFTER));
         }
+    }
+
+    /** 탈퇴: 그 사용자의 본문 파일을 모두 삭제 예약한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void scheduleDeletionOfOwner(UUID ownerUserId) {
+        store.markDeletePendingOfOwner(ownerUserId, clock.instant().plus(DELETE_AFTER));
     }
 
     public record GcResult(int deleted, int failed) {

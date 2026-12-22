@@ -30,7 +30,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * Spring Batch 6의 기본 저장소는 메타데이터를 남기지 않으므로, JDBC JobRepository가 실제로
  * {@code BATCH_*}에 행을 쌓는지 확인한다 (ARCH 12.1). 여기의 작업은 테스트 전용이다.
  */
-@SpringBootTest
+@SpringBootTest(properties = "kharmine.worker.loops-enabled=false")
 class BatchJdbcJobRepositoryIT {
 
     private static final String JOB_NAME = "bootstrapCheckJob";

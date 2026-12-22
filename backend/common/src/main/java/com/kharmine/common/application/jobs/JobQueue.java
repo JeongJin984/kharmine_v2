@@ -106,6 +106,15 @@ public interface JobQueue {
     Optional<ClaimedTask> claimNext(
             String workerId, Instant now, Duration lease, Set<ExecutionMode> modes, int maxAttempts);
 
+    /** 요청을 만들되 바로 CANCELLED로 둔다(스케줄 회차에 대상이 없을 때). */
+    void enqueueCancelled(NewRequest request, String reasonCode, Instant now);
+
+    /** 가져간 대상을 처리하지 않고 큐로 돌려놓는다(업무 잠금을 얻지 못했을 때). 시도 기록은 남기지 않는다. */
+    void release(UUID taskId, String workerId, int attemptNo, Instant now);
+
+    /** 그 요청에 아직 끝나지 않은 대상이 있는지. */
+    boolean hasUnfinishedTasks(UUID requestId);
+
     /** 임대를 연장한다. 이미 다른 워커가 가져갔으면 false(임대 상실 → 결과를 반영하면 안 된다). */
     boolean heartbeat(UUID taskId, String workerId, Instant now, Duration lease);
 

@@ -159,6 +159,45 @@ class JdbcJobQueue implements JobQueue {
     }
 
     @Override
+    @Transactional
+    public void enqueueCancelled(NewRequest request, String reasonCode, Instant now) {
+        enqueue(new NewRequest(
+                        request.id(), request.type(), request.trigger(), request.mode(), request.actorUserId(),
+                        request.ownerUserId(), request.priority(), request.frozenParametersJson(), reasonCode,
+                        request.dryRun()),
+                List.of(), now);
+        jdbc.sql("UPDATE job_request SET status = 'CANCELLED' WHERE id = ?").param(bytes(request.id())).update();
+    }
+
+    @Override
+    @Transactional
+    public void release(UUID taskId, String workerId, int attemptNo, Instant now) {
+        int updated = jdbc.sql("""
+                        UPDATE job_task SET status = 'QUEUED', claimed_by = NULL, claimed_until = NULL,
+                            version = version + 1, updated_at = ?
+                        WHERE id = ? AND claimed_by = ? AND status = 'RUNNING'
+                        """)
+                .params(utc(now), bytes(taskId), workerId)
+                .update();
+        if (updated == 1) {
+            jdbc.sql("DELETE FROM job_task_attempt WHERE task_id = ? AND attempt_no = ? AND ended_at IS NULL")
+                    .params(bytes(taskId), attemptNo)
+                    .update();
+        }
+    }
+
+    @Override
+    public boolean hasUnfinishedTasks(UUID requestId) {
+        return jdbc.sql("""
+                        SELECT COUNT(*) FROM job_task
+                        WHERE job_request_id = ? AND status IN ('QUEUED', 'RUNNING')
+                        """)
+                .param(bytes(requestId))
+                .query(Integer.class)
+                .single() > 0;
+    }
+
+    @Override
     public boolean heartbeat(UUID taskId, String workerId, Instant now, Duration lease) {
         return jdbc.sql("""
                         UPDATE job_task SET claimed_until = ?

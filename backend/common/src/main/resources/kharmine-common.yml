@@ -1,0 +1,17 @@
+# api·admin·worker가 함께 쓰는 설정. 각 앱 application.yml이 spring.config.import로 가져온다.
+spring:
+  datasource:
+    # JDBC URL에 connectionTimeZone=UTC를 포함한다 (ARCH 4장).
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    # 앱 시작 시 스키마를 만들거나 바꾸지 않는다. 전용 migrate 작업만 실행한다 (ARCH 3장).
+    enabled: false
+    locations: classpath:db/migration

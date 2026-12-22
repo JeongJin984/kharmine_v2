@@ -1,0 +1,8 @@
+# Flyway만 적용하고 종료한다. 마이그레이션 계정을 쓴다 (ARCH 3장, DB 1장).
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    user: ${DB_MIGRATION_USERNAME}
+    password: ${DB_MIGRATION_PASSWORD}

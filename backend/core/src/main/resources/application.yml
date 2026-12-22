@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: kharmine-api
+  config:
+    import: classpath:kharmine-common.yml
+  autoconfigure:
+    exclude:
+      # 임시 비밀번호를 가진 기본 사용자를 만들지 않는다. 인증 수단은 M1에서 추가한다.
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  session:
+    timeout: ${SESSION_IDLE_TIMEOUT:30m}
+    jdbc:
+      initialize-schema: never
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: 8080
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    whitelabel:
+      enabled: false
+  servlet:
+    session:
+      cookie:
+        # admin 앱과 같아야 한다 (admin ARCH 2장).
+        name: KHARMINE_SESSION
+        path: /
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

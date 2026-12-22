@@ -64,3 +64,11 @@
 | `chrislusf/seaweedfs:4.59` | 로컬 S3 호환 저장소, ADR 0002 |
 
 이미지는 태그로 고정했고 다이제스트 고정은 하지 않았다.
+
+## M1에서 추가 (2026-12-22)
+
+| 항목 | 버전 | 근거 |
+|---|---|---|
+| Bouncy Castle `bcprov-jdk18on` | 1.87 | Maven Central 최신 정식. Argon2id 구현(spring-security-crypto가 요구), Boot BOM 밖 |
+| `spring-security-crypto`, `spring-boot-starter-mail`, `jackson-databind`(tools.jackson) | Boot BOM 4.2.1 | common에 추가. 버전은 BOM을 따른다 |
+| `@playwright/test` | 1.66.1 | npm 레지스트리 최신 정식. 브라우저 E2E |

@@ -50,3 +50,59 @@ Compose 확인(9개 모두 ok): web 200, api health 200, web 경유 `/api/v1/me`
 | `scripts/dev-init.sh`의 CRLF 체크아웃 경로 | LF 파일로만 실행함 |
 | 호스팅 CI | CI 플랫폼 미정 |
 | 포맷·정적 검사 단계 | 도구 미정. 컴파일 경고는 `-Xlint:all -Werror`로 실패 처리 |
+
+## 2026-12-22 M1
+
+환경은 M0와 같다. 추가로 Playwright 1.66.1(Chromium).
+
+### 실행한 명령
+
+```bash
+./scripts/dev-init.sh                         # 기존 .env에 새 항목 3개만 덧붙임
+docker compose --profile dev down --volumes   # DB 계정 권한 방식이 바뀌어 로컬 볼륨을 새로 만듦
+./scripts/run.sh up --build
+./scripts/verify.sh --compose                 # 종료 코드 0
+```
+
+### 통과
+
+| 대상 | 테스트 | 건수 |
+|---|---|---:|
+| common 단위 | `IdentityRulesTest`, `DecimalPolicyTest` | 30 |
+| common 구조 | `ArchitectureTest` | 8 |
+| common 통합(MySQL 9.7.4) | `EmptyDatabaseMigrationIT`, `UpgradeFromPreviousSchemaIT`, `RuntimeGrantsIT` | 4 |
+| core 통합(실제 HTTP·세션) | `AuthAcceptanceIT`(AT-01~05, 09, 10) | 8 |
+| core 통합 | `AuthRulesIT` | 13 |
+| core 통합 | `IamAcceptanceIT`(AT-06 부분, 08, 53) | 6 |
+| core 통합 | `ApiBoundaryIT`, `MigrateProfileIT`, `SeedProfileIT`, `NoSeedOutsideProfileIT`, `SeedRunnerTest` | 20 |
+| admin 통합(실제 HTTP·세션) | `AdminAcceptanceIT`(AT-07, 10, 52) | 10 |
+| worker 통합 | `BatchJdbcJobRepositoryIT` | 1 |
+| frontend | `client.test.ts`, `App.test.tsx` | 18 |
+| 브라우저 E2E | `e2e/auth.spec.ts` | 2 |
+
+백엔드 100건, 프런트 18건, E2E 2건. 실패·건너뜀 0. `npm audit`: 취약점 0. Compose 확인 11개 모두 ok.
+
+**필수 AT:** AT-01, 02, 03, 04, 05, 09(코어), AT-07, 08, 10, 52, 53(어드민) 통과. **AT-06은 부분**: 금융 API가 아직 없어 "ADMIN이 타인 금융 API 요청 → 거부"를 요청으로 검증하지 못했고, 권한 목록에 타인 금융 열람 권한이 없음만 확인했다. M2에서 마저 검증한다.
+
+AT-08 검증 방법: 관리자 2명이 서로를 동시에 제거하는 것을 5회 반복해 매번 1명이 남는지 확인. `iam_guard` 잠금(`FOR UPDATE`)을 일부러 빼면 이 테스트가 실패하는 것도 확인했다(확인 후 원복).
+
+Compose에서 수동 확인(프록시 `localhost:8088` 경유): 가입 201 → 확인 전 로그인 403 `EMAIL_NOT_VERIFIED` → Mailpit의 메일 링크(`/verify-email#token=…`) → 확인 201, 재사용 422 → 로그인 201 → `/me` 200 → 같은 세션 쿠키로 `/admin` 403(일반 회원) → 로그아웃 후 401. 데모 사용자 A 로그인 201. 최초 관리자 생성 후 `/admin/login` → `/admin` 200, 같은 세션으로 `/api/v1/me` 200(api·admin 세션 공유). 런타임 DB 계정으로 `audit_log` UPDATE·DELETE와 `CREATE TABLE`이 거부됨. api·web 로그에 토큰·비밀번호 없음(검색 0건).
+
+### 실패했다가 고친 것
+
+- `IamAcceptanceIT` 2건: 테스트 격리 문제(다른 테스트가 만든 관리자가 수에 포함, 같은 시각 기록의 정렬 가정). 테스트를 고쳤다.
+- `AdminAcceptanceIT` 3건: POST가 거부될 때 403 화면이 405를 냈다(403 화면이 GET만 받음) → 고침. 템플릿 검사가 주석의 `th:utext` 글자에 걸림 → 주석 수정.
+- Playwright 1건: "메일을 확인하세요" 화면이 열려 있는 탭에서 메일 링크를 열면 주소 조각만 바뀌어 아무 일도 일어나지 않았다 → 조각 변경에도 반응하도록 고침.
+
+### 미실행
+
+| 항목 | 이유 |
+|---|---|
+| AT-06의 요청 검증 | 금융 API가 없다. M2 |
+| AT-10의 "새 배치·결과 발행 차단" | 배치 작업이 없다. M2 |
+| `scripts/bootstrap-dev-user.sh`의 대화형 입력 | 터미널 입력이 필요하다. 스크립트가 부르는 컨테이너 명령은 같은 환경변수로 직접 실행해 확인했다 |
+| `scripts/run.bat`의 새 `.env` 항목 덧붙이기 | 구현하지 않았다. 기존 `.env`에 새 항목을 덧붙이는 것은 `dev-init.sh`만 한다 |
+| Admin 화면 Playwright E2E | 운영 화면이 없다. M5 |
+| OpenAPI 계약 테스트 | `docs/openapi.yaml`이 아직 없다 |
+| 재인증이 없을 때의 403 `REAUTHENTICATION_REQUIRED` | 재인증을 요구하는 동작이 아직 없다 |
+| 실제 SMTP 서버 발송 | 로컬 Mailpit으로만 확인 |

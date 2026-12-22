@@ -3,7 +3,7 @@
 상태: `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED_MOCK`, `IMPLEMENTED`, `BLOCKED_EXTERNAL`, `DEFERRED`.
 TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `IMPLEMENTED`가 아니다. 실행 결과는 [`test-results.md`](test-results.md).
 
-최종 갱신: 2026-12-22 (M0 완료, 브랜치 `m0-repository`)
+최종 갱신: 2026-12-22 (M1 구현. 필수 AT 중 AT-06만 부분 검증, 브랜치 `m1-auth`)
 
 ## M0 저장소
 
@@ -22,25 +22,55 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M0-11 admin 골격(별도 프로세스, common에만 의존) | IMPLEMENTED | `backend/admin/**` | `AdminBoundaryIT` | 화면·로그인 없음(M1·M5). core와 세션 설정 일치 검사(불일치 시 시작 실패)는 M1. ADR 0006 |
 | M0-12 web 골격(React 19, Router, TanStack Query, API 클라이언트) | IMPLEMENTED | `frontend/src/**` | `client.test.ts`(4), `App.test.tsx`(2) | 화면은 시작 페이지·404뿐. Playwright E2E는 M1부터 |
 | M0-13 Compose(mysql, migrate, api, admin, worker, web, mailpit, objectstore), 포트 localhost 바인딩, DB 계정 분리 | IMPLEMENTED | `compose.yaml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker/mysql/init/` | `./scripts/verify.sh --compose`(9개 항목), 런타임 계정 DDL 거부 수동 확인 | mailpit·objectstore는 떠 있기만 하고 아직 쓰는 코드가 없다(M1 메일, M3 리포트) |
-| M0-14 스크립트 | IN_PROGRESS | `scripts/dev-init.sh`, `verify.sh`, `reset-dev-data.sh`, `bootstrap-dev-user.sh` | dev-init 2회 실행(두 번째는 .env 유지) 수동 확인, verify 전체 실행 | `bootstrap-dev-user.sh`는 실패만 한다(사용자 테이블이 생기는 M1에서 구현). `reset-dev-data.sh`는 실행해 보지 않았다(`미실행`: 데이터 삭제 스크립트) |
+| M0-14 스크립트 | IMPLEMENTED | `scripts/dev-init.sh`, `verify.sh`, `reset-dev-data.sh`, `bootstrap-dev-user.sh` | dev-init 2회 실행(두 번째는 .env 유지) 수동 확인, verify 전체 실행 | `bootstrap-dev-user.sh`는 M1에서 구현(대화형 부분은 `미실행`). `reset-dev-data.sh`는 실행해 보지 않았다(`미실행`: 데이터 삭제 스크립트) |
 | M0-15 시세 어댑터 인터페이스(ARCH 11장) | IN_PROGRESS | `common/.../domain/marketdata/*` | 없음(인터페이스·값 타입만) | 구현 없음. `MockMarketDataAdapter`는 M2 |
 | M0-16 로컬 S3 호환 서버 선정 | IMPLEMENTED | `compose.yaml`(objectstore), ADR 0002 | curl SigV4 수동 확인(조건부 쓰기 412, 체크섬 400, 버전 관리) | AWS SDK for Java로는 `미실행`(M3) |
 | 리포트 본문용 실제 S3 버킷(dev, DB 6.1) | IN_PROGRESS | `scripts/aws/create-report-bucket.sh` → `kharmine-reports-dev-167684846858`(ap-northeast-2) | 2026-12-22 AWS CLI 수동 확인: 버전 관리 Enabled, 퍼블릭 차단 4개 true, 조건부 쓰기 재PUT `PreconditionFailed`, http 403, 익명 403 | 암호화는 SSE-S3(최소 기준). SSE-KMS 키, api·worker용 IAM 역할(ARCH 5.1 권한 최소화)은 아직 없음. 루트 자격 증명으로 만들었음. 앱 코드는 M3 |
-| 로컬 데모 데이터 자동 적재(seed) | IN_PROGRESS | `backend/core/.../seed/*`, `application-seed.yml`, `compose.yaml`(seed 서비스: migrate → seed → api·admin·worker), `scripts/verify.sh` | `SeedRunnerTest`(9), `SeedProfileIT`(2), `NoSeedOutsideProfileIT`(1), Compose seed 종료 코드 0, `APP_ENV=prod`로 실행 시 종료 코드 1 수동 확인 | **넣는 데이터가 아직 없다**(업무 테이블이 없음). 틀만 있다. M1부터 `DevSeeder`를 추가: 사용자 A·B(M1), TEST 3장 계좌·거래·종목 X/Y/Z(M2), 포트폴리오·목표(M3). 데모 사용자 비밀번호를 어떻게 줄지 미정(커밋된 기본 비밀번호 금지) |
+| 로컬 데모 데이터 자동 적재(seed) | IN_PROGRESS | `backend/core/.../seed/*`, `application-seed.yml`, `compose.yaml`(seed 서비스: migrate → seed → api·admin·worker), `scripts/verify.sh` | `SeedRunnerTest`(9), `SeedProfileIT`(2), `NoSeedOutsideProfileIT`(1), Compose seed 종료 코드 0, `APP_ENV=prod`로 실행 시 종료 코드 1 수동 확인 | M1에서 데모 사용자 A·B 추가. 계좌·거래·종목(M2), 포트폴리오·목표(M3)는 해당 마일스톤에서 `DevSeeder`로 추가 |
 | M0-17 문서: ADR, 진행표, 의존성 근거, README | IMPLEMENTED | `docs/**`, `README.md` | – | `docs/openapi.yaml`, `query-plans.md`, `threat-model.md`, `operations-runbook.md`는 해당 마일스톤에서 작성 |
 | CI(호스팅) | DEFERRED | – | – | CI 플랫폼 미정. `scripts/verify.sh`가 단일 진입점(ADR 0006) |
+
+## M1 인증·소유권 (+어드민 IAM)
+
+필수 AT: 코어 01~05, 09 / 어드민 06~08, 10, 52~53. 실행 결과는 [`test-results.md`](test-results.md).
+
+| 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
+|---|---|---|---|---|
+| AUTH-01 가입(이메일·비밀번호·닉네임) | IMPLEMENTED | `common/.../application/identity/RegistrationService.java`, `domain/identity/*`, `core/.../api/auth/RegistrationController.java`, Flyway V0005~V0007 | AT-01, `AuthRulesIT`(중복 이메일·닉네임·입력 검증), `IdentityRulesTest` | 이미 가입된 이메일의 응답 방식은 ADR 0007(확인 필요). 약관 동의는 스펙에 없어 넣지 않음 |
+| AUTH-02 이메일 확인(24시간, 일회용, 해시 저장) | IMPLEMENTED | `RegistrationService`, `integrations/mail/SmtpAccountMailer.java` | AT-01, AT-02, `AuthRulesIT`(만료·재발송·해시 저장), Playwright | 로컬은 Mailpit. 운영 SMTP 설정·발신 주소는 미정 |
+| AUTH-03 서버 세션 로그인·로그아웃, 세션 회전, CSRF | IMPLEMENTED | `AuthenticationService`, `common/.../security/SessionLogin.java`, `core/.../api/auth/SessionController.java`, `CsrfController.java`, `core/.../security/SecurityConfiguration.java` | AT-02, AT-03, AT-04, `AuthRulesIT`(요청 제한·절대 만료) | 요청 제한은 프로세스 메모리(ARCH D-01). 재시작하면 초기화된다 |
+| AUTH-04 비밀번호 재설정(30분, 일회용, 전 세션 폐기) | IMPLEMENTED | `PasswordResetService`, `PasswordController.java` | AT-09(재사용·만료), Playwright | – |
+| AUTH-05 본인 세션 조회·개별 종료·다른 세션 전체 종료 | IMPLEMENTED | `SessionService`, `persistence/identity/JdbcSessionStore.java`, `MeController.java`, Flyway V0008 | AT-05, `AuthRulesIT`(세션 목록·종료) | 끊긴 `user_session_activity` 정리는 HOUSEKEEPING(M2) |
+| AUTH-06 정지 계정은 다음 요청부터 거부(매 요청 상태 확인) | IMPLEMENTED | `common/.../security/AccountStateFilter.java`, `AccountService.currentAccount` | AT-10(api·admin), `AuthRulesIT`(세션이 살아 있어도 거부) | "새 배치·결과 발행 차단" 부분은 배치가 생기는 M2 |
+| AUTH-07 탈퇴 요청 | NOT_STARTED | – | – | `POST /me/withdrawal-requests`는 작업 큐(`job_request`, M2)와 라벨(M4)이 필요. AT-60은 M6 |
+| 비밀번호 Argon2id(64 MiB·반복 3·병렬 1), 변경 | IMPLEMENTED | `integrations/crypto/Argon2PasswordHasher.java`, `AccountService.changePassword` | `AuthRulesIT`(해시 형식·변경) | – |
+| 본인 프로필 `GET/PATCH /me`(If-Match, ETag) | IMPLEMENTED | `MeController.java`, `persistence/identity/JpaUserAccountStore.java` | AT-01, `AuthRulesIT`(428·412·200) | 응답의 "라벨 설정"은 M4 |
+| 재인증 `POST /reauthentications`(5분) | IN_PROGRESS | `SessionController.java`, `common/.../security/Reauthentication.java`, admin `/admin/reauthenticate` | `AuthRulesIT`, `AdminAcceptanceIT`(returnTo 검증) | 재인증을 요구하는 동작(계좌 삭제·탈퇴·IAM 폼)이 아직 없어 "없으면 403" 경로는 미검증 |
+| 소유권 공통 정책(타인 자원 404) | IN_PROGRESS | `SessionService.terminateOwn` | AT-05(세션) | M1의 소유 자원은 세션뿐. 금융 자원의 소유자 조건 쿼리·복합 FK는 M2 |
+| 권한 모델(그룹→역할→권한), 기본 역할·그룹 | IMPLEMENTED | Flyway V0009~V0018, `persistence/iam/JdbcIamStore.java`, `domain/iam/Permissions.java` | AT-06(부분), `UpgradeFromPreviousSchemaIT`(기본 데이터 수) | 그룹·역할 편집 화면과 유스케이스는 M5 |
+| 그룹 멤버 추가·제거, 정지·해제, 세션 종료(운영자) | IMPLEMENTED | `common/.../application/iam/IamAdminService.java` | AT-07, AT-53, `IamAcceptanceIT` | Admin 화면(폼)은 M5. 지금은 유스케이스와 테스트만 있다 |
+| INV-18 마지막 IAM 관리자 보호 | IMPLEMENTED | `IamAdminService`(`iam_guard` 행 잠금), Flyway V0015 | AT-08(동시 제거 5회 반복, 제거·정지). 잠금을 빼면 테스트가 실패함을 확인 | – |
+| 감사 로그(추가만) | IMPLEMENTED | `application/iam/AuditLog.java`, `persistence/iam/JdbcAuditLogStore.java`, `persistence/RuntimeGrantsCallback.java`, Flyway V0016 | `RuntimeGrantsIT`(런타임 계정 UPDATE·DELETE 거부), `IamAcceptanceIT`(내용·비밀값 없음) | 조회 화면은 M5. `trace_id`는 아직 채우지 않는다 |
+| Admin 로그인·로그아웃·재인증, 화면별 권한 규칙 | IMPLEMENTED | `backend/admin/**` | AT-52, AT-07, AT-10, `AdminAcceptanceIT`(10) | 운영 화면(M5)이 없어 권한이 있으면 404, 없으면 403. 일회용 제출 토큰·version 숨김 필드는 폼이 생기는 M5 |
+| AT-06 ADMIN의 타인 금융 API 거부 | IN_PROGRESS | 권한 레지스트리 | `IamAcceptanceIT`(금융 권한은 전부 `:own`, ADMIN 역할에 금융 권한 없음) | 금융 API가 없어 "요청 → 거부" 자체는 M2에서 검증 |
+| 최초 관리자(로컬) | IMPLEMENTED | `core/.../seed/BootstrapAdminConfiguration.java`, `scripts/bootstrap-dev-user.sh` | Compose에서 수동 확인(생성 종료 코드 0, `APP_ENV=prod` 종료 코드 1, 출력에 이메일·비밀번호 없음) | 스크립트의 대화형 입력 부분은 `미실행`(터미널 필요). 운영의 최초 관리자 절차는 Runbook(M5) |
+| 로컬 데모 사용자 A·B | IMPLEMENTED | `core/.../seed/DemoUsersSeeder.java`, `compose.yaml`(seed) | `SeedProfileIT`(2회 실행해도 2명, 기본 비밀번호 없음), Compose 로그인 확인 | 계좌·거래(M2), 포트폴리오(M3) 데이터는 해당 마일스톤 |
+| 프런트 S01 인증 4종, 로그인 후 틀, S13 보안 | IMPLEMENTED | `frontend/src/features/auth/**`, `features/settings/SecuritySettingsPage.tsx`, `app/AppLayout.tsx` | Vitest 18건, Playwright 2건 | S13의 프로필(닉네임)·계정(차단·탈퇴) 탭은 미구현. "데모 시세" 배너는 서버가 시세 모드를 알려 주는 M2에 추가 |
+| Playwright E2E | IN_PROGRESS | `frontend/e2e/auth.spec.ts`, `playwright.config.ts` | 가입→확인→로그인→세션→로그아웃, 재설정 | Admin 주요 흐름 E2E는 화면이 생기는 M5 |
+| OpenAPI | NOT_STARTED | – | – | `docs/openapi.yaml`과 계약 테스트는 아직 없다(M6 산출물, 엔드포인트가 늘어난 뒤 작성) |
 
 ## 확인이 필요한 결정
 
 - ADR 0004: 프레임워크 공식 스키마를 한 파일에 그대로 둔 것("DDL 하나씩" 규칙의 예외).
 - ADR 0005: 잠정 오류 코드 `INVALID_REQUEST`, `INTERNAL_ERROR`. 확정되면 REST_API 3장 표에 추가.
 - ADR 0006: M0 범위(admin 골격 포함, 마이그레이션 범위, CI, Playwright, 브랜치).
+- ADR 0007: 인증 동작의 빈칸(이미 가입된 이메일 응답, 상태 안내 코드, 토큰 위치, 비밀번호 변경 시 세션 등)과 잠정 오류 코드 4개.
+- ADR 0008: PK를 UUIDv7 + BINARY(16) 표준 순서로 저장(문서의 `UUID_TO_BIN(uuid, 1)` 표기와 다름).
 
 ## 이후 마일스톤
 
 | 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
 |---|---|---|---|---|
-| M1 인증·소유권(+어드민 IAM) | NOT_STARTED | – | AT-01~05, 09 / 어드민 AT-06~08, 10, 52~53 | – |
 | M2 원장·시세 | NOT_STARTED | – | AT-11~14, 30~43, 54~56, 63~67 | – |
 | M3 포트폴리오 | NOT_STARTED | – | AT-15~29, 45, 58, 68~80 + 속성 테스트 | – |
 | M4 커뮤니티 | NOT_STARTED | – | AT-25, 46~51 | – |

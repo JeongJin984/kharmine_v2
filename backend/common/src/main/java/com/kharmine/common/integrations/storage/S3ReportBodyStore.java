@@ -100,6 +100,8 @@ public class S3ReportBodyStore implements ReportBodyStore {
                         versionIds.add(marker.versionId());
                     }
                 }
+                // 버전을 지정해 지운다. 버전 없이 지우면 버전 관리 버킷에 삭제 표시만 새로 생긴다.
+                // (버전 관리가 꺼진 버킷의 객체는 버전 ID "null"로 목록에 나온다.)
                 for (String versionId : versionIds) {
                     s3.deleteObject(request -> request.bucket(bucket).key(objectKey).versionId(versionId));
                 }
@@ -107,8 +109,6 @@ public class S3ReportBodyStore implements ReportBodyStore {
                 keyMarker = page.nextKeyMarker();
                 versionMarker = page.nextVersionIdMarker();
             }
-            // 버전 관리가 꺼진 버킷(또는 버전 목록에 안 잡힌 객체)도 지워지게 한다.
-            s3.deleteObject(request -> request.bucket(bucket).key(objectKey));
         } catch (SdkException e) {
             throw new StorageUnavailableException("delete", e);
         }

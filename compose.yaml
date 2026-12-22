@@ -20,6 +20,15 @@ x-backend-env: &backend-env
   MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-MOCK}
   BATCH_SCHEDULER_ENABLED: ${BATCH_SCHEDULER_ENABLED:-true}
 
+# 리포트 본문 저장소(S3 호환, ADR 0002). api·worker·seed만 받는다. admin에는 주지 않는다(ARCH 5.1).
+# 로컬 키는 dev-init.sh가 무작위로 만든 값이고, 운영에서는 IAM 역할을 쓴다.
+x-report-storage-env: &report-storage-env
+  REPORT_STORAGE_BUCKET: ${REPORT_STORAGE_BUCKET:-kharmine-reports-local}
+  REPORT_STORAGE_REGION: ${REPORT_STORAGE_REGION:-us-east-1}
+  REPORT_STORAGE_ENDPOINT: ${REPORT_STORAGE_ENDPOINT:-http://objectstore:8333}
+  AWS_ACCESS_KEY_ID: ${OBJECTSTORE_ACCESS_KEY:?}
+  AWS_SECRET_ACCESS_KEY: ${OBJECTSTORE_SECRET_KEY:?}
+
 x-backend-build: &backend-build
   context: ./backend
 
@@ -78,7 +87,7 @@ services:
       target: api
     profiles: [dev]
     environment:
-      <<: *backend-env
+      <<: [*backend-env, *report-storage-env]
       SPRING_PROFILES_ACTIVE: seed
       # 데모 사용자 비밀번호. dev-init.sh가 무작위로 만든다. 없으면 데모 사용자를 만들지 않는다.
       DEV_SEED_USER_PASSWORD: ${DEV_SEED_USER_PASSWORD:-}
@@ -89,6 +98,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      objectstore:
+        condition: service_started
     restart: "no"
 
   api:
@@ -97,12 +108,14 @@ services:
       target: api
     profiles: [dev]
     environment:
-      <<: *backend-env
+      <<: [*backend-env, *report-storage-env]
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
     depends_on:
       seed:
         condition: service_completed_successfully
+      objectstore:
+        condition: service_started
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
       interval: 5s
@@ -136,10 +149,12 @@ services:
       target: worker
     profiles: [dev]
     environment:
-      <<: *backend-env
+      <<: [*backend-env, *report-storage-env]
     depends_on:
       seed:
         condition: service_completed_successfully
+      objectstore:
+        condition: service_started
 
   web:
     build:

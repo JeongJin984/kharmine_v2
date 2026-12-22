@@ -5,6 +5,7 @@ import com.kharmine.common.application.portfolio.PortfolioService.ItemLabel;
 import com.kharmine.common.application.portfolio.PortfolioStore.DraftRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PlanVersionRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioRow;
+import com.kharmine.common.application.report.OutlineJson;
 import com.kharmine.common.application.report.ReportObjects;
 import com.kharmine.common.application.report.ReportObjects.Reserved;
 import com.kharmine.common.application.support.Ids;
@@ -206,7 +207,7 @@ public class PlanService {
                     reserved.objectKey(),
                     reserved.sha256(),
                     ReportRules.length(body),
-                    outlineJson(ReportRules.outline(body)),
+                    OutlineJson.write(ReportRules.outline(body)),
                     ReportRules.readingMinutes(body),
                     first && locked.changeReason() == null ? FIRST_CHANGE_REASON : locked.changeReason(),
                     ownerUserId);
@@ -260,7 +261,7 @@ public class PlanService {
                 .orElse(null);
         String body = objects.read(plan.bodyObjectKey(), plan.bodySha256());
         return new ReportView(
-                portfolio, plan, body, parseOutline(plan.outlineJson()), targets, labels(targets), previous, next);
+                portfolio, plan, body, OutlineJson.read(plan.outlineJson()), targets, labels(targets), previous, next);
     }
 
     /** 현재 계획의 요약(리포트 목록 맨 위 고정 카드). 저장소를 읽지 않는다. */
@@ -315,27 +316,6 @@ public class PlanService {
                     tolerance.isNull() || tolerance.isMissingNode() ? null : new BigDecimal(tolerance.asString())));
         }
         return targets;
-    }
-
-    public static String outlineJson(List<OutlineEntry> outline) {
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (OutlineEntry entry : outline) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("level", entry.level());
-            row.put("text", entry.text());
-            row.put("anchor", entry.anchor());
-            rows.add(row);
-        }
-        return JSON.writeValueAsString(rows);
-    }
-
-    public static List<OutlineEntry> parseOutline(String json) {
-        List<OutlineEntry> outline = new ArrayList<>();
-        for (JsonNode node : JSON.readTree(json)) {
-            outline.add(new OutlineEntry(
-                    node.path("level").asInt(), node.path("text").asString(), node.path("anchor").asString()));
-        }
-        return outline;
     }
 
     private static String blankToNull(String value) {

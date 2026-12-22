@@ -5,6 +5,7 @@ import com.kharmine.common.application.jobs.LightweightTaskRunner;
 import com.kharmine.common.application.marketdata.MarketDataStore;
 import com.kharmine.common.application.marketdata.PriceFetcher;
 import com.kharmine.common.application.marketdata.ProviderRateLimiter;
+import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.portfolio.PortfolioEvaluator;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.support.Ids;
@@ -29,16 +30,18 @@ public final class TestWorker {
     private final MutableClock clock;
     private final PortfolioEvaluator evaluator;
     private final RecalculationRequests recalculations;
+    private final BadgeService badges;
 
     public TestWorker(
             JobQueue queue, MarketDataStore store, Ids ids, MutableClock clock, PortfolioEvaluator evaluator,
-            RecalculationRequests recalculations) {
-        this(queue, store, ids, clock, evaluator, recalculations, new MockMarketDataAdapter());
+            RecalculationRequests recalculations, BadgeService badges) {
+        this(queue, store, ids, clock, evaluator, recalculations, badges, new MockMarketDataAdapter());
     }
 
     public TestWorker(
             JobQueue queue, MarketDataStore store, Ids ids, MutableClock clock, PortfolioEvaluator evaluator,
-            RecalculationRequests recalculations, MockMarketDataAdapter adapter) {
+            RecalculationRequests recalculations, BadgeService badges, MockMarketDataAdapter adapter) {
+        this.badges = badges;
         this.queue = queue;
         this.evaluator = evaluator;
         this.recalculations = recalculations;
@@ -58,7 +61,7 @@ public final class TestWorker {
     }
 
     public LightweightTaskRunner runner(String workerId) {
-        return new LightweightTaskRunner(queue, fetcher, evaluator, recalculations, clock, workerId);
+        return new LightweightTaskRunner(queue, fetcher, evaluator, recalculations, badges, clock, workerId);
     }
 
     /** 큐가 빌 때까지 처리한다. 처리한 작업 수를 돌려준다. */

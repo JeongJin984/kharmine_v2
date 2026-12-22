@@ -4,6 +4,7 @@ import com.kharmine.common.application.jobs.JobQueue.ClaimedTask;
 import com.kharmine.common.application.jobs.JobQueue.ExecutionMode;
 import com.kharmine.common.application.jobs.JobQueue.JobStatus;
 import com.kharmine.common.application.jobs.JobQueue.JobType;
+import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.marketdata.PriceFetcher;
 import com.kharmine.common.application.marketdata.PriceFetcher.Outcome;
 import com.kharmine.common.application.marketdata.PriceTaskParameters;
@@ -32,12 +33,14 @@ public class LightweightTaskRunner {
     private final PriceFetcher fetcher;
     private final PortfolioEvaluator evaluator;
     private final RecalculationRequests recalculations;
+    private final BadgeService badges;
     private final Clock clock;
     private final String workerId;
 
     public LightweightTaskRunner(
             JobQueue queue, PriceFetcher fetcher, PortfolioEvaluator evaluator, RecalculationRequests recalculations,
-            Clock clock, String workerId) {
+            BadgeService badges, Clock clock, String workerId) {
+        this.badges = badges;
         this.queue = queue;
         this.fetcher = fetcher;
         this.evaluator = evaluator;
@@ -65,6 +68,13 @@ public class LightweightTaskRunner {
                                 .isPresent();
                 counts = counts(1, found ? 1 : 0, 0, found ? 0 : 1);
                 status = JobStatus.SUCCEEDED;
+            } else if (task.type() == JobType.BADGE_REBUILD) {
+                // 저장된 보유·가격만으로 계산한다. 검증 전용 실행은 라벨을 바꾸지 않는다(INV-19).
+                if (!task.dryRun()) {
+                    badges.rebuild(BadgeService.userIdOf(task.fixedParametersJson()));
+                }
+                counts = counts(1, task.dryRun() ? 0 : 1, 0, task.dryRun() ? 1 : 0);
+                status = JobStatus.SUCCEEDED;
             } else if (task.type() != JobType.PRICE_REFRESH) {
                 // 아직 구현되지 않은 유형을 성공으로 처리하지 않는다.
                 status = JobStatus.FAILED;
@@ -78,6 +88,7 @@ public class LightweightTaskRunner {
                     // 시세가 바뀐 포트폴리오의 재계산 요청을 남긴 뒤에야 이 작업을 끝낸다.
                     // 그 사이 워커가 죽으면 임대가 끝나 이 작업이 다시 돌고, 요청도 다시 남는다.
                     recalculations.afterPriceUpdate(parameters.instrumentIds(), parameters.currencies());
+                    badges.requestRebuildAfterPriceUpdate(parameters.instrumentIds(), parameters.currencies());
                 }
                 counts = counts(outcome.target(), outcome.success(), outcome.failed(), outcome.skipped());
                 errorCode = outcome.errorCode();

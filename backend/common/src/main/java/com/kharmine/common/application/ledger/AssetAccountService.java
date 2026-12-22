@@ -2,6 +2,7 @@ package com.kharmine.common.application.ledger;
 
 import com.kharmine.common.application.ledger.LedgerStore.AccountRow;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
+import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.portfolio.PortfolioStore;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.portfolio.SnapshotStore;
@@ -38,6 +39,7 @@ public class AssetAccountService {
     private final PortfolioStore portfolios;
     private final SnapshotStore snapshots;
     private final RecalculationRequests recalculations;
+    private final BadgeService badges;
     private final Ids ids;
     private final Clock clock;
 
@@ -46,12 +48,14 @@ public class AssetAccountService {
             PortfolioStore portfolios,
             SnapshotStore snapshots,
             RecalculationRequests recalculations,
+            BadgeService badges,
             Ids ids,
             Clock clock) {
         this.store = store;
         this.portfolios = portfolios;
         this.snapshots = snapshots;
         this.recalculations = recalculations;
+        this.badges = badges;
         this.ids = ids;
         this.clock = clock;
     }
@@ -146,6 +150,10 @@ public class AssetAccountService {
                 recalculations.forPortfolio(portfolioId, ownerUserId);
             }
         }
+        if (status != current.status()) {
+            // 계좌 보관·해제는 보유 범위를 바꾼다. 라벨을 다시 계산한다(그때까지 이전 라벨은 응답에서 빠진다).
+            badges.requestRebuild(ownerUserId);
+        }
         return updated;
     }
 
@@ -167,6 +175,7 @@ public class AssetAccountService {
             portfolios.bumpStateGeneration(portfolioId);
             recalculations.forPortfolio(portfolioId, ownerUserId);
         }
+        badges.requestRebuild(ownerUserId);
     }
 
     /** 계좌 다음에 포트폴리오를 ID 순서로 잠근다(배정과 같은 순서). */

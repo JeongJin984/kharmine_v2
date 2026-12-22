@@ -65,6 +65,9 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
     RecalculationRequests recalculations;
 
     @Autowired
+    com.kharmine.common.application.community.BadgeService badges;
+
+    @Autowired
     PortfolioStore portfolioStore;
 
     @Autowired
@@ -86,7 +89,7 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         jdbc.sql("DELETE FROM fx_current").update();
         jdbc.sql("DELETE FROM instrument_mapping_issue WHERE status = 'UNSUPPORTED'").update();
         storage.resetFaults();
-        worker = new TestWorker(queue, marketData, ids, clock, evaluator, recalculations);
+        worker = new TestWorker(queue, marketData, ids, clock, evaluator, recalculations, badges);
     }
 
     // --- 도우미 ---

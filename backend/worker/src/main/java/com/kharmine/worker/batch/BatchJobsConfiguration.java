@@ -3,6 +3,7 @@ package com.kharmine.worker.batch;
 import com.kharmine.common.application.jobs.JobQueue;
 import com.kharmine.common.application.jobs.JobQueue.ClaimedTask;
 import com.kharmine.common.application.jobs.LeaseStore;
+import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.jobs.LightweightTaskRunner;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.report.ReportObjects;
@@ -44,7 +45,8 @@ public class BatchJobsConfiguration {
     @Bean(PRICE_SYNC_JOB)
     Job priceSyncJob(
             JobRepository jobRepository, RunningTasks running, PriceFetcher fetcher, JobQueue queue,
-            LeaseStore leases, Clock clock, WorkerIdentity identity, RecalculationRequests recalculations) {
+            LeaseStore leases, Clock clock, WorkerIdentity identity, RecalculationRequests recalculations,
+            BadgeService badges) {
         Tasklet tasklet = (contribution, chunkContext) -> {
             ClaimedTask task = begin(contribution, running, queue);
             PriceTaskParameters parameters = PriceTaskParameters.fromJson(task.fixedParametersJson());
@@ -59,6 +61,7 @@ public class BatchJobsConfiguration {
             if (!task.dryRun()) {
                 // 가격이 바뀐 포트폴리오의 재계산 요청을 남긴 뒤에 이 단계를 끝낸다(실패하면 단계가 다시 돈다).
                 recalculations.afterPriceUpdate(parameters.instrumentIds(), parameters.currencies());
+                badges.requestRebuildAfterPriceUpdate(parameters.instrumentIds(), parameters.currencies());
             }
             running.finish(task.taskId(), outcome);
             return RepeatStatus.FINISHED;

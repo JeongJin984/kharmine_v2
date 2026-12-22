@@ -73,6 +73,9 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
     @Autowired
     com.kharmine.common.application.portfolio.RecalculationRequests recalculations;
 
+    @Autowired
+    com.kharmine.common.application.community.BadgeService badges;
+
     TestWorker worker;
 
     @BeforeEach
@@ -86,7 +89,9 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
         jdbc.sql("DELETE FROM fx_current").update();
         // 다른 테스트의 포트폴리오가 같은 종목을 갖고 있으면 시세 갱신 뒤 재계산 작업이 섞인다.
         jdbc.sql("UPDATE portfolio_allocation SET valid_to = valid_from WHERE valid_to IS NULL").update();
-        worker = new TestWorker(queue, marketData, ids, clock, evaluator, recalculations);
+        // 라벨 공개를 켠 다른 테스트의 사용자가 있으면 시세 갱신 뒤 라벨 재계산 작업이 섞인다.
+        jdbc.sql("UPDATE badge_preference SET enabled = FALSE").update();
+        worker = new TestWorker(queue, marketData, ids, clock, evaluator, recalculations, badges);
     }
 
     private static Map<String, Object> refreshBody(String scope, String trigger) {

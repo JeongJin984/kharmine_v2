@@ -6,6 +6,7 @@ import com.kharmine.common.application.ledger.LedgerStore.EntryPosition;
 import com.kharmine.common.application.ledger.LedgerStore.EntryRow;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
 import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
+import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
@@ -63,12 +64,15 @@ public class LedgerService {
 
     private final LedgerStore store;
     private final RecalculationRequests recalculations;
+    private final BadgeService badges;
     private final Ids ids;
     private final Clock clock;
 
-    public LedgerService(LedgerStore store, RecalculationRequests recalculations, Ids ids, Clock clock) {
+    public LedgerService(
+            LedgerStore store, RecalculationRequests recalculations, BadgeService badges, Ids ids, Clock clock) {
         this.store = store;
         this.recalculations = recalculations;
+        this.badges = badges;
         this.ids = ids;
         this.clock = clock;
     }
@@ -323,6 +327,8 @@ public class LedgerService {
         }
         // 바뀐 슬롯이 배정된 포트폴리오의 재계산 요청을 같은 트랜잭션에 저장한다 (SPEC 9장).
         recalculations.forSlots(slotIds, ownerUserId);
+        // 보유가 바뀌었으니 라벨도 다시 계산한다(공개를 켠 사용자만). 그때까지 이전 라벨은 응답에서 빠진다.
+        badges.requestRebuild(ownerUserId);
         EntryRow entry = store.findEntry(entryId, ownerUserId).orElseThrow();
         List<HoldingRow> changed = store.holdings(ownerUserId, account.id()).stream()
                 .filter(holding -> slotIds.contains(holding.assetSlotId()))

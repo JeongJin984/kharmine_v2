@@ -69,6 +69,17 @@ public class SecurityConfiguration {
                         // 포트폴리오·배정·계획·리포트·태그는 같은 권한 묶음이다 (REST_API 2.3).
                         .requestMatchers(HttpMethod.GET, PORTFOLIO_PATHS).hasAuthority("portfolio:read:own")
                         .requestMatchers(PORTFOLIO_PATHS).hasAuthority("portfolio:write:own")
+                        // 커뮤니티 (REST_API 2.4). 본인 글인지는 유스케이스가 따로 검사한다.
+                        .requestMatchers(HttpMethod.GET, API + "/posts", API + "/posts/**").hasAuthority("post:read")
+                        .requestMatchers(HttpMethod.POST, API + "/posts/*/comments").hasAuthority("comment:create")
+                        .requestMatchers(HttpMethod.POST, API + "/posts").hasAuthority("post:create")
+                        .requestMatchers(HttpMethod.PATCH, API + "/posts/*").hasAuthority("post:update:own")
+                        .requestMatchers(HttpMethod.DELETE, API + "/posts/*").hasAuthority("post:delete:own")
+                        .requestMatchers(HttpMethod.PATCH, API + "/comments/*").hasAuthority("comment:update:own")
+                        .requestMatchers(HttpMethod.DELETE, API + "/comments/*").hasAuthority("comment:delete:own")
+                        .requestMatchers(API + "/community-reports").hasAuthority("community-report:create")
+                        .requestMatchers(API + "/me/blocks", API + "/me/blocks/**").hasAuthority("block:manage:own")
+                        .requestMatchers(API + "/me/badge-preferences").hasAuthority("badge:manage:own")
                         .anyRequest().authenticated())
                 // 필터 빈으로 등록하지 않고 이 체인 안에서만 돈다(보안 컨텍스트가 채워진 뒤여야 한다).
                 .addFilterBefore(

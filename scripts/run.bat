@@ -85,7 +85,7 @@ goto fail
 set "UP_ARGS=--detach --wait"
 if "%BUILD%"=="1" set "UP_ARGS=%UP_ARGS% --build"
 docker compose --profile dev up %UP_ARGS%
-if errorlevel 1 goto fail
+if errorlevel 1 goto up_failed
 echo.
 echo Ready.
 echo   web           http://localhost:%WEB_PORT%
@@ -95,6 +95,16 @@ echo   mailbox       http://localhost:%MAIL_PORT%
 echo Stop with: scripts\run.bat down
 popd
 exit /b 0
+
+:up_failed
+rem Show why a one-shot step (migrate, seed) failed.
+echo. 1>&2
+echo Startup failed. Reason reported by the migrate and seed steps: 1>&2
+docker compose --profile dev logs --no-log-prefix migrate seed 2>nul | findstr /c:"DomainException: " /c:"IllegalStateException: " 1>&2
+echo Check BOOTSTRAP_ADMIN_* in .env (nickname 2-20 chars, password 12-128 chars, fill all three or none) 1>&2
+echo and DEV_SEED_USER_PASSWORD (12+ chars), then run this again. 1>&2
+echo Full log: docker compose --profile dev logs seed 1>&2
+goto fail
 
 :do_down
 docker compose --profile dev down

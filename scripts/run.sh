@@ -51,11 +51,37 @@ env_value() {
     printf '%s' "${value:-$2}"
 }
 
+# 시작이 실패하면 원인을 찾기 쉽게, 한 번 실행하고 끝나는 단계(migrate·seed)의 오류 줄을 보여 준다.
+explain_failure() {
+    local svc reason
+    for svc in migrate seed; do
+        if [ "$("${compose[@]}" ps -a --format '{{.ExitCode}}' "$svc" 2>/dev/null)" != "0" ]; then
+            reason="$("${compose[@]}" logs --no-log-prefix "$svc" 2>/dev/null \
+                | grep -E 'DomainException: |IllegalStateException: |Caused by: [A-Za-z.]+Exception: ' \
+                | grep -vE '^\s+at ' | sed -E 's/^.*Exception: //' | awk '!seen[$0]++' | head -n 3)"
+            echo >&2
+            echo "'$svc' 단계가 실패해 시작하지 못했습니다." >&2
+            if [ -n "$reason" ]; then
+                printf '%s\n' "$reason" | sed 's/^/  원인: /' >&2
+            fi
+            if [ "$svc" = "seed" ]; then
+                echo "  .env의 BOOTSTRAP_ADMIN_*(닉네임 2~20자, 비밀번호 12~128자, 셋 다 채우거나 셋 다 비움)와" >&2
+                echo "  DEV_SEED_USER_PASSWORD(12자 이상)를 확인한 뒤 다시 실행하세요." >&2
+            fi
+            echo "  전체 로그: docker compose --profile dev logs $svc" >&2
+            return
+        fi
+    done
+}
+
 case "$command" in
     up)
         args=(up --detach --wait)
         $build && args+=(--build)
-        "${compose[@]}" "${args[@]}"
+        if ! "${compose[@]}" "${args[@]}"; then
+            explain_failure
+            exit 1
+        fi
         echo
         echo "준비됐습니다."
         echo "  웹        http://localhost:$(env_value WEB_HOST_PORT 8088)"

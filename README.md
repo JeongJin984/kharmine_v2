@@ -4,61 +4,165 @@
 
 현재 **M1(인증·소유권, 어드민 IAM)** 까지 되어 있다. 가입·이메일 확인·로그인·비밀번호 재설정·세션 관리와 Admin 로그인이 동작하고, 계좌·포트폴리오 화면은 아직 없다. 진행 상황은 [`docs/implementation-status.md`](docs/implementation-status.md).
 
-## 필요한 것
-
-- Docker (Compose v2), Git Bash 등 bash 셸
-- 테스트·빌드를 직접 돌리려면 JDK 17 이상(Java 21 툴체인은 Gradle이 내려받음)과 Node 24
-- 외부 키는 필요 없다
-
-## 로컬 실행
+## 빠른 시작
 
 ```bash
-./scripts/dev-init.sh          # .env 생성(비밀값 무작위). 이미 있으면 값은 그대로 두고 새 항목만 덧붙임
-./scripts/run.sh up --build    # mysql → migrate → seed → api·admin·worker → web, mailpit, objectstore
-./scripts/run.sh down          # 멈추기(데이터는 남음)
+./scripts/dev-init.sh          # 1. 설정 파일(.env) 만들기
+./scripts/run.sh up --build    # 2. 이미지를 만들고 전체를 띄우기
 ```
 
-Windows `cmd`에서는 `scripts\run.bat`, `scripts\build.bat`을 쓴다.
+브라우저에서 http://localhost:8088 을 열고, `demo-a@example.com`과 `.env`의 `DEV_SEED_USER_PASSWORD` 값으로 로그인한다.
+
+아래는 단계별 설명이다.
+
+## 1. 준비
+
+- **Docker**(Compose v2)가 켜져 있어야 한다.
+- **bash 셸**(Windows는 Git Bash). `cmd`만 쓴다면 `scripts\run.bat`, `scripts\build.bat`으로 실행·빌드까지는 할 수 있다.
+- 컨테이너 없이 직접 빌드·테스트하려면 **JDK 17 이상**(Java 21은 Gradle이 내려받는다)과 **Node 24**.
+- 외부 키·계정은 필요 없다.
+
+설정 파일은 한 번만 만든다.
+
+```bash
+./scripts/dev-init.sh
+```
+
+- `.env.example`을 복사해 `.env`를 만들고 DB·데모 사용자 비밀번호를 무작위로 채운다.
+- `.env`가 이미 있으면 기존 값은 그대로 두고, 새로 생긴 항목만 끝에 덧붙인다. 업데이트를 받은 뒤 다시 실행해도 안전하다.
+- `.env`는 커밋되지 않는다.
+
+## 2. 빌드
+
+띄울 때 `--build`를 주면 이미지가 함께 만들어지므로, 보통은 따로 빌드할 필요가 없다. 산출물만 필요할 때 쓴다.
+
+| 명령 | 결과 |
+|---|---|
+| `./scripts/build.sh` | 실행 JAR 3개(`backend/{core,admin,worker}/build/libs/app.jar`)와 프런트 정적 파일(`frontend/dist`) |
+| `./scripts/build.sh --images` | 컨테이너 이미지 4개(`kharmine-api`, `kharmine-admin`, `kharmine-worker`, `kharmine-web`) |
+| `./scripts/build.sh --clean` | 이전 산출물을 지우고 새로 빌드(`--images`와 함께 쓰면 Docker 캐시 없이) |
+
+Windows `cmd`: `scripts\build.bat`(옵션 같음). 빌드는 테스트를 돌리지 않는다. 테스트는 [5. 검증](#5-검증)을 본다.
+
+## 3. 실행
+
+| 명령 | 동작 |
+|---|---|
+| `./scripts/run.sh up` | 전체를 띄우고 준비될 때까지 기다린 뒤 주소를 보여 준다 |
+| `./scripts/run.sh up --build` | 이미지를 다시 만든 뒤 띄운다(코드를 바꿨을 때) |
+| `./scripts/run.sh status` | 서비스 상태 |
+| `./scripts/run.sh logs [서비스]` | 로그 따라 보기(Ctrl+C로 종료). 예: `logs api` |
+| `./scripts/run.sh down` | 멈추고 컨테이너를 지운다. **데이터는 남는다** |
+
+Windows `cmd`: `scripts\run.bat`(명령 같음. `.env`가 없으면 직접 만든다).
+
+띄우는 순서는 `mysql` → `migrate`(스키마 적용) → `seed`(데이터 채우기) → `api`·`admin`·`worker` → `web`이고, `mailpit`·`objectstore`가 함께 뜬다.
 
 | 주소 | 내용 |
 |---|---|
-| http://localhost:8088 | 웹(같은 출처로 `/api/v1`, `/admin` 프록시) |
+| http://localhost:8088 | 사용자 웹 |
+| http://localhost:8088/admin/login | Admin 로그인 |
+| http://localhost:8025 | Mailpit: 로컬에서 보낸 메일(가입 확인·비밀번호 재설정)이 여기로 온다 |
 | http://localhost:8080/actuator/health | api 상태 |
 | http://localhost:8081/actuator/health | admin 상태 |
-| http://localhost:8025 | Mailpit(로컬 메일함) |
 
-모든 포트는 `127.0.0.1`에만 열린다. 포트를 바꾸려면 `.env`의 `*_HOST_PORT`를 고친다.
+모든 포트는 `127.0.0.1`에만 열린다. 다른 프로그램과 겹치면 `.env`의 `*_HOST_PORT`를 바꾼다.
 
-- **데모 사용자:** 띄울 때마다 `demo-a@example.com`, `demo-b@example.com`이 없으면 만들어진다. 비밀번호는 `.env`의 `DEV_SEED_USER_PASSWORD`(무작위 생성)다.
-- **가입 메일:** 로컬에서는 Mailpit(http://localhost:8025)으로 온다.
-- `./scripts/bootstrap-dev-user.sh`: 최초 관리자 계정을 만든다(이메일·닉네임·비밀번호를 대화형으로 입력). 그 뒤 http://localhost:8088/admin/login 에서 로그인한다.
-- **관리자를 `.env`로 만들기:** `.env`의 `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NICKNAME`(2~20자), `BOOTSTRAP_ADMIN_PASSWORD`(12~128자)를 셋 다 채우면 띄울 때 관리자 계정이 만들어진다. 계정이 이미 있으면 비밀번호는 바뀌지 않는다. 비밀번호가 평문으로 남으니 로컬 전용 값만 쓴다(ADR 0009).
-- `./scripts/build.sh`: 실행 JAR과 프런트 정적 파일을 만든다(`--images`면 컨테이너 이미지).
-- `./scripts/reset-dev-data.sh`: 로컬 컨테이너와 데이터 볼륨을 모두 지운다(확인 입력 필요).
+## 4. 데이터 채우기
 
-## 검증
+띄울 때마다 `seed` 단계가 자동으로 돈다. 이미 있는 데이터는 건드리지 않으므로 여러 번 띄워도 결과가 같다. 로컬(`APP_ENV=local`)에서만 동작한다.
+
+### 자동으로 들어가는 것
+
+| 데이터 | 내용 |
+|---|---|
+| 권한·역할·그룹 | 기본 권한 27개, 역할 4개(USER·BATCH_OPERATOR·MODERATOR·ADMIN), 그룹 2개. 스키마와 함께 들어간다 |
+| 데모 사용자 2명 | `demo-a@example.com`(닉네임 데모A), `demo-b@example.com`(데모B). 일반 회원이고 이메일 확인이 끝난 상태다 |
+
+데모 사용자의 비밀번호는 `.env`의 `DEV_SEED_USER_PASSWORD`다(`dev-init.sh`가 무작위로 만든 값). 이 값을 비우면 데모 사용자를 만들지 않는다.
+
+계좌·거래·종목·포트폴리오 데모 데이터는 아직 없다. 해당 기능이 만들어지는 마일스톤(M2·M3)에서 추가된다.
+
+### 관리자 계정 만들기
+
+관리자는 자동으로 만들어지지 않는다. 둘 중 하나를 쓴다.
+
+**방법 A. `.env`에 적어 두기** — 띄울 때마다 없으면 만들어진다.
+
+```
+BOOTSTRAP_ADMIN_EMAIL=you@example.com
+BOOTSTRAP_ADMIN_NICKNAME=운영자
+BOOTSTRAP_ADMIN_PASSWORD=12자 이상의 비밀번호
+```
+
+적은 뒤 `./scripts/run.sh up`을 실행한다.
+
+- 셋 다 비우면 만들지 않는다. **일부만 채우면 `seed`가 실패해 스택이 뜨지 않는다.**
+- 닉네임은 2~20자이고 다른 사용자와 겹치면 안 된다. 비밀번호는 12~128자다.
+- 계정이 이미 있으면 관리자 그룹에 넣기만 한다. **`.env`의 비밀번호를 나중에 바꿔도 기존 계정의 비밀번호는 바뀌지 않는다.**
+- 비밀번호가 `.env`에 평문으로 남는다. 다른 곳에서 쓰는 비밀번호를 적지 않는다.
+
+**방법 B. 대화형 스크립트** — 비밀번호를 파일에 남기지 않는다. 스택이 떠 있는 상태에서 터미널로 실행한다.
+
+```bash
+./scripts/bootstrap-dev-user.sh
+```
+
+이메일·닉네임·비밀번호를 물어본다. 이미 있는 계정의 이메일을 넣으면 그 계정을 관리자로 올린다.
+
+만든 뒤 http://localhost:8088/admin/login 에서 로그인한다. 지금 Admin에는 첫 화면만 있고 운영 화면은 M5에서 추가된다.
+
+### 직접 가입해 보기
+
+1. http://localhost:8088/signup 에서 가입한다(아무 이메일 주소나 쓸 수 있다. 실제로 발송되지 않는다).
+2. http://localhost:8025 (Mailpit)에서 확인 메일을 열어 링크를 누른다.
+3. 로그인한다.
+
+### 데이터를 모두 지우고 새로 시작하기
+
+```bash
+./scripts/reset-dev-data.sh    # 확인을 위해 kharmine 을 입력해야 한다
+./scripts/run.sh up
+```
+
+로컬 DB와 객체 저장소의 데이터가 전부 지워지고, 다시 띄우면 위의 자동 데이터가 새로 들어간다. `.env`는 그대로다.
+
+## 5. 검증
 
 ```bash
 ./scripts/verify.sh             # 프런트 타입·테스트·빌드, 백엔드 단위·MySQL 통합 테스트
-./scripts/verify.sh --compose   # 위에 더해, 떠 있는 Compose 서비스 상태 확인과 브라우저 E2E(Playwright)
+./scripts/verify.sh --compose   # 위에 더해, 떠 있는 스택의 서비스 상태 확인과 브라우저 E2E(Playwright)
 ```
 
-백엔드 통합 테스트는 Testcontainers로 `mysql:9.7.4`를 띄우므로 Docker가 켜져 있어야 한다.
+- 백엔드 통합 테스트는 Testcontainers로 `mysql:9.7.4`를 띄우므로 Docker가 켜져 있어야 한다.
+- `--compose`는 스택이 떠 있어야 한다(`./scripts/run.sh up`).
 
 개별 실행:
 
 ```bash
 cd backend && ./gradlew check
 cd frontend && npm ci && npm run typecheck && npm test && npm run build
+cd frontend && npm run e2e      # 스택이 떠 있어야 한다
 ```
+
+## 6. 막혔을 때
+
+| 증상 | 확인할 것 |
+|---|---|
+| `up`이 `seed` 오류로 멈춤 | `docker compose --profile dev logs seed`. 대개 `BOOTSTRAP_ADMIN_*`를 일부만 채웠거나, 비밀번호가 12자 미만이거나, 닉네임이 겹친 경우다 |
+| `up`이 `migrate` 오류로 멈춤 | `docker compose --profile dev logs migrate`. 예전에 만든 DB 볼륨이면 `./scripts/reset-dev-data.sh`로 새로 만든다 |
+| 포트가 이미 사용 중 | `.env`의 `*_HOST_PORT`를 바꾼다 |
+| 데모 사용자로 로그인이 안 됨 | `.env`의 `DEV_SEED_USER_PASSWORD` 값을 그대로 썼는지 확인한다. 계정이 만들어진 뒤에 이 값을 바꿨다면 기존 계정에는 반영되지 않는다 |
+| 가입 메일이 안 옴 | 실제 메일함이 아니라 http://localhost:8025 로 온다 |
+| 로그인 시도가 막힘(429) | 실패 10회에 15분 제한이 걸린다. 기다리거나 `./scripts/run.sh down` 후 다시 띄운다 |
 
 ## 구조
 
 ```text
 backend/    Gradle 모듈 4개: common(라이브러리) · core(api) · admin · worker
-frontend/   React 19 + TypeScript + Vite
+frontend/   React 19 + TypeScript + Vite, e2e/는 Playwright
 docker/     로컬 컨테이너 초기화 스크립트
-scripts/    dev-init, verify, bootstrap-dev-user, reset-dev-data
+scripts/    dev-init, run, build, verify, bootstrap-dev-user, reset-dev-data, aws/
 spec/ ui/   기준 문서와 와이어프레임
 docs/       진행표, ADR, 의존성 근거, 아키텍처 요약, 테스트 결과
 ```

@@ -15,6 +15,8 @@ test("sign up, confirm by mail, log in, see own session, log out", async ({ page
   await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
 
   await page.getByRole("link", { name: "회원가입" }).click();
+  // 로그인 화면에도 이메일 칸이 있어, 화면이 바뀐 뒤에 입력한다.
+  await expect(page.getByRole("heading", { name: "회원가입" })).toBeVisible();
   await page.getByLabel("이메일").fill(email);
   await page.getByLabel("비밀번호", { exact: true }).fill(password);
   await page.getByLabel("비밀번호 확인").fill(password);

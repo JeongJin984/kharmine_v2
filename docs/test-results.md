@@ -170,3 +170,50 @@ Compose에서 수동 확인: 기존 M1 DB 위에 마이그레이션 46개까지 
 | 성능 측정(ARCH 7장) | M6 |
 | 실제 시세 제공자 | M7 |
 | `scripts/run.bat`의 실패 안내 문구 | 단독 실행 확인이 중단됨 |
+
+## 2026-12-22 M3
+
+환경은 M2와 같다. 추가로 S3 호환 컨테이너 `chrislusf/seaweedfs:4.59`(Testcontainers·Compose 같은 태그).
+
+### 실행한 명령
+
+```bash
+./scripts/run.sh up --build        # 기존 로컬 DB를 제자리에서 업그레이드(마이그레이션 20개: V0047~V0066)
+./scripts/verify.sh --compose      # 종료 코드 0 (마지막 실행)
+cd backend && ./gradlew check
+cd frontend && npx vitest run && npm run build && npx playwright test
+```
+
+### 통과
+
+- **백엔드 `./gradlew check`: 224건, 실패 0, 건너뜀 0** (common 87, core 117, admin 10, worker 10). M2의 164건은 그대로 통과한다.
+  - `PortfolioValuationTest` 14건: fixture 45/25/20/10·+5/−5/0/0(AT-19), 경계값 IN_BAND(AT-20), 목표만·보유만(AT-22), 누락(AT-26), STALE→UNVERIFIED(AT-27), ZERO_VALUE(AT-28), 미지원 종목 제외(AT-79), 합계 정확히 100(AT-18), 속성 2건(비중 합 ≈ 100, 배정 + 미배정 = 전체).
+  - `ReportRulesTest` 5건, `TagRulesTest` 3건: 목차·anchor·읽기 시간·발행 검증(AT-69·70), 태그 정규화(AT-75).
+  - `PortfolioAcceptanceIT` 25건(실제 MySQL·HTTP): AT-15, 16, 17, 18, 19, 21, 22, 23, 24, 26, 27, 28, 29, 40, 45, 58, 68, 69, 70, 77(계획 발행), 79, 80, 보관·한도·계좌 보관 시 배정 종료·점검 기록.
+  - `ReportAcceptanceIT` 8건: AT-71, 72, 73, 74, 75, 76, 77, 78.
+  - `S3ReportBodyStoreIT` 5건(SeaweedFS 컨테이너, 운영과 같은 클라이언트 설정): 저장·조회·메타데이터, 같은 키 덮어쓰기 거부, 모든 버전 삭제, 없는 파일과 저장소 장애 구분, 잘못된 자격 증명.
+  - `EmptyDatabaseMigrationIT`·`UpgradeFromPreviousSchemaIT`·`RuntimeGrantsIT`·`ArchitectureTest`: 새 테이블 포함 통과.
+- **프런트 Vitest: 32건** (M2 20건 + `SafeMarkdown.test.tsx` 7건(AT-25: 원시 HTML·script·iframe·이벤트 핸들러·`javascript:`·외부 이미지, 제목 id) + `PortfolioScreens.test.tsx` 5건). `tsc --noEmit`, `vite build` 통과.
+- **Playwright: 4건** (`auth` 2, `ledger` 1, `portfolio` 1). `portfolio.spec.ts`는 거래 입력 → 포트폴리오 → 배정 → 합계 95% 발행 거절 → 미리보기 → 발행 → 뷰어(스크립트·위험한 링크 무력화, 목차 이동) → 현재 45/25/20/10·이탈 +5/−5/0/0 → 추가 리포트 발행 → 태그 필터가 주소에 남음 → 전체 리포트·태그 관리까지 실제 스택(MySQL·worker·SeaweedFS)에서 확인한다.
+- **`verify.sh --compose`: Compose 확인 11건 OK.**
+- **변이 검사(고친 뒤 원복):** 포인터 비교 제거 → AT-40 실패 / keyset 비교를 `>=`로 → AT-76 실패 / 해시 검증 제거 → AT-77 두 건 실패. 네 건 모두 테스트가 잡았다.
+- **떠 있는 스택에서 직접 확인(프록시 경유, 데모 사용자 A):** 로그인 201 → `PORTFOLIO` 범위 갱신 202 → 총액 10,000,000 KRW, COMPLETE·FRESH·MOCK, 현재 45/25/20/10, 이탈 +5/−5/0/0, 허용 초과 2건, 스냅샷 있음. 투자 논리 리포트 200(`ETag: "plan-v1"`, `Cache-Control: no-store, private`), 리포트 목록 고정 카드 + 1건, 본문 조회 200, 비로그인 401. api·worker 로그 ERROR 0건, api 로그에 제공자 호출 0건. `report_object` 전부 ATTACHED, `PORTFOLIO_RECALCULATE` 전부 SUCCEEDED, 스케줄 3개 등록.
+
+### 실패했다가 고친 것
+
+- **버전 관리 버킷에서 삭제 후 삭제 표시가 남음**(`S3ReportBodyStoreIT`가 잡음): 버전을 모두 지운 뒤 버전 없는 삭제를 한 번 더 해서 새 삭제 표시가 생겼다. 버전을 지정한 삭제만 하도록 고쳤다.
+- **발행 실패 문구가 사라짐**(Playwright가 잡음): 저장은 되고 발행만 거절되면 초안을 다시 읽으며 폼이 새로 열려 오류가 지워졌다. 오류 문구를 폼 위에 두도록 고쳤다(계획·리포트 편집 화면 모두).
+- **현금 항목 이름이 화면과 서버에서 달랐음**(`KRW 현금` / `현금 (KRW)`): 서버 문구로 맞췄다.
+- Markdown 링크 검사·뷰어 검사의 단언이 화면의 안내 문구까지 잡은 것 두 건은 테스트 쪽을 고쳤다(렌더러 동작은 처음부터 맞았다).
+
+### 미실행
+
+| 항목 | 이유 |
+|---|---|
+| 실제 AWS S3 버킷에서의 발행·조회·삭제 | 로컬·테스트는 S3 호환 컨테이너만 쓴다(TEST 6장). 실제 버킷은 운영 전 별도 승인 환경에서 정책·암호화·퍼블릭 차단과 함께 확인한다 |
+| REPORT_STORAGE_GC를 큐 → Spring Batch 잡으로 돌리는 경로 | 정리 로직(`ReportObjects.collectGarbage`)은 AT-77·78로 확인했지만, 04:00 스케줄이 잡을 실제로 띄우는 것은 실행해 보지 않았다 |
+| 탈퇴 시 스냅샷 금액 비우기(`USER_WITHDRAWN`)·리포트 파일 정리 (AT-78의 탈퇴 부분, AT-80의 탈퇴 부분) | 탈퇴(AUTH-07) 자체가 아직 없다 |
+| 미지원 종목의 "고비중 라벨 보류"(AT-79 끝부분) | 라벨은 M4 |
+| 인쇄 레이아웃의 실제 출력 | 인쇄용 CSS는 넣었지만 브라우저 인쇄 결과를 눈으로 확인하지 않았다 |
+| 좁은 화면(360px)·키보드만으로의 조작 점검 | 따로 점검하지 않았다 |
+| `LS_SEC` 실제 시세 | M7 (운영자 키·약관 확인 필요) |

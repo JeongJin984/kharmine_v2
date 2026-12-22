@@ -3,7 +3,7 @@
 상태: `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED_MOCK`, `IMPLEMENTED`, `BLOCKED_EXTERNAL`, `DEFERRED`.
 TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `IMPLEMENTED`가 아니다. 실행 결과는 [`test-results.md`](test-results.md).
 
-최종 갱신: 2026-12-22 (M2 구현. 필수 AT 중 AT-40은 M3로 넘김, 브랜치 `m2-ledger-market`)
+최종 갱신: 2026-12-22 (M3 구현. 필수 AT 15~29, 45, 58, 68~80과 M2에서 넘긴 AT-40 포함, 브랜치 `m3-portfolio`)
 
 ## M0 저장소
 
@@ -82,9 +82,40 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | 스케줄(23:59 KST, 종목 마스터 07:30 KST, 48시간 보충) | IMPLEMENTED | `application/jobs/SchedulePlanner.java`, `persistence/jobs/JdbcScheduleStore.java`, Flyway V0039~V0041, V0046 | AT-41(동시 4회 기동 → 요청 1개, 5일 중단 뒤 2회차만 보충) | 설정 변경 화면은 M5. REPORT_STORAGE_GC·HOUSEKEEPING 스케줄은 아직 없다 |
 | 모의 시세 제공자와 장애 시나리오 10종 | IMPLEMENTED_MOCK | `integrations/marketdata/mock/MockMarketDataAdapter.java`, `resources/mock-market-data/fixture.json` | `MarketDataAcceptanceIT`, `WorkerAcceptanceIT` | SLOW_RESPONSE·DELISTED·UNKNOWN은 시나리오는 있으나 전용 인수 테스트 없음 |
 | 실연동 없는 제공자는 가짜 성공 금지 | IMPLEMENTED | `WorkerConfiguration.marketDataAdapter` | `WorkerAcceptanceIT`(LS_SEC 설정 시 시작 실패) | LS_SEC 어댑터는 M7 |
-| AT-40 이전 평가가 포인터를 후퇴시키지 못함 | DEFERRED | – | – | 평가 스냅샷·포인터가 M3에 생긴다 |
+| AT-40 이전 평가가 포인터를 후퇴시키지 못함 | IMPLEMENTED | `application/portfolio/PortfolioEvaluator`, `JdbcSnapshotStore.advanceCurrentSnapshot` | `PortfolioAcceptanceIT.at40…` | M3에서 구현 |
 | 프런트 S02 대시보드(자산 요약), S03 계좌, S14 계좌 상세·거래 입력, S04 자산, S05 거래내역, 시세 바·데모 배너 | IN_PROGRESS | `frontend/src/features/{accounts,assets,transactions}/**`, `shared/MarketBar.tsx`, `shared/format.ts` | Vitest 20건, Playwright `ledger.spec.ts` | 거래 정정 화면·계좌 삭제 화면·자산의 기관명·시장·통화 필터는 없다(API는 있음). 대시보드의 포트폴리오 카드·이탈 요약은 M3 |
 | 로컬 데모 원장(사용자 A fixture) | IMPLEMENTED | `core/.../seed/DemoLedgerSeeder.java` | `SeedProfileIT`, Compose에서 데모 A 합계 10,000,000 확인 | 사용자 B의 데이터는 없다 |
+
+## M3 포트폴리오
+
+브랜치 `m3-portfolio`. 결정은 ADR 0011. 실행 결과는 `docs/test-results.md`의 M3.
+
+| 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
+|---|---|---|---|---|
+| Flyway V0047~V0066: portfolio, plan version/target/draft, allocation, review, report_object, snapshot 3종, report·tag 6종, GC 스케줄 | IMPLEMENTED | `common/.../db/migration/V0047`~`V0066` | `EmptyDatabaseMigrationIT`, `UpgradeFromPreviousSchemaIT`, 로컬 DB에서 20개 제자리 업그레이드 | 스냅샷 중복 억제는 생성 컬럼 키(ADR 0011-7) |
+| PF-01 포트폴리오 생성·조회·이름/설명 수정·보관, 20개 한도 | IMPLEMENTED | `application/portfolio/PortfolioService`, `core/api/portfolio/PortfolioController` | `PortfolioAcceptanceIT`(archiving…, portfolioLimit…) | 한도 초과 코드 `PORTFOLIO_LIMIT_EXCEEDED`는 잠정(ADR 0011-1). 복원 없음(P0) |
+| PF-02/03 슬롯 전량 배정·해제·이동, 슬롯당 활성 배정 1개(INV-03) | IMPLEMENTED | `PortfolioService`(allocate/move/end), `persistence/portfolio/JdbcPortfolioStore`, `V0051`(생성 컬럼 UNIQUE + 복합 FK) | AT-15(동시 5회전), AT-16, AT-17 | – |
+| 계좌 보관 → 배정 종료, 해제해도 자동 복구 안 됨 (AT-35 나머지) | IMPLEMENTED | `ledger/AssetAccountService` | `PortfolioAcceptanceIT.archivingAnAccount…` | – |
+| PF-04/05 목표 비중·현재/목표/이탈/허용, PF-06/07 목표만·보유만 | IMPLEMENTED | `domain/portfolio/{TargetKey,PlanTargets,PortfolioValuation}`, `PortfolioEvaluator` | `PortfolioValuationTest`(14, 속성 2), AT-19, 20, 22 | – |
+| 누락·0·지연·미지원 종목 (SPEC 9장, INV-06·07) | IMPLEMENTED | `PortfolioValuation`, `JdbcSnapshotStore.unsupportedInstruments` | AT-26, 27, 28, 29, 79 | 미지원 표시는 `instrument_mapping_issue.status=UNSUPPORTED`를 읽는다. 그 표시를 만드는 운영자 화면은 M5 |
+| PF-10 계좌 필터는 목록만, 분모는 전체 | IMPLEMENTED | `PortfolioController.detail`(`?accountId=`) | AT-21 | – |
+| 계획 초안·불변 버전·발행(합계 정확히 100)·복원(초안에 복사) | IMPLEMENTED | `application/portfolio/PlanService` | AT-18, 23, 24 | 버전 비교 화면은 목표 표 나란히 + 이전 본문 보기 수준 |
+| 투자 논리 리포트 읽기 모델(목차·목표 표·이전/다음 버전, 시세 없음) | IMPLEMENTED | `PlanService.report`, `domain/report/ReportRules` | AT-68, 69, 70, `ReportRulesTest`(5) | – |
+| 평가 스냅샷·입력 고정·포인터 전진(INV-10), 재계산 요청 | IMPLEMENTED | `PortfolioEvaluator`, `RecalculationRequests`, `JdbcSnapshotStore`, `jobs/LightweightTaskRunner` | AT-40(+변이 검사), AT-17 | 화면 값은 저장된 입력으로 즉석 계산(ADR 0011-2). 시세 뒤 요청은 적어도 한 번(ADR 0011-3). 대량 재계산의 Spring Batch 경로는 없다 |
+| 과거 재계산은 당시 계획·배정·원장·가격, 자료 없으면 거절 | IMPLEMENTED | `PortfolioEvaluator.recalculateAt`, `LedgerStore.linesAt` | AT-45, AT-58 | 사용자 API 없음. 어드민 수동 실행(M5)이 부른다 |
+| 계좌 삭제 → 그 계좌가 든 스냅샷의 금액 비우기 | IMPLEMENTED | `AssetAccountService.delete`, `JdbcSnapshotStore.redactSnapshotsOfAccount` | AT-80 | `USER_WITHDRAWN`(탈퇴)은 AUTH-07과 함께 |
+| 점검 기록(수정 불가, 정정 연결) | IMPLEMENTED | `PortfolioHistoryService` | `PortfolioAcceptanceIT.reviewsAreAppendOnly…` | – |
+| 추가 리포트: 초안·불변 리비전 rN·당시 계획 기록·보관·삭제·100개 한도 | IMPLEMENTED | `application/report/ReportService`, `persistence/report/JdbcReportStore`, `core/api/portfolio/ReportController` | AT-71, 72, 73, 74 | – |
+| 태그: 정규화·리포트당 10·사용자당 200·이름 변경 충돌·삭제 | IMPLEMENTED | `domain/report/TagRules`, `ReportService` | AT-73, 75, `TagRulesTest`(3) | – |
+| 리포트 목록: 태그 ALL/ANY·종목·상태·포트폴리오 필터, 3개 정렬, keyset 이전/다음 | IMPLEMENTED | `JdbcReportStore.list`, `ReportController.list` | AT-76(+변이 검사) | – |
+| 본문 S3 저장: 조건부 쓰기·SHA-256·PENDING→ATTACHED·해시 검증·503 | IMPLEMENTED_MOCK | `integrations/storage/{S3ReportBodyStore,ReportStorageConfiguration,LocalReportBucket}`, `application/report/ReportObjects` | AT-77(계획·리포트 양쪽, +변이 검사), `S3ReportBodyStoreIT`(5, SeaweedFS 컨테이너) | 실제 AWS 버킷에서의 확인은 운영 전 별도 환경(TEST 6장). api 메모리 캐시(ARCH 5.1, 64MB)는 없다 |
+| REPORT_STORAGE_GC: 삭제 30일 뒤·24시간 넘은 PENDING 정리, 매일 04:00 KST | IMPLEMENTED_MOCK | `ReportObjects.collectGarbage`, `worker/batch/BatchJobsConfiguration.reportStorageGcJob`, `V0059`·`V0060` | AT-78, AT-77(PENDING 정리) | 배치 잡 자체(큐→Spring Batch→정리)를 worker 테스트로 돌려 보지는 않았다. 탈퇴 시 정리는 AUTH-07과 함께 |
+| 안전 Markdown(AT-25): 원시 HTML·script·iframe·이벤트 핸들러·`javascript:`·외부 이미지 | IMPLEMENTED | `frontend/src/shared/markdown/{SafeMarkdown,outline,ReportLayout}` | `SafeMarkdown.test.tsx`(7), Playwright `portfolio.spec.ts` | 커뮤니티(M4)도 같은 컴포넌트를 쓴다 |
+| PORTFOLIO 범위 시세 갱신, 목표만 있는 종목도 시세 대상 | IMPLEMENTED_MOCK | `MarketDataRequestService`, `JdbcMarketDataStore.allHeldInstrumentIds` | `PortfolioAcceptanceIT`(fixture가 PORTFOLIO 범위로 갱신), Compose 확인 | – |
+| `/assets?allocationStatus=`, 자산 항목의 배정 정보 (PF-09) | IMPLEMENTED | `AssetQueryService`, `MarketDataController` | AT-16 끝부분 | 자산 화면(S04)의 필터 UI는 없다. 배정 화면(S08)에서 미배정 자산을 본다 |
+| 프런트 S06 목록, S07 상세, S08 배정, S09 작성·미리보기·발행, S10 이력·점검, S15 뷰어 | IMPLEMENTED | `frontend/src/features/portfolios/**`, `api/portfolios.ts` | `PortfolioScreens.test.tsx`(5), Playwright `portfolio.spec.ts` | 평가 상세(스냅샷 한 건) 화면은 없다(API는 있음) |
+| 프런트 S16 목록, S17 작성, S18 뷰어, S19 전체, S20 태그 관리 | IMPLEMENTED | `frontend/src/features/reports/**`, `api/reports.ts` | `PortfolioScreens.test.tsx`, Playwright `portfolio.spec.ts` | S18의 "이전 리비전과 비교"는 없다(이전·다음 이동만) |
+| 로컬 데모 포트폴리오(사용자 A, 목표 40/30/20/10 + 리포트 1개), 로컬 버킷 준비 | IMPLEMENTED | `core/.../seed/{ReportBucketSeeder,DemoPortfolioSeeder}` | `SeedProfileIT`, Compose에서 45/25/20/10·+5/−5/0/0 확인 | – |
 
 ## 확인이 필요한 결정
 
@@ -94,12 +125,12 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 - ADR 0007: 인증 동작의 빈칸(이미 가입된 이메일 응답, 상태 안내 코드, 토큰 위치, 비밀번호 변경 시 세션 등)과 잠정 오류 코드 4개.
 - ADR 0008: PK를 UUIDv7 + BINARY(16) 표준 순서로 저장(문서의 `UUID_TO_BIN(uuid, 1)` 표기와 다름).
 - ADR 0010: M2 결정 중 잠정 코드 `ACCOUNT_ARCHIVED`, ADJUSTMENT의 의미(차이 기록), 음수가 되는 정정·삭제 거부.
+- ADR 0011: M3 결정 중 잠정 코드 `PORTFOLIO_LIMIT_EXCEEDED`, 상세 화면의 평가를 저장된 입력으로 즉석 계산하는 것, 시세 뒤 재계산 요청의 전달 방식, 계좌 삭제 시 배정 이력 삭제, 변경 사유 오류 코드, 멱등 재응답의 `recalculationRequestId`.
 
 ## 이후 마일스톤
 
 | 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
 |---|---|---|---|---|
-| M3 포트폴리오 | NOT_STARTED | – | AT-15~29, 45, 58, 68~80 + 속성 테스트 | – |
 | M4 커뮤니티 | NOT_STARTED | – | AT-25, 46~51 | – |
 | M5 Admin | NOT_STARTED | – | 어드민 TEST 2장 | – |
 | M6 P0 인수 | NOT_STARTED | – | 전체(57, 59, 60 포함) | – |

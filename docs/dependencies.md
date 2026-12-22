@@ -32,7 +32,7 @@
 | Testcontainers | 2.0.5 |
 
 - Batch는 `spring-boot-starter-batch-jdbc`(JDBC JobRepository). 기본 `spring-boot-starter-batch`는 메타데이터를 저장하지 않는다.
-- AWS SDK for Java 2.x(BOM 2.61.4 확인)는 리포트 저장 코드가 생기는 M3에서 추가한다. M0에는 넣지 않았다.
+- AWS SDK for Java 2.x는 M3에서 추가했다(아래 "M3에서 추가").
 
 ## 프런트 (`frontend/package.json`, 정확한 버전 고정 + `package-lock.json`)
 
@@ -72,3 +72,15 @@
 | Bouncy Castle `bcprov-jdk18on` | 1.87 | Maven Central 최신 정식. Argon2id 구현(spring-security-crypto가 요구), Boot BOM 밖 |
 | `spring-security-crypto`, `spring-boot-starter-mail`, `jackson-databind`(tools.jackson) | Boot BOM 4.2.1 | common에 추가. 버전은 BOM을 따른다 |
 | `@playwright/test` | 1.66.1 | npm 레지스트리 최신 정식. 브라우저 E2E |
+
+## M3에서 추가 (2026-12-22)
+
+| 항목 | 버전 | 근거 |
+|---|---|---|
+| AWS SDK for Java 2.x BOM (`software.amazon.awssdk:bom`) | 2.61.5 | Maven Central `maven-metadata.xml`의 release(2026-12-22 확인). 리포트 본문 저장(S3). Boot BOM 밖이라 `backend/build.gradle.kts`의 `awsSdkVersion`으로 고정 |
+| `software.amazon.awssdk:s3`, `url-connection-client` | BOM 2.61.5 | common의 `integrations.storage`만 쓴다. HTTP 클라이언트는 JDK 것 하나만 싣고 `apache-client`·`netty-nio-client`는 제외했다 |
+| `react-markdown` | 10.1.0 | npm 레지스트리 최신 정식. 원시 HTML을 해석하지 않는 Markdown 렌더러(ARCH 10장) |
+| `remark-gfm` | 4.0.1 | npm 레지스트리 최신 정식. 표·취소선 등 GFM |
+| `rehype-sanitize` | 6.0.0 | npm 레지스트리 최신 정식. 허용 목록 정화 |
+
+`npm install` 결과 알려진 취약점 0건(2026-12-22). S3 호환 테스트 컨테이너는 Compose와 같은 `chrislusf/seaweedfs:4.59`를 쓴다(`S3ReportBodyStoreIT`).

@@ -6,6 +6,9 @@ import { VerifyEmailPage } from "../features/auth/VerifyEmailPage";
 import { AccountDetailPage } from "../features/accounts/AccountDetailPage";
 import { AccountsPage } from "../features/accounts/AccountsPage";
 import { AssetsPage } from "../features/assets/AssetsPage";
+import { CommunityPage } from "../features/community/CommunityPage";
+import { NewPostPage } from "../features/community/NewPostPage";
+import { PostPage } from "../features/community/PostPage";
 import { AllocationsPage } from "../features/portfolios/AllocationsPage";
 import { HistoryPage } from "../features/portfolios/HistoryPage";
 import { PlanEditorPage } from "../features/portfolios/PlanEditorPage";
@@ -17,6 +20,7 @@ import { NewReportPage, ReportEditorPage } from "../features/reports/ReportEdito
 import { ReportViewerPage } from "../features/reports/ReportViewerPage";
 import { AllReportsPage, PortfolioReportsPage } from "../features/reports/ReportsPages";
 import { TagsPage } from "../features/reports/TagsPage";
+import { ProfileSettingsPage } from "../features/settings/ProfileSettingsPage";
 import { SecuritySettingsPage } from "../features/settings/SecuritySettingsPage";
 import { TransactionsPage } from "../features/transactions/TransactionsPage";
 import { AppLayout } from "./AppLayout";
@@ -54,6 +58,11 @@ export const routes: RouteObject[] = [
       { path: "/portfolios/:portfolioId/reports/:reportId/edit", element: <ReportEditorPage /> },
       { path: "/reports", element: <AllReportsPage /> },
       { path: "/settings/tags", element: <TagsPage /> },
+      // 커뮤니티·라벨 (S11~S13).
+      { path: "/community", element: <CommunityPage /> },
+      { path: "/community/new", element: <NewPostPage /> },
+      { path: "/community/posts/:postId", element: <PostPage /> },
+      { path: "/settings/profile", element: <ProfileSettingsPage /> },
       { path: "/settings/security", element: <SecuritySettingsPage /> },
     ],
   },

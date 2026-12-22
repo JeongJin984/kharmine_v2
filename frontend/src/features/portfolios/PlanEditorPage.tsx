@@ -137,8 +137,8 @@ function Editor({ portfolioId, detail }: { portfolioId: string; detail: Portfoli
         </p>
       )}
       <EditorForm
-      // 서버 초안이 바뀌면(저장·발행·복원) 폼을 그 내용으로 다시 연다.
-      key={`${draft.data.version}:${restore}`}
+      // 폼은 자기 상태를 스스로 지닌다. 저장·발행 실패로 다시 열리지 않는다(입력하던 내용을 덮어쓰지 않게).
+      key={`restore:${restore}`}
       portfolioId={portfolioId}
       detail={detail}
       draft={draft.data}
@@ -173,6 +173,8 @@ function EditorForm({
   const navigate = useNavigate();
   const [form, setForm] = useState(initial);
   const [dirty, setDirty] = useState(restoredFrom !== null);
+  // 서버에 마지막으로 저장된 초안(버전·합계·저장 시각). 저장할 때마다 여기만 바꾼다.
+  const [saved, setSaved] = useState(draft);
   const [tab, setTab] = useState<"EDIT" | "PREVIEW">("EDIT");
   const firstPlan = detail.portfolio.currentPlan === null;
   const change = (patch: Partial<FormState>) => {
@@ -191,9 +193,11 @@ function EditorForm({
   }, [dirty]);
 
   const save = useMutation({
-    mutationFn: () => savePlanDraft(portfolioId, draft.version, toInput(form, restoredFrom ?? undefined)),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(["plan-draft", portfolioId], saved);
+    mutationFn: () => savePlanDraft(portfolioId, saved.version, toInput(form, restoredFrom ?? undefined)),
+    onSuccess: (result) => {
+      setSaved(result);
+      setDirty(false);
+      queryClient.setQueryData(["plan-draft", portfolioId], result);
       onRestoreHandled();
     },
   });
@@ -201,8 +205,15 @@ function EditorForm({
     mutationFn: async () => {
       onPublishResult(null);
       // 편집한 내용이 있으면 먼저 저장하고, 저장된 그 초안을 발행한다.
-      const saved = dirty ? await savePlanDraft(portfolioId, draft.version, toInput(form, restoredFrom ?? undefined)) : draft;
-      return publishPlan(portfolioId, saved.version);
+      let current = saved;
+      if (dirty) {
+        current = await savePlanDraft(portfolioId, saved.version, toInput(form, restoredFrom ?? undefined));
+        // 저장까지는 됐다. 발행이 거절돼도 입력 내용과 새 버전은 그대로 둔다.
+        setSaved(current);
+        setDirty(false);
+        queryClient.setQueryData(["plan-draft", portfolioId], current);
+      }
+      return publishPlan(portfolioId, current.version);
     },
     onSuccess: async (published) => {
       await queryClient.invalidateQueries({ queryKey: ["plan-draft", portfolioId] });
@@ -210,10 +221,7 @@ function EditorForm({
       await queryClient.invalidateQueries({ queryKey: ["plans", portfolioId] });
       await navigate(`/portfolios/${portfolioId}/plans/${published.versionNumber}/report`);
     },
-    onError: (error) => {
-      onPublishResult(errorMessage(error));
-      return queryClient.invalidateQueries({ queryKey: ["plan-draft", portfolioId] });
-    },
+    onError: (error) => onPublishResult(errorMessage(error)),
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -347,7 +355,7 @@ function EditorForm({
             )}
             <p className="summary-line">
               <span>
-                저장된 초안의 합계 <strong>{formatPct(draft.targetWeightSum)}%</strong>
+                저장된 초안의 합계 <strong>{formatPct(saved.targetWeightSum)}%</strong>
               </span>
               {dirty && <span className="hint">고친 내용은 저장하면 합계에 반영됩니다.</span>}
             </p>
@@ -408,8 +416,8 @@ function EditorForm({
               발행
             </button>
             <span className="hint">
-              마지막 저장 {formatDateTime(draft.updatedAt)}
-              {draft.basePlanVersionNumber !== null && ` · 계획 v${draft.basePlanVersionNumber}에서 이어 씀`}
+              마지막 저장 {formatDateTime(saved.updatedAt)}
+              {saved.basePlanVersionNumber !== null && ` · 계획 v${saved.basePlanVersionNumber}에서 이어 씀`}
             </span>
           </div>
           <p className="hint">

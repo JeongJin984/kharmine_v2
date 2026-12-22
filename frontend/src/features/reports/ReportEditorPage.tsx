@@ -137,8 +137,8 @@ export function ReportEditorPage() {
               </p>
             )}
             <DraftForm
-            // 서버 초안이 바뀌면(저장·발행·복원) 폼을 그 내용으로 다시 연다.
-            key={`${draft.data.version}:${restore}`}
+            // 폼은 자기 상태를 스스로 지닌다. 저장·발행 실패로 다시 열리지 않는다(입력하던 내용을 덮어쓰지 않게).
+            key={`restore:${restore}`}
             portfolioId={portfolioId}
             portfolioName={detail.portfolio.name}
             report={report.data ?? null}
@@ -185,6 +185,8 @@ function DraftForm({
   const [summary, setSummary] = useState(initial.summary);
   const [body, setBody] = useState(initial.body);
   const [dirty, setDirty] = useState(restoredFrom !== null);
+  // 서버에 마지막으로 저장된 초안(버전·저장 시각).
+  const [saved, setSaved] = useState(draft);
   const [tab, setTab] = useState<"EDIT" | "PREVIEW">("EDIT");
   const edit = (setter: (value: string) => void) => (value: string) => {
     setter(value);
@@ -208,9 +210,11 @@ function DraftForm({
     baseRevisionNumber: restoredFrom ?? undefined,
   });
   const save = useMutation({
-    mutationFn: () => saveReportDraft(reportId, draft.version, input()),
-    onSuccess: async (saved) => {
-      queryClient.setQueryData(["report-draft", reportId], saved);
+    mutationFn: () => saveReportDraft(reportId, saved.version, input()),
+    onSuccess: async (result) => {
+      setSaved(result);
+      setDirty(false);
+      queryClient.setQueryData(["report-draft", reportId], result);
       await queryClient.invalidateQueries({ queryKey: REPORTS_KEY });
       onRestoreHandled();
     },
@@ -219,8 +223,15 @@ function DraftForm({
     mutationFn: async () => {
       onPublishResult(null);
       // 편집한 내용이 있으면 먼저 저장하고, 저장된 그 초안을 발행한다.
-      const saved = dirty ? await saveReportDraft(reportId, draft.version, input()) : draft;
-      return publishReport(reportId, saved.version);
+      let current = saved;
+      if (dirty) {
+        current = await saveReportDraft(reportId, saved.version, input());
+        // 저장까지는 됐다. 발행이 실패해도(저장소 장애 등) 입력 내용과 새 버전은 그대로 둔다.
+        setSaved(current);
+        setDirty(false);
+        queryClient.setQueryData(["report-draft", reportId], current);
+      }
+      return publishReport(reportId, current.version);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: REPORTS_KEY });
@@ -235,7 +246,6 @@ function DraftForm({
           ? "리포트 저장소에 연결하지 못해 발행하지 못했습니다. 초안은 그대로 남아 있습니다. 잠시 후 다시 시도해 주세요."
           : `발행하지 못했습니다. ${errorMessage(error)} 고친 내용은 초안으로 저장돼 있습니다.`,
       );
-      return queryClient.invalidateQueries({ queryKey: ["report-draft", reportId] });
     },
   });
   const submit = (event: FormEvent) => {
@@ -313,7 +323,7 @@ function DraftForm({
             <button type="button" disabled={save.isPending || publish.isPending} onClick={() => publish.mutate()}>
               발행
             </button>
-            <span className="hint">마지막 저장 {formatDateTime(draft.updatedAt)}</span>
+            <span className="hint">마지막 저장 {formatDateTime(saved.updatedAt)}</span>
           </div>
           <p className="hint">
             발행본은 고칠 수 없습니다. 고치려면 새 리비전을 발행합니다. 발행하면 지금 적용 중인 계획 버전이 함께 기록됩니다.

@@ -60,6 +60,8 @@ export function AppLayout() {
           <Link to="/transactions">거래내역</Link>
           <Link to="/portfolios">포트폴리오</Link>
           <Link to="/reports">리포트</Link>
+          <Link to="/community">커뮤니티</Link>
+          <Link to="/settings/profile">설정</Link>
           <Link to="/settings/security">보안 설정</Link>
         </nav>
         <span className="who">{me.data.nickname}</span>

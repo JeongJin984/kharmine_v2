@@ -32,6 +32,7 @@ Windows `cmd`에서는 `scripts\run.bat`, `scripts\build.bat`을 쓴다.
 - **데모 사용자:** 띄울 때마다 `demo-a@example.com`, `demo-b@example.com`이 없으면 만들어진다. 비밀번호는 `.env`의 `DEV_SEED_USER_PASSWORD`(무작위 생성)다.
 - **가입 메일:** 로컬에서는 Mailpit(http://localhost:8025)으로 온다.
 - `./scripts/bootstrap-dev-user.sh`: 최초 관리자 계정을 만든다(이메일·닉네임·비밀번호를 대화형으로 입력). 그 뒤 http://localhost:8088/admin/login 에서 로그인한다.
+- **관리자를 `.env`로 만들기:** `.env`의 `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NICKNAME`(2~20자), `BOOTSTRAP_ADMIN_PASSWORD`(12~128자)를 셋 다 채우면 띄울 때 관리자 계정이 만들어진다. 계정이 이미 있으면 비밀번호는 바뀌지 않는다. 비밀번호가 평문으로 남으니 로컬 전용 값만 쓴다(ADR 0009).
 - `./scripts/build.sh`: 실행 JAR과 프런트 정적 파일을 만든다(`--images`면 컨테이너 이미지).
 - `./scripts/reset-dev-data.sh`: 로컬 컨테이너와 데이터 볼륨을 모두 지운다(확인 입력 필요).
 

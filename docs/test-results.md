@@ -106,3 +106,10 @@ Compose에서 수동 확인(프록시 `localhost:8088` 경유): 가입 201 → �
 | OpenAPI 계약 테스트 | `docs/openapi.yaml`이 아직 없다 |
 | 재인증이 없을 때의 403 `REAUTHENTICATION_REQUIRED` | 재인증을 요구하는 동작이 아직 없다 |
 | 실제 SMTP 서버 발송 | 로컬 Mailpit으로만 확인 |
+
+### 2026-12-22 추가: `.env`로 로컬 관리자 만들기 (ADR 0009)
+
+- `./gradlew :core:test`: 50건 통과(`SeedProfileIT` 7건 포함). 다른 모듈은 다시 돌리지 않았다(변경 없음).
+- Compose 수동 확인: 값이 비어 있으면 seed가 "만들지 않음"으로 끝남(종료 코드 0) / 셋 다 주면 계정 생성 후 `/admin/login` → `/admin` 200 / 이메일만 주면 seed 종료 코드 1과 안내 문구 / seed 로그에 이메일·비밀번호 없음(검색 0건).
+- 값은 셸 환경변수로 주어 확인했다(Compose가 `.env`와 같은 방식으로 읽는다). 실제 `.env` 파일에 값을 적어 띄우는 것은 `미실행`(사용자 `.env`에 임의 값을 적지 않기 위해).
+- 고친 것: `SeedProfileIT`가 단독 실행에서 실패하던 문제(Flyway 켜기 설정이 공용 설정에 덮여, 다른 테스트가 먼저 DB를 만들어 줄 때만 통과).

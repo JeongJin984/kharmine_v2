@@ -1,20 +1,48 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { fetchAssets, listAccounts } from "../../api/ledger";
+import { useSearchParams } from "react-router";
+import { type Instrument, fetchAssets, listAccounts, searchInstruments } from "../../api/ledger";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { AssetTable, SummaryLine, assetName } from "./AssetTable";
 
-/** S04 자산: 계좌별 / 종목별 보기, 계좌 필터. 필터를 걸어도 전체 합계는 그대로 보여 준다(AT-13). */
+/**
+ * S04 자산: 계좌별 / 종목별 보기, 계좌·종목 필터. 필터를 걸어도 전체 합계는 그대로 보여 준다(AT-13).
+ * 종목 필터는 주소에 남는다: `?q=`는 상단 종목 검색에서 넘어온 검색어, `?instrumentId=`는 고른 종목.
+ */
 export function AssetsPage() {
   const [view, setView] = useState<"ACCOUNT" | "INSTRUMENT">("ACCOUNT");
   const [accountId, setAccountId] = useState("");
+  const [search, setSearch] = useSearchParams();
+  const instrumentId = search.get("instrumentId") ?? "";
+  const query = search.get("q") ?? "";
   const accounts = useQuery({ queryKey: ["accounts", "ACTIVE"], queryFn: () => listAccounts("ACTIVE") });
   const assets = useQuery({
-    queryKey: [...PRICED_DATA_KEY, "assets", view, accountId],
-    queryFn: () => fetchAssets({ view, accountId: accountId || undefined }),
+    queryKey: [...PRICED_DATA_KEY, "assets", view, accountId, instrumentId],
+    queryFn: () => fetchAssets({ view, accountId: accountId || undefined, instrumentId: instrumentId || undefined }),
   });
+  const filtering = accountId !== "" || instrumentId !== "";
+
+  const pickInstrument = (instrument: Instrument | null) => {
+    const next = new URLSearchParams(search);
+    next.delete("q");
+    if (instrument) {
+      next.set("instrumentId", instrument.id);
+    } else {
+      next.delete("instrumentId");
+    }
+    setSearch(next, { replace: true });
+  };
+  const changeQuery = (text: string) => {
+    const next = new URLSearchParams(search);
+    if (text === "") {
+      next.delete("q");
+    } else {
+      next.set("q", text);
+    }
+    setSearch(next, { replace: true });
+  };
 
   return (
     <main>
@@ -32,15 +60,24 @@ export function AssetsPage() {
             종목별
           </label>
         </fieldset>
-        <label htmlFor="asset-account-filter">계좌</label>
-        <select id="asset-account-filter" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-          <option value="">전체 계좌</option>
-          {accounts.data?.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name}
-            </option>
-          ))}
-        </select>
+        <div>
+          <label htmlFor="asset-account-filter">계좌</label>
+          <select id="asset-account-filter" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+            <option value="">전체 계좌</option>
+            {accounts.data?.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <InstrumentFilter
+          instrumentId={instrumentId}
+          instrumentLabel={instrumentLabel(instrumentId, assets.data)}
+          query={query}
+          onQuery={changeQuery}
+          onPick={pickInstrument}
+        />
       </div>
 
       {assets.isPending && <p role="status">불러오는 중…</p>}
@@ -55,9 +92,9 @@ export function AssetsPage() {
       {assets.data && (
         <>
           <SummaryLine label="전체 합계" summary={assets.data.unfilteredSummary} />
-          {accountId !== "" && (
+          {filtering && (
             <>
-              <SummaryLine label="선택한 계좌 소계" summary={assets.data.filteredSubtotal} />
+              <SummaryLine label="필터 소계" summary={assets.data.filteredSubtotal} />
               <p className="muted">일부 자산만 표시 중입니다. 전체 합계는 필터와 무관합니다.</p>
             </>
           )}
@@ -80,5 +117,75 @@ export function AssetsPage() {
         </>
       )}
     </main>
+  );
+}
+
+/** 고른 종목의 이름. 보유 중이면 응답에서 찾고, 보유가 없으면(결과 0건) 이름 없이 표시한다. */
+function instrumentLabel(instrumentId: string, data: Awaited<ReturnType<typeof fetchAssets>> | undefined): string {
+  if (instrumentId === "" || !data) {
+    return "선택한 종목";
+  }
+  const row =
+    data.items.find((item) => item.instrumentId === instrumentId) ??
+    data.instruments.find((group) => group.instrumentId === instrumentId);
+  return row ? assetName(row) : "선택한 종목";
+}
+
+function InstrumentFilter({
+  instrumentId,
+  instrumentLabel: label,
+  query,
+  onQuery,
+  onPick,
+}: {
+  instrumentId: string;
+  instrumentLabel: string;
+  query: string;
+  onQuery: (text: string) => void;
+  onPick: (instrument: Instrument | null) => void;
+}) {
+  const results = useQuery({
+    queryKey: ["instruments", query],
+    queryFn: () => searchInstruments(query),
+    enabled: instrumentId === "" && query.trim() !== "",
+  });
+  if (instrumentId !== "") {
+    return (
+      <span className="chip">
+        종목: {label}{" "}
+        <button type="button" className="link" aria-label="종목 필터 빼기" onClick={() => onPick(null)}>
+          ×
+        </button>
+      </span>
+    );
+  }
+  return (
+    <div className="instrument-filter">
+      <label htmlFor="asset-instrument-filter">종목</label>
+      <input
+        id="asset-instrument-filter"
+        type="search"
+        placeholder="종목명 · 코드"
+        value={query}
+        onChange={(event) => onQuery(event.target.value)}
+      />
+      {query.trim() !== "" && results.isError && (
+        <span className="form-error" role="alert">
+          {errorMessage(results.error)}
+        </span>
+      )}
+      {query.trim() !== "" && results.data && (
+        <ul className="choices" aria-label="종목 검색 결과">
+          {results.data.length === 0 && <li className="muted">맞는 종목이 없습니다.</li>}
+          {results.data.slice(0, 8).map((instrument) => (
+            <li key={instrument.id}>
+              <button type="button" className="link" onClick={() => onPick(instrument)}>
+                {instrument.name} ({instrument.symbol} · {instrument.market})
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

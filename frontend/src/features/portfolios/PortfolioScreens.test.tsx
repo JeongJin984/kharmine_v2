@@ -117,6 +117,38 @@ afterEach(() => {
   clearCsrfToken();
 });
 
+describe("대시보드 (S02)", () => {
+  it("보관함과 미확인 평가를 구분하고 허용 초과 항목만 펼친다", async () => {
+    const { calls } = stubApi((call) => {
+      if (call.path === "/assets") {
+        return ok({ items: [], instruments: [], unfilteredSummary: valuation() });
+      }
+      if (call.path === "/portfolios") {
+        return ok({ items: [
+          portfolio(),
+          portfolio({ portfolioId: "archived", name: "지난 계획", status: "ARCHIVED" }),
+          portfolio({ portfolioId: "stale", name: "연금", valuation: valuation({ freshness: "STALE", outOfBandCount: 0 }) }),
+          portfolio({ portfolioId: "draft", name: "현금 대기", status: "DRAFT", currentPlan: null }),
+        ] });
+      }
+      if (call.path === `/portfolios/${PORTFOLIO_ID}`) {
+        return ok({ portfolio: portfolio(), items: FIXTURE_ITEMS, holdings: [] });
+      }
+      return common(call);
+    });
+    renderAt("/");
+
+    const table = await screen.findByRole("table", { name: "이탈 요약" });
+    expect(await within(table).findByText("+5%p")).toHaveClass("up");
+    expect(within(table).getByText("-5%p")).toHaveClass("dn");
+    expect(within(table).queryByText("현금 (KRW)")).not.toBeInTheDocument();
+    expect(screen.queryByText("지난 계획")).not.toBeInTheDocument();
+    expect(screen.getByText("확인 필요")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /계획 작성/ })).toHaveAttribute("href", "/portfolios/draft/plan");
+    expect(calls.filter((call) => call.path.startsWith("/portfolios/"))).toHaveLength(1);
+  });
+});
+
 describe("포트폴리오 상세 (S07)", () => {
   it("서버가 계산한 현재·목표·이탈·허용을 그대로 보여 준다", async () => {
     const { calls } = stubApi((call) => {
@@ -140,10 +172,14 @@ describe("포트폴리오 상세 (S07)", () => {
     expect(within(x).getByText("45")).toBeInTheDocument();
     // 이탈은 %p다. +5%가 아니다.
     expect(within(x).getByText("+5%p")).toBeInTheDocument();
+    // 초과는 빨강 ▲, 미달은 파랑 ▼. 색만으로 구분하지 않도록 기호와 부호를 함께 쓴다.
+    expect(within(x).getByText("+5%p")).toHaveClass("up");
+    expect(within(x).getByText("+5%p")).toHaveTextContent("▲ +5%p");
     expect(within(x).getByText("±3%p")).toBeInTheDocument();
     expect(within(x).getByText("허용 초과")).toBeInTheDocument();
     const y = within(table).getByRole("row", { name: /가상종목 Y/ });
-    expect(within(y).getByText("-5%p")).toBeInTheDocument();
+    expect(within(y).getByText("-5%p")).toHaveClass("dn");
+    expect(within(y).getByText("-5%p")).toHaveTextContent("▼ -5%p");
     const cash = within(table).getByRole("row", { name: /현금 \(KRW\)/ });
     expect(within(cash).getByText("0%p")).toBeInTheDocument();
     expect(within(cash).getByText("범위 안")).toBeInTheDocument();

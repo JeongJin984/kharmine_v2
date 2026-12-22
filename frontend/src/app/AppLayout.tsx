@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, Outlet, useNavigate } from "react-router";
+import { type FormEvent, useState } from "react";
+import { Link, Navigate, Outlet, useMatch, useNavigate } from "react-router";
 import { logout } from "../api/auth";
 import { errorMessage } from "../features/auth/formHelpers";
 import { ME_QUERY_KEY, useMe } from "../features/auth/useMe";
+import { Brand } from "../shared/Brand";
 import { DemoPriceBanner } from "../shared/MarketBar";
 
 /**
@@ -50,26 +52,93 @@ export function AppLayout() {
     <>
       <DemoPriceBanner />
       <header className="app-header no-print">
-        <Link to="/" className="brand">
-          Kharmine
-        </Link>
-        <nav aria-label="주 메뉴">
-          <Link to="/">대시보드</Link>
-          <Link to="/accounts">계좌</Link>
-          <Link to="/assets">자산</Link>
-          <Link to="/transactions">거래내역</Link>
-          <Link to="/portfolios">포트폴리오</Link>
-          <Link to="/reports">리포트</Link>
-          <Link to="/community">커뮤니티</Link>
-          <Link to="/settings/profile">설정</Link>
-          <Link to="/settings/security">보안 설정</Link>
+        <div className="app-header-top">
+          <Brand />
+          <HeaderSearch />
+          <span className="header-spacer" />
+          <div className="who">
+            <span>{me.data.nickname} 님</span>
+            <Link to="/settings/security">보안 설정</Link>
+            <button type="button" className="link" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+              로그아웃
+            </button>
+          </div>
+        </div>
+        <nav aria-label="주 메뉴" className="main-menu">
+          <MenuLink to="/" match="/">
+            대시보드
+          </MenuLink>
+          <MenuLink to="/accounts" match="/accounts/*">
+            계좌
+          </MenuLink>
+          <MenuLink to="/assets" match="/assets">
+            자산
+          </MenuLink>
+          <MenuLink to="/transactions" match="/transactions">
+            거래내역
+          </MenuLink>
+          <MenuLink to="/portfolios" match="/portfolios/*">
+            포트폴리오
+          </MenuLink>
+          <MenuLink to="/reports" match="/reports">
+            리포트
+          </MenuLink>
+          <MenuLink to="/community" match="/community/*">
+            커뮤니티
+          </MenuLink>
+          <MenuLink to="/settings/profile" match="/settings/*">
+            설정
+          </MenuLink>
         </nav>
-        <span className="who">{me.data.nickname}</span>
-        <button type="button" className="secondary" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
-          로그아웃
-        </button>
       </header>
       <Outlet />
     </>
+  );
+}
+
+/** 상단 메뉴 항목. 지금 보고 있는 메뉴는 밑줄·굵은 글씨와 aria-current로 표시한다(색만으로 구분하지 않음). */
+function MenuLink({ to, match, children }: { to: string; match: string; children: string }) {
+  const active = useMatch(match) !== null;
+  return (
+    <Link to={to} aria-current={active ? "page" : undefined}>
+      {children}
+    </Link>
+  );
+}
+
+/**
+ * 상단 종목 검색 (ui/README 디자인 방향, [추정]). 입력한 글자를 자산 화면(S04)으로 넘기고, 거기서 종목을 골라
+ * 종목 필터를 건다. 검색은 종목 마스터 조회(GET /instruments)일 뿐 시세 제공자를 부르지 않는다.
+ */
+function HeaderSearch() {
+  const navigate = useNavigate();
+  const [text, setText] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const query = text.trim();
+    if (query === "") {
+      return;
+    }
+    setText("");
+    void navigate(`/assets?q=${encodeURIComponent(query)}`);
+  };
+  return (
+    <form role="search" className="header-search" onSubmit={submit}>
+      <label htmlFor="header-instrument-search" className="visually-hidden">
+        종목 검색
+      </label>
+      <input
+        id="header-instrument-search"
+        type="search"
+        placeholder="종목명 · 코드 검색"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button type="submit" aria-label="검색">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
+        </svg>
+      </button>
+    </form>
   );
 }

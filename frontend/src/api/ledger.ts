@@ -188,13 +188,18 @@ export async function searchInstruments(query: string): Promise<Instrument[]> {
   return page.items;
 }
 
-export function fetchAssets(params: { view?: "ACCOUNT" | "INSTRUMENT"; accountId?: string } = {}): Promise<Assets> {
+export function fetchAssets(
+  params: { view?: "ACCOUNT" | "INSTRUMENT"; accountId?: string; instrumentId?: string } = {},
+): Promise<Assets> {
   const query = new URLSearchParams();
   if (params.view) {
     query.set("view", params.view);
   }
   if (params.accountId) {
     query.set("accountId", params.accountId);
+  }
+  if (params.instrumentId) {
+    query.set("instrumentId", params.instrumentId);
   }
   const suffix = query.toString();
   return apiFetch<Assets>(`/assets${suffix ? `?${suffix}` : ""}`);

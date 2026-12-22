@@ -107,10 +107,8 @@ export function MarketBar({ scope, targetId }: { scope: RefreshScope; targetId?:
 
   return (
     <section className="market-bar" aria-label="시세 상태">
-      <span>
-        시세: {status.data ? FRESHNESS_LABEL[status.data.freshness] : "확인 중"}
-        {status.data?.priceSource === "MOCK" && " · 데모"}
-      </span>
+      <strong>시세: {status.data ? FRESHNESS_LABEL[status.data.freshness] : status.isError ? "확인 실패" : "확인 중"}</strong>
+      {status.data?.priceSource === "MOCK" && <span className="badge warning">모의 시세</span>}
       <span>마지막 갱신 {formatDateTime(status.data?.lastUpdatedAt)}</span>
       <button
         type="button"
@@ -118,6 +116,9 @@ export function MarketBar({ scope, targetId }: { scope: RefreshScope; targetId?:
         disabled={request.isPending || inProgress || cooling}
         onClick={() => request.mutate("BUTTON")}
       >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M21 4v6h-6M3 20v-6h6M21 10A9 9 0 0 0 4 8M3 14a9 9 0 0 0 17 2" />
+        </svg>
         {cooling ? `시세 갱신 (${secondsLeft}초 후)` : "시세 갱신"}
       </button>
       {progress && (

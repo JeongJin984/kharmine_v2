@@ -67,5 +67,5 @@ test("record trades in an account and see them valued with demo prices", async (
 
   // 대시보드 합계에는 현금만 남는다(매수를 지웠으므로 현금도 1,000,000으로 돌아온다).
   await page.getByRole("link", { name: "대시보드", exact: true }).click();
-  await expect(page.getByText("합계 1,000,000원")).toBeVisible();
+  await expect(page.getByRole("region", { name: "전체 자산 요약" }).getByText("1,000,000원", { exact: true })).toBeVisible();
 });

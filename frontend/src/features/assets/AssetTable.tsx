@@ -48,6 +48,7 @@ export function AssetTable({ items, showAccount }: { items: AssetItem[]; showAcc
               평가금액(KRW)
             </th>
             <th scope="col">상태</th>
+            <th scope="col">배정</th>
             <th scope="col">마지막 입력일</th>
           </tr>
         </thead>
@@ -61,12 +62,13 @@ export function AssetTable({ items, showAccount }: { items: AssetItem[]; showAcc
                 {item.kind === "CASH" ? "–" : item.price === null ? "–" : `${formatDecimal(item.price)} ${item.currency}`}
               </td>
               <td>{formatDateTime(item.priceAsOf)}</td>
-              <td className="num">{formatKrw(item.valueKrw)}</td>
+              <td className="num"><strong>{formatKrw(item.valueKrw)}</strong></td>
               <td>
                 {CALCULATION_LABEL[item.calculationStatus]}
                 {item.kind === "SECURITY" && ` · ${FRESHNESS_LABEL[item.freshness]}`}
                 {item.priceSource === "MOCK" && " · 데모"}
               </td>
+              <td>{item.portfolioName ?? "미배정"}</td>
               <td>{item.lastEntryDate ?? "–"}</td>
             </tr>
           ))}

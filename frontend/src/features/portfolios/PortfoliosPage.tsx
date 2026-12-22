@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { createPortfolio, listPortfolios } from "../../api/portfolios";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { CALCULATION_LABEL, PORTFOLIO_STATUS_LABEL, formatDateTime, formatKrw } from "../../shared/format";
@@ -68,7 +68,7 @@ export function PortfoliosPage() {
                   <td>
                     <Link to={`/portfolios/${portfolio.portfolioId}`}>{portfolio.name}</Link>
                   </td>
-                  <td>{PORTFOLIO_STATUS_LABEL[portfolio.status]}</td>
+                  <td><span className={portfolio.status === "ACTIVE" ? "badge good" : "badge"}>{PORTFOLIO_STATUS_LABEL[portfolio.status]}</span></td>
                   <td>{portfolio.currentPlan ? `v${portfolio.currentPlan.versionNumber}` : "–"}</td>
                   <td className="num">
                     {portfolio.valuation.totalValueKrw === null
@@ -90,6 +90,7 @@ export function PortfoliosPage() {
 function CreatePortfolioForm() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const create = useMutation({
@@ -104,10 +105,10 @@ function CreatePortfolioForm() {
     create.mutate();
   };
   return (
-    <form className="card form-grid" onSubmit={submit} aria-label="새 포트폴리오">
+    <form id="new" className="card form-grid create-portfolio" onSubmit={submit} aria-label="새 포트폴리오">
       <label>
         이름
-        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required />
+        <input autoFocus={hash === "#new"} value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required />
       </label>
       <label>
         설명 (선택)

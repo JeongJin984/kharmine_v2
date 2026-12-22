@@ -13,6 +13,7 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
+  const [visible, setVisible] = useState(false);
   const mutation = useMutation({
     mutationFn: () => login(email, password),
     onSuccess: async () => {
@@ -37,6 +38,7 @@ export function LoginPage() {
         <label htmlFor="login-email">이메일</label>
         <input
           id="login-email"
+          placeholder="you@example.com"
           type="email"
           autoComplete="username"
           required
@@ -44,14 +46,23 @@ export function LoginPage() {
           onChange={(event) => setEmail(event.target.value)}
         />
         <label htmlFor="login-password">비밀번호</label>
-        <input
-          id="login-password"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
+        <div className="password-field">
+          <input
+            id="login-password"
+            type={visible ? "text" : "password"}
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <button type="button" className="link" onClick={() => setVisible(!visible)}>
+            <span className="visually-hidden">{visible ? "비밀번호 숨기기" : "비밀번호 보기"}</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" /><circle cx="12" cy="12" r="3" />
+              {visible && <path d="M3 3 21 21" />}
+            </svg>
+          </button>
+        </div>
         {mutation.isError && (
           <p className="form-error" role="alert">
             {errorMessage(mutation.error)}

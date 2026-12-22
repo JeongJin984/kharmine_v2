@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearCsrfToken } from "../api/client";
@@ -50,6 +50,9 @@ function signedInHome(call: RecordedCall): Response | undefined {
   if (call.path.startsWith("/assets")) {
     return ok({ view: "ACCOUNT", valuedAt: "2026-12-21T15:05:00Z", items: [], instruments: [], filteredSubtotal: SUMMARY, unfilteredSummary: SUMMARY });
   }
+  if (call.path === "/portfolios") {
+    return ok({ items: [], nextCursor: null });
+  }
   if (call.path.startsWith("/accounts")) {
     return ok({ items: [], nextCursor: null });
   }
@@ -95,12 +98,70 @@ describe("navigation", () => {
     );
   });
 
+  it("guides a new user to their first account without empty ratios", async () => {
+    stubApi((call) => {
+      if (call.path === "/assets") {
+        const empty = { ...SUMMARY, totalValueKrw: "0", calculationStatus: "ZERO_VALUE", unknownAssetSlotIds: [] };
+        return ok({ items: [], instruments: [], unfilteredSummary: empty });
+      }
+      return signedInHome(call);
+    });
+    renderAt("/");
+
+    expect(await screen.findByRole("heading", { name: "아직 계좌가 없습니다" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /계좌 만들기/ })).toHaveAttribute("href", "/accounts");
+    expect(screen.queryByRole("region", { name: "전체 자산 요약" })).not.toBeInTheDocument();
+  });
+
   it("shows a not-found page with a way back for unknown paths", async () => {
     stubApi(notSignedIn);
     renderAt("/no-such-page");
 
     expect(await screen.findByRole("heading", { name: "페이지를 찾을 수 없습니다" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "처음으로 돌아가기" })).toHaveAttribute("href", "/");
+  });
+
+  it("marks the current menu item", async () => {
+    stubApi(signedInHome);
+    renderAt("/assets");
+
+    const menu = await screen.findByRole("navigation", { name: "주 메뉴" });
+    await waitFor(() => expect(within(menu).getByRole("link", { name: "자산" })).toHaveAttribute("aria-current", "page"));
+    expect(menu.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
+  it("sends the header stock search to the assets page and filters by the chosen stock", async () => {
+    const INSTRUMENT = {
+      id: "0193f0a0-0000-7000-8000-0000000000a1",
+      market: "KRX",
+      symbol: "005930",
+      name: "삼성전자",
+      currency: "KRW",
+      assetType: "STOCK",
+      fractionalAllowed: false,
+    };
+    const api = stubApi((call) => {
+      if (call.path.startsWith("/instruments")) {
+        return ok({ items: [INSTRUMENT], nextCursor: null });
+      }
+      return signedInHome(call);
+    });
+    const router = renderAt("/");
+
+    const search = await screen.findByRole("searchbox", { name: "종목 검색" });
+    fireEvent.change(search, { target: { value: "삼성" } });
+    fireEvent.click(within(screen.getByRole("search")).getByRole("button", { name: "검색" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/assets"));
+    expect(router.state.location.search).toBe(`?q=${encodeURIComponent("삼성")}`);
+    fireEvent.click(await screen.findByRole("button", { name: /삼성전자 \(005930/ }));
+
+    await waitFor(() =>
+      expect(api.calls.some((call) => call.path.startsWith("/assets") && call.path.includes(`instrumentId=${INSTRUMENT.id}`))).toBe(true),
+    );
+    expect(router.state.location.search).toBe(`?instrumentId=${INSTRUMENT.id}`);
+    expect(await screen.findByRole("button", { name: "종목 필터 빼기" })).toBeInTheDocument();
+    expect(screen.getByText(/필터 소계/)).toBeInTheDocument();
   });
 });
 

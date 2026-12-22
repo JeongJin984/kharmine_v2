@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { useLocation } from "react-router";
 import {
   type EntryType,
   type Instrument,
@@ -37,6 +38,7 @@ function today(): string {
  * 미리보기와 검증은 서버가 한다. 숫자는 글자 그대로 보낸다.
  */
 export function TransactionForm({ accountId, onSaved }: { accountId: string; onSaved: () => unknown }) {
+  const { hash } = useLocation();
   const [entryType, setEntryType] = useState<EntryType>("BUY");
   const [tradeDate, setTradeDate] = useState(today);
   const [instrumentQuery, setInstrumentQuery] = useState("");
@@ -130,7 +132,7 @@ export function TransactionForm({ accountId, onSaved }: { accountId: string; onS
       <div className="form-grid">
         <div>
           <label htmlFor="tx-type">유형</label>
-          <select id="tx-type" value={entryType} onChange={(event) => changeType(event.target.value as EntryType)}>
+          <select id="tx-type" autoFocus={hash === "#transaction"} value={entryType} onChange={(event) => changeType(event.target.value as EntryType)}>
             {TYPES.map((type) => (
               <option key={type} value={type}>
                 {ENTRY_TYPE_LABEL[type]}

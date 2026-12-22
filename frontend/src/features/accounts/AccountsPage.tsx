@@ -63,6 +63,7 @@ export function AccountsPage() {
                 <th scope="col">이름</th>
                 <th scope="col">기관명</th>
                 <th scope="col">메모</th>
+                <th scope="col">매수·매도 현금 반영</th>
                 <th scope="col">
                   <span className="visually-hidden">동작</span>
                 </th>
@@ -75,7 +76,8 @@ export function AccountsPage() {
                     <Link to={`/accounts/${account.id}`}>{account.name}</Link>
                   </td>
                   <td>{account.institutionLabel ?? "–"}</td>
-                  <td>{account.memo ?? "–"}</td>
+                  <td className="memo">{account.memo ?? "–"}</td>
+                  <td>{account.tradeAffectsCashDefault ? "켜짐" : "꺼짐"}</td>
                   <td>
                     <button
                       type="button"
@@ -129,19 +131,25 @@ function CreateAccountForm({ onCreated }: { onCreated: () => unknown }) {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="card narrow" aria-label="계좌 만들기">
+    <form onSubmit={onSubmit} noValidate className="card create-account" aria-label="계좌 만들기">
       <h2>계좌 만들기</h2>
-      <label htmlFor="account-name">이름 (1~40자)</label>
-      <input id="account-name" value={name} maxLength={40} required onChange={(event) => setName(event.target.value)} />
-      <label htmlFor="account-institution">기관명 (선택)</label>
-      <input
-        id="account-institution"
-        value={institutionLabel}
-        maxLength={60}
-        onChange={(event) => setInstitutionLabel(event.target.value)}
-      />
-      <label htmlFor="account-memo">메모 (선택, 계좌번호는 적지 마세요)</label>
-      <input id="account-memo" value={memo} maxLength={200} onChange={(event) => setMemo(event.target.value)} />
+      <div>
+        <label htmlFor="account-name">이름 (1~40자)</label>
+        <input id="account-name" value={name} maxLength={40} required onChange={(event) => setName(event.target.value)} />
+      </div>
+      <div>
+        <label htmlFor="account-institution">기관명 (선택)</label>
+        <input
+          id="account-institution"
+          value={institutionLabel}
+          maxLength={60}
+          onChange={(event) => setInstitutionLabel(event.target.value)}
+        />
+      </div>
+      <div>
+        <label htmlFor="account-memo">메모 (선택, 계좌번호는 적지 마세요)</label>
+        <input id="account-memo" value={memo} maxLength={200} onChange={(event) => setMemo(event.target.value)} />
+      </div>
       <label className="inline">
         <input type="checkbox" checked={tradeAffectsCash} onChange={(event) => setTradeAffectsCash(event.target.checked)} />{" "}
         매수·매도를 현금에 반영 (기본값)

@@ -10,6 +10,7 @@ import {
   updatePortfolio,
 } from "../../api/portfolios";
 import { listPortfolioReports, reportListParams } from "../../api/reports";
+import { Drift } from "../../shared/Drift";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import {
   CALCULATION_LABEL,
@@ -17,7 +18,6 @@ import {
   FRESHNESS_LABEL,
   formatDate,
   formatDateTime,
-  formatDrift,
   formatKrw,
   formatPct,
 } from "../../shared/format";
@@ -152,7 +152,9 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
                   <td className="num">{formatKrw(item.valueKrw)}</td>
                   <td className="num">{formatPct(item.targetWeightPct)}</td>
                   <td className="num">{formatPct(item.currentWeightPct)}</td>
-                  <td className="num">{formatDrift(item.driftPp)}</td>
+                  <td className="num">
+                    <Drift value={item.driftPp} />
+                  </td>
                   <td className="num">{item.tolerancePp === null ? "–" : `±${formatPct(item.tolerancePp)}%p`}</td>
                   <td>{portfolio.currentPlan ? DRIFT_LABEL[item.driftState] : "계획 없음"}</td>
                 </tr>

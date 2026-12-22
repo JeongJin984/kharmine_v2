@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('시세 현황')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('시세', '시세 현황')}"></div>
+<main th:with="s=${status}">
+    <h1>시세 현황</h1>
+    <p class="lead">시세 제공자 상태와 갱신 결과입니다. 시세 키·토큰은 서버 비밀 설정에만 있고 이 화면에는 나오지 않습니다.
+        사용자별 보유·금액과 보유자 수는 보여 주지 않습니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <nav class="tabs" aria-label="시세 화면">
+        <a th:href="@{/admin/market-data}" class="current" aria-current="page">현황</a>
+        <a th:href="@{/admin/market-data/stale}">지연·누락 종목</a>
+        <a th:href="@{/admin/market-data/unmapped}">매핑 실패</a>
+    </nav>
+
+    <p class="flash error" role="alert" th:if="${s.authFailureAt != null}">
+        <b>운영자 시세 키 인증 실패</b> · 마지막 <span th:text="${@fmt.dt(s.authFailureAt)}">–</span>.
+        재시도하지 않고 실패로 끝났습니다. 런북의 "시세 키 만료·교체" 절차로 서버 설정을 바꾸고 재시작한 뒤 실패한 작업을 재시작하세요.
+        <small>PROVIDER_AUTH_FAILED</small></p>
+
+    <section class="panel">
+        <h2>제공자</h2>
+        <table class="kv">
+            <tr><th>제공자 코드 · 모드</th><td><code th:text="${s.provider.code}">MOCK</code>
+                <span class="status" th:classappend="${s.provider.mode == 'MOCK'} ? 'st-OPEN' : 'st-ACTIVE'" th:text="${s.provider.mode}">MOCK</span>
+                <span th:if="${s.provider.mode == 'MOCK'}"> 모의 시세 — 실제 가격이 아닙니다</span></td></tr>
+            <tr><th>마지막 성공</th><td th:text="${@fmt.dts(s.provider.lastSuccessAt)}">–</td></tr>
+            <tr><th>마지막 실패</th><td th:text="${@fmt.dts(s.provider.lastFailureAt)}">–</td></tr>
+        </table>
+    </section>
+
+    <div class="summary-cards">
+        <div class="card"><div class="card-label">오늘 갱신 대상(종목·통화)</div><div class="card-value" th:text="${s.today.target}">0</div>
+            <div class="card-note" th:text="${@fmt.dt(s.todayStartedAt)} + ' 이후 · 전체+화면 갱신'">오늘</div></div>
+        <div class="card"><div class="card-label">성공</div><div class="card-value" th:text="${s.today.success}">0</div></div>
+        <div class="card"><div class="card-label">실패</div><div class="card-value" th:text="${s.today.failed}">0</div></div>
+        <div class="card"><div class="card-label">캐시·대기로 건너뜀</div><div class="card-value" th:text="${s.today.skipped}">0</div>
+            <div class="card-note" th:text="${s.today.target > 0} ? '건너뜀 비율 ' + ${#numbers.formatPercent(1.0 * s.today.skipped / s.today.target, 1, 1)} : '–'">–</div></div>
+        <div class="card"><div class="card-label">오늘 화면 갱신 요청</div><div class="card-value" th:text="${s.refresh.requests}">0</div></div>
+        <div class="card"><div class="card-label">대기열(시세 대상 묶음)</div><div class="card-value" th:text="${s.refresh.queuedTasks}">0</div>
+            <div class="card-note" th:text="${s.refresh.oldestQueuedAt != null} ? '가장 오래 기다린 작업: ' + ${@fmt.dts(s.refresh.oldestQueuedAt)} : '대기 없음'">–</div></div>
+        <a class="card" th:href="@{/admin/market-data/stale}"><div class="card-label">지연·누락 종목</div><div class="card-value" th:text="${s.staleCount}">0</div></a>
+        <a class="card" th:href="@{/admin/market-data/unmapped}"><div class="card-label">매핑 실패 종목</div><div class="card-value" th:text="${s.unmappedCount}">0</div></a>
+    </div>
+
+    <section class="panel">
+        <h2>최근 24시간 오류 코드 <span class="count">(시세·종목 마스터 작업의 시도 기준)</span></h2>
+        <table>
+            <thead><tr><th>오류 코드</th><th class="r">건수</th></tr></thead>
+            <tbody>
+            <tr th:each="e : ${s.errorsLast24h}"><td><code th:text="${e.key}">CODE</code></td><td class="r" th:text="${e.value}">0</td></tr>
+            <tr th:if="${s.errorsLast24h.isEmpty()}"><td colspan="2" class="empty">오류가 없습니다.</td></tr>
+            </tbody>
+        </table>
+        <p class="note">PROVIDER_RATE_LIMITED는 제공자 한도 초과(시도 기준), LEASE_LOST·LEASE_EXPIRED는 임대 상실(다른 워커가 이어받음)입니다.
+            사용자 갱신 버튼의 30초 제한(429)은 여기에 세지 않습니다.</p>
+    </section>
+
+    <section class="panel">
+        <h2>48시간이 지난 누락 회차 <span class="count">(자동 보충 기간 밖, 최근 14일)</span></h2>
+        <table>
+            <thead><tr><th>스케줄</th><th>회차</th></tr></thead>
+            <tbody>
+            <tr th:each="m : ${missed}"><td th:text="${m.scheduleName}">이름</td><td th:text="${@fmt.dt(m.scheduledFor)}">–</td></tr>
+            <tr th:if="${missed.isEmpty()}"><td colspan="2" class="empty">누락 회차가 없습니다.</td></tr>
+            </tbody>
+        </table>
+        <p class="note" th:unless="${missed.isEmpty()}">자동으로 채우지 않습니다. 필요하면
+            <a th:href="@{/admin/jobs/new}">수동 실행</a>에서 전체 시세 갱신을 요청하세요(과거 시점 시세는 받지 않습니다).</p>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

@@ -68,6 +68,12 @@ public interface MarketDataStore {
     /** 가격은 그대로 두고 실패 시각만 남긴다(0원으로 만들지 않는다). */
     void markPriceFailure(UUID instrumentId, Instant now);
 
+    /**
+     * 제공자가 모른다고 한 종목을 매핑 문제로 격리한다(ARCH 12.3, admin SPEC A10). 같은 문제의 OPEN 행은 하나만 둔다.
+     * 이름 유사도로 자동 연결하지 않는다. 운영자가 시세 현황 화면에서 처리한다.
+     */
+    void quarantineUnmapped(UUID providerId, UUID instrumentId, Instant now);
+
     boolean applyFx(UUID snapshotId, FxResult.Item item, ProviderRef provider, Instant fetchedAt);
 
     void markFxFailure(String currency, Instant now);

@@ -257,3 +257,35 @@ cd frontend && npx vitest run && npm run build && npx playwright test
 | 전체 API 누출 스캔 (AT-59) | M6. 커뮤니티 응답은 AT-51로 확인했다 |
 | 실제 시세(LIVE)로 계산한 라벨에 데모 표시가 없는 것 | 단위 테스트로만 확인했다. 실제 시세는 M7 |
 | 좁은 화면·키보드만으로의 조작 점검 | 따로 점검하지 않았다 |
+
+## 2026-12-22 M5
+
+환경은 M4와 같다.
+
+### 실행한 명령
+
+```bash
+cd backend && ./gradlew check
+cd frontend && npm run typecheck && npm test && npm run build
+cd frontend && npm run e2e         # 떠 있는 스택 대상. 1건 실패, 1건 건너뜀 → 아래
+cd frontend && npx playwright test e2e/ledger.spec.ts e2e/admin.spec.ts   # 고친 뒤 재실행
+```
+
+### 통과
+
+- **백엔드 `./gradlew check`: 257건, 실패 0, 건너뜀 0** (common 93, core 124, admin 25, worker 15). 어드민 필수 AT 44, 52, 61, 62와 워커 종료·중복 실행·시세 키 만료 테스트가 들어 있다.
+- **프런트 Vitest: 39건.** `tsc --noEmit`, `vite build` 통과(청크 크기 경고 있음).
+- **Playwright: 6건** (`auth` 2, `ledger` 1, `portfolio` 1, `community` 1, `admin` 1). 4건은 전체 실행에서, `ledger`·`admin`은 고친 뒤 따로 돌려 통과했다.
+
+### 실패했다가 고친 것
+
+- `ledger.spec.ts`가 대시보드의 옛 문구 `합계 1,000,000원`을 찾고 있었다(화면 디자인 변경으로 문구가 바뀜). 화면 값은 맞았다. 금액 단언은 그대로 두고 찾는 위치를 `전체 자산 요약` 영역으로 바꿨다.
+- `admin.spec.ts`는 `E2E_ADMIN_*`가 없으면 조용히 건너뛰었다. `verify.sh --compose`가 `.env`의 `BOOTSTRAP_ADMIN_*`를 넘기고, 비어 있으면 미실행이라고 알린다.
+
+### 미실행
+
+| 항목 | 이유 |
+|---|---|
+| 재시작의 브라우저 E2E | 실패 작업을 실제 스택에서 결정적으로 만들기 어렵다. AT-44는 worker 통합 테스트로 확인 |
+| Runbook의 비상 SQL | 운영 DB가 없다 |
+| Prometheus형 지표 내보내기 | 구현하지 않음(ADR 0014-13, 확인 필요) |

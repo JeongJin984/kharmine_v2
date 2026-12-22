@@ -3,7 +3,7 @@
 상태: `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED_MOCK`, `IMPLEMENTED`, `BLOCKED_EXTERNAL`, `DEFERRED`.
 TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `IMPLEMENTED`가 아니다. 실행 결과는 [`test-results.md`](test-results.md).
 
-최종 갱신: 2026-12-22 (M4 구현. 필수 AT 25, 46~51, 브랜치 `m4-community`)
+최종 갱신: 2026-12-22 (M5 구현. 필수 AT 44, 52, 61, 62, 브랜치 `m5-admin`)
 
 ## M0 저장소
 
@@ -137,6 +137,31 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | 안전 Markdown (AT-25): 커뮤니티 글·댓글도 같은 렌더러 | IMPLEMENTED | `frontend/src/shared/markdown/SafeMarkdown.tsx` | `SafeMarkdown.test.tsx`(7), `CommunityScreens.test.tsx`, Playwright `community.spec.ts` | – |
 | 프런트 S11 커뮤니티, S12 글 상세·글쓰기·신고, S13 프로필(라벨 공개·차단 목록) | IMPLEMENTED | `frontend/src/features/community/**`, `features/settings/ProfileSettingsPage.tsx`, `api/community.ts` | `CommunityScreens.test.tsx`(3), Playwright `community.spec.ts` | 닉네임 변경 화면·탈퇴 화면은 없다 |
 | 로컬 데모 글(사용자 A의 X 종목 글 + 사용자 B 댓글) | IMPLEMENTED | `core/.../seed/DemoCommunitySeeder.java` | `SeedProfileIT` | 커뮤니티에 글이 이미 있으면 넣지 않는다 |
+| 화면 디자인 방향 적용(core 증권 포털형·admin 공공기관형, ui/README 2026-12-22) | IMPLEMENTED | `frontend/src/app/{app.css,AppLayout.tsx}`, `shared/Drift.tsx`, `admin/.../templates/admin/layout.html`, `static/admin/assets/admin.css` | `App.test.tsx`(현재 메뉴 표시), `PortfolioScreens.test.tsx`(▲/▼), `AdminAcceptanceIT` | admin 좌측 메뉴는 M5. ADR 0013 |
+| 상단 종목 검색 → 자산 화면 종목 필터 | IMPLEMENTED | `AppLayout.tsx` `HeaderSearch`, `features/assets/AssetsPage.tsx` | `App.test.tsx`(검색 → 종목 선택 → `instrumentId` 필터) | ADR 0013 7번(2026-12-22 확정) |
+
+## M5 Admin
+
+브랜치 `m5-admin`. 결정은 ADR 0014(잠정 항목 있음). 실행 결과는 `docs/test-results.md`의 M5. 운영 절차는 `docs/operations-runbook.md`.
+
+| 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
+|---|---|---|---|---|
+| Thymeleaf 공통: 그룹별 좌측 메뉴(권한별 노출 = 서버 규칙), 경로 표시, 재인증(R) 흐름, 일회용 제출 토큰(동시·중복 제출 1회), 버전 충돌(V), 사유, PRG + flash(오류 코드), 404/403 화면, 위험 동작 확인 대화상자, 실행 중 화면 자동 새로고침 | IMPLEMENTED | `admin/web/support/{AdminForms,AdminLayoutAdvice,AdminFormat,AdminErrorAdvice}`, `templates/admin/layout.html`, `static/admin/assets/admin.{css,js}` | `AdminOperationsIT`(중복 토큰·CSRF·재인증), `AdminIamIT`(VERSION_CONFLICT), AT-52 메뉴, `templatesNeverOutputUnescapedText` | 재인증 뒤 폼은 다시 내야 한다(ADR 0014-1) |
+| A3 사용자 목록·상세(마스킹, 금융정보 없음), 정지·해제(R), 커뮤니티 제한 설정·해제 | IMPLEMENTED | `UserAdminController`, `application/admin/{AdminDirectory,AdminQueries}`, `persistence/admin/JdbcAdminQueries`, `CommunityModerationService` | `AdminOperationsIT`, AT-10, AT-47(제한 동작은 M4) | 이메일은 전체 일치 검색만(ADR 0014-2) |
+| A3 활성 세션(로그인됨/온라인 5분), 관리용 ID로 종료 | IMPLEMENTED | `SessionAdminController`, `JdbcAdminQueries.sessions` | `AdminOperationsIT`(원래 세션 ID 미노출, 종료 후 다음 요청 거부) | – |
+| A2 그룹·역할 화면: 생성·이름·역할 일괄 교체·멤버 일괄 교체·삭제, 역할 권한 체크박스(고정 목록), 기본 그룹·역할 보호, 사용 중 삭제 거부 | IMPLEMENTED | `IamController`, `application/iam/{IamManagementService,IamAdminStore}`, `persistence/iam/JdbcIamAdminStore` | `AdminIamIT`(AT-53 화면, 권한 즉시 반영, 보호 규칙, 버전 충돌) | 마지막 관리자 동시 제거(AT-08)는 M1 서비스 테스트. 화면에서 0명 만들기는 공유 DB라 별도 확인 안 함 |
+| A5 신고 목록·상세·처리·기각, 글·댓글 숨김·복구(내용 수정 경로 없음, 삭제된 글 복구 불가) | IMPLEMENTED | `CommunityAdminController`, `CommunityModerationService`, `persistence/community/JdbcModerationStore` | `AdminOperationsIT`(AT-46 운영자 부분, XSS 이스케이프) | – |
+| A4 감사 로그 화면(필터, keyset) | IMPLEMENTED | `AuditLogController`, `JdbcAdminQueries.auditLogs` | `AdminOperationsIT`(60건 중복·누락 없음) | – |
+| A6 작업 목록(PRICE_REFRESH 기본 숨김)·상세(요청 → task → 시도 → JobExecution, 단계는 JobRepository로 읽음) | IMPLEMENTED | `JobsController`, `BatchExecutions`, `application/jobs/{JobAdminService,JobAdminStore}`, `persistence/jobs/JdbcJobAdminStore` | `AdminBatchIT` | – |
+| A6 수동 실행(PRICE_SYNC 전체·지정, INSTRUMENT_SYNC, PORTFOLIO_RECALCULATE 현재·지정 시각, BADGE_REBUILD, dry-run 버튼 구분, R·사유, JOB_ALREADY_RUNNING·NO_ELIGIBLE_TARGETS) | IMPLEMENTED_MOCK | `JobAdminService.requestManual`, worker `BatchJobsConfiguration`(재계산·라벨 Batch 작업 추가) | `WorkerAdminOperationsIT`(AT-36 admin 경로, 라벨 재생성), `AdminBatchIT`, Playwright `admin.spec.ts` | 수동 실행 최대 시도는 3 고정(ADR 0014-6) |
+| A6 재시작(실패·중단 대상만, AT-44)·중지(협력적)·취소(시작 전), INVALID_JOB_STATE | IMPLEMENTED | `JobAdminService`, `JdbcJobQueue`(재시작 후 시도 수·요청별 최대 시도·STOP_REQUESTED), `BatchTaskLauncher.applyStopRequests`, `WorkerLoops`(2초 중지 확인) | `WorkerAdminOperationsIT`(AT-44 + 키 만료, 실행 중 중지·재시작, 동시 재시작 1회), `AdminBatchIT` | PARTIAL_FAILED 대상은 재시작 대신 새 수동 갱신(ADR 0014-7) |
+| A6 스케줄 설정·이력(사용·시각·최대 시도, config_version), 시세 설정(캐시 30~600·버튼 10~300)·이력, batch:run/batch:configure 분리 | IMPLEMENTED | `SchedulesController`, `application/jobs/{ScheduleAdminService,ScheduleAdminStore}`, `SchedulePlanner`(설정 사본을 요청에 고정) | `AdminBatchIT`(분리, 이력, VERSION_CONFLICT, 범위) | 다시 켤 때 꺼진 동안의 회차는 되살리지 않음(ADR 0014-9) |
+| A10 시세 현황(제공자·모드·마지막 성공/실패·오늘 건수·대기열·오류 코드·키 인증 실패 알림·누락 회차), 지연·누락 종목, 매핑 실패, 수동 연결·지원 안 함(R·사유·감사) | IMPLEMENTED_MOCK | `MarketDataController`, `application/marketdata/{MarketDataAdminService,MarketDataAdminStore}`, `persistence/marketdata/JdbcMarketDataAdminStore`, `PriceFetcher`(미확인 종목 격리) | AT-61, AT-62(`AdminMarketDataIT`), `WorkerAdminOperationsIT`(격리·중복 없음·dry-run 제외) | 실제 제공자 코드 검증은 M7 |
+| 운영 현황 카드(권한별: 시세 키 인증 실패·지연·매핑 실패·실패 작업·진행 중 작업·신고·온라인) | IMPLEMENTED | `AdminHomeController`, `BatchHomeCards`, `MarketDataHomeCards` | AT-52(메뉴·카드 노출) | – |
+| 운영 Runbook(A9) | IMPLEMENTED | `docs/operations-runbook.md` | – | 비상 SQL은 실제 운영 DB에서 미실행 |
+| 관찰 지표(ARCH 7장) | IN_PROGRESS | Admin 시세 현황·현황 카드에 DB 기반 지표(대기열 최장 대기, 오류 코드별 건수, 지연·누락 수 등) | – | Micrometer/Prometheus 내보내기 없음(ADR 0014-13, 확인 필요) |
+| 장애 테스트: 워커 종료(AT-42)·중복 실행(AT-38, 동시 재시작)·시세 키 만료 | IMPLEMENTED_MOCK | worker | `WorkerAcceptanceIT`(AT-42·38·키 만료), `WorkerAdminOperationsIT`(키 만료 후 재시작, 동시 재시작) | – |
+| Admin E2E(정지·그룹 멤버 변경·수동 실행) | IMPLEMENTED | `frontend/e2e/admin.spec.ts` | Playwright 1건(실제 스택) | 재시작은 결정적으로 만들기 어려워 worker 통합 테스트(AT-44)로 확인 |
 
 ## 확인이 필요한 결정
 
@@ -148,11 +173,12 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 - ADR 0010: M2 결정 중 잠정 코드 `ACCOUNT_ARCHIVED`, ADJUSTMENT의 의미(차이 기록), 음수가 되는 정정·삭제 거부.
 - ADR 0011: M3 결정 중 잠정 코드 `PORTFOLIO_LIMIT_EXCEEDED`, 상세 화면의 평가를 저장된 입력으로 즉석 계산하는 것, 시세 뒤 재계산 요청의 전달 방식, 계좌 삭제 시 배정 이력 삭제, 변경 사유 오류 코드, 멱등 재응답의 `recalculationRequestId`.
 - ADR 0012: M4 결정 중 신고 사유 코드 목록, 라벨 유효 기간 36시간, 원장·계좌 변경 시 다시 계산될 때까지 라벨 숨김, 커뮤니티 제한·남의 글 수정의 오류 코드(`FORBIDDEN` + reason), 신고·차단 횟수 제한 값, 정렬은 최신순만, 차단한 사용자 글의 직접 열람 응답.
+- ADR 0014: M5 결정 중 재인증 뒤 재제출, 사용자 검색 방식, 기본 그룹 규칙, 수동 실행 최대 시도 3 고정, 중지 결과 처리, 시세 설정 폼 경로, 관찰 지표 내보내기 보류.
 
 ## 이후 마일스톤
 
 | 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
 |---|---|---|---|---|
-| M5 Admin | NOT_STARTED | – | 어드민 TEST 2장 | – |
+| M5 Admin | IN_PROGRESS | 위 M5 표 | 어드민 TEST 2장 | 관찰 지표 내보내기만 남음(ADR 0014-13) |
 | M6 P0 인수 | NOT_STARTED | – | 전체(57, 59, 60 포함) | – |
 | M7 P1 실제 시세 | NOT_STARTED | – | 계약 테스트 | 운영자 키·약관 확인 필요(GATE-02·05) |

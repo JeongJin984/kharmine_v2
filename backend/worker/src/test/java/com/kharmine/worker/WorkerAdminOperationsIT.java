@@ -316,6 +316,36 @@ class WorkerAdminOperationsIT {
     }
 
     @Test
+    @DisplayName("제공자가 모르는 종목은 매핑 문제로 격리되고(자동 연결 없음), 검증 전용 실행은 격리하지 않는다")
+    void unknownInstrumentIsQuarantinedForManualMapping() {
+        holder();
+        UUID khz = instrument("KHZ");
+        jdbc.sql("DELETE FROM instrument_mapping_issue WHERE instrument_id = ?").param(UuidV7.toBytes(khz)).update();
+        mock.use(Scenario.UNKNOWN_INSTRUMENT);
+
+        jobAdmin.requestManual(operator, new ManualRun(JobType.PRICE_SYNC, true, List.of(), null, null, true), "검증", null);
+        assertThat(launcher.runNext()).isTrue();
+        assertThat(count("SELECT COUNT(*) FROM instrument_mapping_issue WHERE instrument_id = ?",
+                (Object) UuidV7.toBytes(khz))).isZero();
+
+        UUID real = jobAdmin.requestManual(operator,
+                new ManualRun(JobType.PRICE_SYNC, true, List.of(), null, null, false), "실제", null);
+        assertThat(launcher.runNext()).isTrue();
+        assertThat(status(real)).isEqualTo(JobStatus.PARTIAL_FAILED);
+        assertThat(count("""
+                        SELECT COUNT(*) FROM instrument_mapping_issue
+                        WHERE instrument_id = ? AND status = 'OPEN' AND issue_type = 'UNMAPPED_INSTRUMENT'
+                        """, (Object) UuidV7.toBytes(khz))).isEqualTo(1);
+        // 다음 실행에서 다시 모른다고 해도 열린 문제는 하나뿐이다.
+        UUID again = jobAdmin.requestManual(operator,
+                new ManualRun(JobType.PRICE_SYNC, true, List.of(), null, null, false), "다시", null);
+        assertThat(launcher.runNext()).isTrue();
+        assertThat(status(again)).isEqualTo(JobStatus.PARTIAL_FAILED);
+        assertThat(count("SELECT COUNT(*) FROM instrument_mapping_issue WHERE instrument_id = ? AND status = 'OPEN'",
+                (Object) UuidV7.toBytes(khz))).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("AT-36 Admin 수동 실행의 검증 전용은 가격을 바꾸지 않고, 라벨 재생성·재계산도 Spring Batch로 돈다")
     void manualRunsFromAdmin() {
         UUID user = holder();

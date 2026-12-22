@@ -84,3 +84,11 @@
 | `rehype-sanitize` | 6.0.0 | npm 레지스트리 최신 정식. 허용 목록 정화 |
 
 `npm install` 결과 알려진 취약점 0건(2026-12-22). S3 호환 테스트 컨테이너는 Compose와 같은 `chrislusf/seaweedfs:4.59`를 쓴다(`S3ReportBodyStoreIT`).
+
+## M5에서 추가 (2026-12-22)
+
+| 모듈 | 항목 | 버전 | 근거 |
+|---|---|---|---|
+| admin | `spring-boot-starter-batch-jdbc` | Boot BOM 4.2.1 (Spring Batch 6.1.1) | 실행 기록 상세의 단계별 결과를 `JobRepository`로 읽는다(admin ARCH 1장, 직접 SQL 금지). worker와 같은 스타터. admin은 Job을 정의·실행하지 않고 `spring.batch.job.enabled=false`, `initialize-schema=never` |
+
+새 외부 라이브러리는 없다. 관찰 지표 내보내기(Micrometer 레지스트리)는 추가하지 않았다(ADR 0014 13번, 확인 필요).

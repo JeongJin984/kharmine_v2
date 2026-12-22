@@ -170,3 +170,4 @@ details summary { cursor: pointer; font-weight: 700; font-size: 14px; }
 .button-row button { margin: 0; }
 button.dry-run { background: #fff; color: #7a4100; border: 2px dashed #c27a2c; }
 button.dry-run:hover { background: #fff1dd; color: #7a4100; border-color: #7a4100; }
+.st-UNSUPPORTED { color: #8e1b12; background: #fce7e4; border-color: #e09a92; }

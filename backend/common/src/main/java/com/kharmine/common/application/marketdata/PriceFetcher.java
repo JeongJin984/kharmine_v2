@@ -157,6 +157,12 @@ public class PriceFetcher {
                         }
                     }
                 }
+                if (!dryRun) {
+                    // 제공자가 모르는 종목은 매핑 문제로 격리한다(미확인 종목 → missing + 격리, ARCH 12.3).
+                    result.missing().stream()
+                            .filter(missing -> "UNKNOWN_INSTRUMENT".equals(missing.reason()))
+                            .forEach(missing -> store.quarantineUnmapped(provider.id(), missing.instrumentId(), fetchedAt));
+                }
             }
         } finally {
             if (!dryRun) {

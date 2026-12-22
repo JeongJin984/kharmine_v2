@@ -395,6 +395,22 @@ class JdbcMarketDataStore implements MarketDataStore {
         return created;
     }
 
+    @Override
+    public void quarantineUnmapped(UUID providerId, UUID instrumentId, Instant now) {
+        // 이미 지원 안 함으로 처리한 종목은 다시 열지 않는다.
+        jdbc.sql("""
+                        INSERT IGNORE INTO instrument_mapping_issue (id, created_at, updated_at, version, provider_id,
+                            issue_type, instrument_id, provider_instrument_id, candidates, status)
+                        SELECT ?, ?, ?, 0, ?, 'UNMAPPED_INSTRUMENT', ?, NULL, NULL, 'OPEN'
+                        FROM DUAL
+                        WHERE NOT EXISTS (SELECT 1 FROM instrument_mapping_issue x
+                                          WHERE x.provider_id = ? AND x.instrument_id = ? AND x.status = 'UNSUPPORTED')
+                        """)
+                .params(UuidV7.toBytes(ids.next()), utc(now), utc(now), UuidV7.toBytes(providerId),
+                        UuidV7.toBytes(instrumentId), UuidV7.toBytes(providerId), UuidV7.toBytes(instrumentId))
+                .update();
+    }
+
     private static Quote quote(ResultSet rs) throws SQLException {
         return new Quote(
                 rs.getBigDecimal(2), instant(rs, 3), PriceSource.valueOf(rs.getString(4)), nullableInstant(rs, 5),

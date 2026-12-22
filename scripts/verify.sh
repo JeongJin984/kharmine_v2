@@ -80,6 +80,12 @@ if $check_compose; then
     step "브라우저 E2E (Playwright, 떠 있는 스택 대상)"
     cd "$root/frontend"
     npx playwright install chromium >/dev/null
+    # Admin 흐름은 로컬 관리자(.env의 BOOTSTRAP_ADMIN_*)로 로그인한다. 없으면 그 테스트는 건너뛰므로 알린다.
+    export E2E_ADMIN_EMAIL="${E2E_ADMIN_EMAIL:-${BOOTSTRAP_ADMIN_EMAIL:-}}"
+    export E2E_ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD:-${BOOTSTRAP_ADMIN_PASSWORD:-}}"
+    if [ -z "$E2E_ADMIN_EMAIL" ] || [ -z "$E2E_ADMIN_PASSWORD" ]; then
+        echo "주의: BOOTSTRAP_ADMIN_*가 비어 있어 Admin E2E는 미실행입니다." >&2
+    fi
     npm run e2e
 fi
 

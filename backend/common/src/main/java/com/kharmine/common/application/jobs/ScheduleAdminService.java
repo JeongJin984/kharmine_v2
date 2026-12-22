@@ -36,14 +36,24 @@ public class ScheduleAdminService {
     public record ScheduleDetail(ScheduleRow schedule, List<ScheduleRevision> revisions) {
     }
 
+    /** 48시간 보충 기간이 지나 자동으로 채우지 못한 회차(admin SPEC A6). 운영자가 수동 시세 갱신으로 처리한다. */
+    public record MissedFiring(UUID scheduleId, String scheduleName, java.time.Instant scheduledFor) {
+    }
+
+    /** 누락 회차를 찾아보는 기간(이보다 오래된 회차는 표시하지 않는다). */
+    static final java.time.Duration MISSED_LOOKBACK = java.time.Duration.ofDays(14);
+
     private final ScheduleAdminStore store;
+    private final ScheduleStore firings;
     private final OperatorGuard guard;
     private final AuditLog audit;
     private final Ids ids;
     private final Clock clock;
 
-    public ScheduleAdminService(ScheduleAdminStore store, OperatorGuard guard, AuditLog audit, Ids ids, Clock clock) {
+    public ScheduleAdminService(
+            ScheduleAdminStore store, ScheduleStore firings, OperatorGuard guard, AuditLog audit, Ids ids, Clock clock) {
         this.store = store;
+        this.firings = firings;
         this.guard = guard;
         this.audit = audit;
         this.ids = ids;
@@ -59,6 +69,32 @@ public class ScheduleAdminService {
     public ScheduleDetail schedule(UUID scheduleId) {
         ScheduleRow row = store.schedule(scheduleId).orElseThrow(OperatorGuard::notFound);
         return new ScheduleDetail(row, store.revisions(scheduleId));
+    }
+
+    /** 켜진 스케줄의 회차 가운데 48시간이 지났는데 등록되지 않은 것(최근 14일). */
+    @Transactional(readOnly = true)
+    public List<MissedFiring> missedFirings() {
+        java.time.Instant now = clock.instant();
+        java.time.Instant cutoff = now.minus(SchedulePlanner.CATCH_UP_WINDOW);
+        List<MissedFiring> missed = new java.util.ArrayList<>();
+        for (ScheduleRow schedule : store.schedules()) {
+            if (!schedule.enabled()) {
+                continue;
+            }
+            java.time.ZoneId zone = java.time.ZoneId.of(schedule.timezone());
+            java.time.Instant from = now.minus(MISSED_LOOKBACK);
+            if (schedule.activatedAt().isAfter(from)) {
+                from = schedule.activatedAt();
+            }
+            for (java.time.LocalDate day = from.atZone(zone).toLocalDate();
+                    !day.isAfter(cutoff.atZone(zone).toLocalDate()); day = day.plusDays(1)) {
+                java.time.Instant firing = day.atTime(schedule.localRunTime()).atZone(zone).toInstant();
+                if (firing.isAfter(from) && !firing.isAfter(cutoff) && !firings.firingExists(schedule.id(), firing)) {
+                    missed.add(new MissedFiring(schedule.id(), schedule.name(), firing));
+                }
+            }
+        }
+        return missed;
     }
 
     @Transactional(readOnly = true)

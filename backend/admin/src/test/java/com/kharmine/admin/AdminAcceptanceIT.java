@@ -180,11 +180,9 @@ class AdminAcceptanceIT {
 
         // ADMIN은 운영 영역 전부에 들어갈 수 있다. 규칙에 없는 경로는 ADMIN도 거부된다(만능 분기 없음).
         for (String path : List.of("/admin/users", "/admin/sessions", "/admin/audit-logs", "/admin/community-reports",
-                "/admin/groups", "/admin/roles", "/admin/jobs", "/admin/jobs/new", "/admin/schedules")) {
+                "/admin/groups", "/admin/roles", "/admin/jobs", "/admin/jobs/new", "/admin/schedules",
+                "/admin/market-data", "/admin/market-data/stale", "/admin/market-data/unmapped")) {
             assertThat(admin.get(path).status()).as(path).isEqualTo(200);
-        }
-        for (String path : List.of("/admin/market-data")) {
-            assertThat(admin.get(path).status()).as(path).isEqualTo(404);
         }
         assertThat(admin.get("/admin/anything-else").status()).isEqualTo(403);
         assertThat(admin.get("/admin/accounts").status()).isEqualTo(403);

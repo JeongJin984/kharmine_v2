@@ -1,0 +1,157 @@
+package com.kharmine.core.api.ledger;
+
+import com.kharmine.common.application.ledger.LedgerService.TransactionInput;
+import com.kharmine.common.application.ledger.LedgerStore.AccountRow;
+import com.kharmine.common.application.ledger.LedgerStore.EntryRow;
+import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
+import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
+import com.kharmine.common.domain.ledger.AssetAccountStatus;
+import com.kharmine.common.domain.ledger.EntryType;
+import com.kharmine.common.domain.ledger.LedgerLine;
+import com.kharmine.common.domain.ledger.SlotKind;
+import com.kharmine.core.api.ApiSupport;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * 계좌·거래 API의 요청·응답 형식 (REST_API 2.2). 금액·수량은 Decimal 문자열이고, 엔티티를 그대로 내보내지 않는다.
+ * 응답에 소유자 ID를 넣지 않는다(항상 요청한 본인의 자원이다).
+ */
+final class LedgerDtos {
+
+    private LedgerDtos() {
+    }
+
+    record AccountRequest(String name, String institutionLabel, String memo, Boolean tradeAffectsCashDefault) {
+    }
+
+    record AccountResponse(
+            UUID id,
+            String name,
+            String institutionLabel,
+            String memo,
+            boolean tradeAffectsCashDefault,
+            AssetAccountStatus status,
+            int version,
+            Instant createdAt) {
+
+        static AccountResponse of(AccountRow account) {
+            return new AccountResponse(
+                    account.id(), account.name(), account.institutionLabel(), account.memo(),
+                    account.tradeAffectsCashDefault(), account.status(), account.version(), account.createdAt());
+        }
+    }
+
+    record HoldingResponse(
+            UUID assetSlotId,
+            UUID accountId,
+            SlotKind kind,
+            UUID instrumentId,
+            String symbol,
+            String instrumentName,
+            String market,
+            String currency,
+            String quantity,
+            String averageCost,
+            LocalDate lastEntryDate) {
+
+        static HoldingResponse of(HoldingRow holding) {
+            return new HoldingResponse(
+                    holding.assetSlotId(), holding.accountId(), holding.kind(), holding.instrumentId(),
+                    holding.symbol(), holding.instrumentName(), holding.venueMic(), holding.currency(),
+                    ApiSupport.decimal(holding.quantity()), ApiSupport.decimal(holding.averageCost()),
+                    holding.lastEntryDate());
+        }
+    }
+
+    record AccountDetailResponse(AccountResponse account, List<HoldingResponse> holdings, LocalDate lastEntryDate) {
+    }
+
+    record InstrumentResponse(
+            UUID id, String market, String symbol, String name, String currency, String assetType,
+            boolean fractionalAllowed) {
+
+        static InstrumentResponse of(InstrumentRow instrument) {
+            return new InstrumentResponse(
+                    instrument.id(), instrument.venueMic(), instrument.symbol(), instrument.name(),
+                    instrument.currency(), instrument.assetType(), instrument.fractionalAllowed());
+        }
+    }
+
+    /** 거래 입력·정정·미리보기 요청. 숫자는 Decimal 문자열. */
+    record TransactionRequest(
+            String accountId,
+            String entryType,
+            String tradeDate,
+            String instrumentId,
+            String currency,
+            String quantity,
+            String unitPrice,
+            String feeAmount,
+            String taxAmount,
+            String cashAmount,
+            Boolean affectsCash,
+            String adjustmentTarget,
+            String note) {
+
+        TransactionInput toInput() {
+            LedgerLine line = new LedgerLine(
+                    ApiSupport.enumValue(EntryType.class, entryType, "entryType"),
+                    ApiSupport.date(tradeDate, "tradeDate"),
+                    ApiSupport.uuid(instrumentId, "instrumentId"),
+                    currency == null ? null : currency.strip(),
+                    ApiSupport.decimal(quantity, "quantity"),
+                    ApiSupport.decimal(unitPrice, "unitPrice"),
+                    ApiSupport.decimal(feeAmount, "feeAmount"),
+                    ApiSupport.decimal(taxAmount, "taxAmount"),
+                    ApiSupport.decimal(cashAmount, "cashAmount"),
+                    false,
+                    ApiSupport.decimal(adjustmentTarget, "adjustmentTarget"),
+                    note);
+            return new TransactionInput(ApiSupport.uuid(accountId, "accountId"), line, affectsCash);
+        }
+    }
+
+    record TransactionResponse(
+            UUID entryId,
+            UUID accountId,
+            int revisionNo,
+            boolean deleted,
+            int version,
+            EntryType entryType,
+            LocalDate tradeDate,
+            UUID instrumentId,
+            String currency,
+            String quantity,
+            String unitPrice,
+            String feeAmount,
+            String taxAmount,
+            String cashAmount,
+            boolean affectsCash,
+            String adjustmentTarget,
+            String note,
+            Instant createdAt,
+            Instant revisedAt) {
+
+        static TransactionResponse of(EntryRow entry) {
+            LedgerLine line = entry.line();
+            return new TransactionResponse(
+                    entry.entryId(), entry.accountId(), entry.revisionNo(), entry.deleted(), entry.version(),
+                    line.type(), line.tradeDate(), line.instrumentId(), line.currency(),
+                    ApiSupport.decimal(line.quantity()), ApiSupport.decimal(line.unitPrice()),
+                    ApiSupport.decimal(line.feeAmount()), ApiSupport.decimal(line.taxAmount()),
+                    ApiSupport.decimal(line.cashAmount()), line.affectsCash(),
+                    ApiSupport.decimal(line.adjustmentTarget()), line.note(), entry.createdAt(), entry.revisedAt());
+        }
+    }
+
+    /** 거래 입력·정정·삭제 응답: 변경된 보유 요약과 재계산 작업 ID(대상 포트폴리오가 없으면 null). */
+    record TransactionWriteResponse(
+            TransactionResponse transaction, List<HoldingResponse> changedHoldings, UUID recalculationJobId) {
+    }
+
+    record PreviewResponse(String resultingQuantity, String resultingCash, String cashCurrency) {
+    }
+}

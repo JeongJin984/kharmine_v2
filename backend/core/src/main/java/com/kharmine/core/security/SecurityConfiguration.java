@@ -52,6 +52,15 @@ public class SecurityConfiguration {
                                 API + "/password-reset-requests",
                                 API + "/password-resets")
                         .permitAll()
+                        // 권한은 매 요청 DB에서 읽은 값으로 판정한다. 소유권은 각 유스케이스의 쿼리가 따로 검사한다.
+                        .requestMatchers(HttpMethod.GET, API + "/accounts", API + "/accounts/**", API + "/assets",
+                                API + "/asset-slots")
+                        .hasAuthority("account:read:own")
+                        .requestMatchers(API + "/accounts", API + "/accounts/**").hasAuthority("account:manage:own")
+                        .requestMatchers(HttpMethod.GET, API + "/transactions", API + "/transactions/**")
+                        .hasAuthority("transaction:read:own")
+                        .requestMatchers(API + "/transactions", API + "/transactions/**")
+                        .hasAuthority("transaction:write:own")
                         .anyRequest().authenticated())
                 // 필터 빈으로 등록하지 않고 이 체인 안에서만 돈다(보안 컨텍스트가 채워진 뒤여야 한다).
                 .addFilterBefore(

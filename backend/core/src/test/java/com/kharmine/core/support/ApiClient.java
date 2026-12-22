@@ -61,6 +61,16 @@ public final class ApiClient {
         return send("DELETE", path, null, Map.of(), true);
     }
 
+    /** CSRF 토큰과 추가 헤더(Idempotency-Key, If-Match 등)를 함께 보낸다. */
+    public Response send(String method, String path, Object body, Map<String, String> headers) {
+        return send(method, path, body, headers, true);
+    }
+
+    /** 헤더를 그대로 보낸다(CSRF 토큰을 새로 받지 않는다). 미리 받은 토큰으로 동시에 보낼 때 쓴다. */
+    public Response sendPrepared(String method, String path, Object body, Map<String, String> headers) {
+        return send(method, path, body, headers, false);
+    }
+
     /** CSRF 토큰 없이 보낸다. */
     public Response sendWithoutCsrf(String method, String path, Object body) {
         return send(method, path, body, Map.of(), false);

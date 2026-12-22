@@ -15,10 +15,13 @@ public final class ErrorMessages {
             case FORBIDDEN, CSRF_INVALID, REAUTHENTICATION_REQUIRED, EMAIL_NOT_VERIFIED, ACCOUNT_SUSPENDED ->
                 HttpStatus.FORBIDDEN;
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case LAST_IAM_ADMIN_REQUIRED, NICKNAME_CONFLICT -> HttpStatus.CONFLICT;
+            case LAST_IAM_ADMIN_REQUIRED, NICKNAME_CONFLICT, IDEMPOTENCY_KEY_REUSED, JOB_ALREADY_RUNNING,
+                    ACCOUNT_ARCHIVED ->
+                HttpStatus.CONFLICT;
             case VERSION_CONFLICT -> HttpStatus.PRECONDITION_FAILED;
             case PRECONDITION_REQUIRED -> HttpStatus.PRECONDITION_REQUIRED;
-            case TOKEN_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case TOKEN_INVALID, ACCOUNT_LIMIT_EXCEEDED, NEGATIVE_HOLDING, NO_ELIGIBLE_TARGETS ->
+                HttpStatus.UNPROCESSABLE_CONTENT;
             case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
             case PROVIDER_NOT_IMPLEMENTED -> HttpStatus.NOT_IMPLEMENTED;
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
@@ -38,6 +41,12 @@ public final class ErrorMessages {
             case RESOURCE_NOT_FOUND -> "요청한 항목을 찾을 수 없습니다.";
             case LAST_IAM_ADMIN_REQUIRED -> "권한을 관리할 수 있는 관리자가 한 명은 남아 있어야 합니다.";
             case NICKNAME_CONFLICT -> "이미 사용 중인 닉네임입니다.";
+            case IDEMPOTENCY_KEY_REUSED -> "같은 요청 키로 다른 내용을 보낼 수 없습니다.";
+            case JOB_ALREADY_RUNNING -> "같은 작업이 이미 진행 중입니다.";
+            case ACCOUNT_ARCHIVED -> "보관된 계좌에는 거래를 입력할 수 없습니다.";
+            case ACCOUNT_LIMIT_EXCEEDED -> "활성 계좌는 20개까지 만들 수 있습니다.";
+            case NEGATIVE_HOLDING -> "보유 수량보다 많이 줄일 수 없습니다.";
+            case NO_ELIGIBLE_TARGETS -> "실행할 대상이 없습니다.";
             case VERSION_CONFLICT -> "다른 곳에서 먼저 바뀌었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.";
             case PRECONDITION_REQUIRED -> "변경하려는 버전을 함께 보내야 합니다.";
             case TOKEN_INVALID -> "링크가 만료되었거나 이미 사용되었습니다. 새 메일을 요청해 주세요.";

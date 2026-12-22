@@ -4,7 +4,8 @@ package com.kharmine.common.domain.error;
  * 오류 코드 (REST_API 3장, admin WEB 3장). 마일스톤이 진행되며 해당 장의 코드를 추가한다.
  *
  * <p>표에 없는 잠정 코드: {@link #INVALID_REQUEST}, {@link #INTERNAL_ERROR} (ADR 0005),
- * {@link #NICKNAME_CONFLICT}, {@link #TOKEN_INVALID}, {@link #EMAIL_NOT_VERIFIED}, {@link #ACCOUNT_SUSPENDED} (ADR 0007).
+ * {@link #NICKNAME_CONFLICT}, {@link #TOKEN_INVALID}, {@link #EMAIL_NOT_VERIFIED}, {@link #ACCOUNT_SUSPENDED} (ADR 0007),
+ * {@link #ACCOUNT_ARCHIVED} (ADR 0010).
  */
 public enum ErrorCode {
     AUTHENTICATION_REQUIRED,
@@ -20,6 +21,12 @@ public enum ErrorCode {
     PROVIDER_NOT_IMPLEMENTED,
     INVALID_REQUEST,
     INTERNAL_ERROR,
+    ACCOUNT_LIMIT_EXCEEDED,
+    NEGATIVE_HOLDING,
+    IDEMPOTENCY_KEY_REUSED,
+    NO_ELIGIBLE_TARGETS,
+    JOB_ALREADY_RUNNING,
+    ACCOUNT_ARCHIVED,
     NICKNAME_CONFLICT,
     TOKEN_INVALID,
     EMAIL_NOT_VERIFIED,

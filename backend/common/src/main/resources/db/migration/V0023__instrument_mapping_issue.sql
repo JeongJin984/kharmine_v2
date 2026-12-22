@@ -1,0 +1,25 @@
+-- 종목 매핑 격리·수동 처리 (DB 4장, admin A10). 같은 문제의 OPEN 행은 하나만.
+CREATE TABLE instrument_mapping_issue (
+    id BINARY(16) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    version INT NOT NULL,
+    provider_id BINARY(16) NOT NULL,
+    issue_type VARCHAR(32) NOT NULL,
+    instrument_id BINARY(16) NULL,
+    provider_instrument_id VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+    candidates JSON NULL,
+    status VARCHAR(32) NOT NULL,
+    resolved_by BINARY(16) NULL,
+    resolved_at DATETIME(6) NULL,
+    open_key VARCHAR(600) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin AS (IF(status = 'OPEN',
+        CONCAT(issue_type, ':', IFNULL(HEX(instrument_id), ''), ':', IFNULL(provider_instrument_id, '')), NULL)) STORED,
+    CONSTRAINT pk_instrument_mapping_issue PRIMARY KEY (id),
+    CONSTRAINT fk_mapping_issue_provider FOREIGN KEY (provider_id) REFERENCES market_data_provider (id),
+    CONSTRAINT fk_mapping_issue_instrument FOREIGN KEY (instrument_id) REFERENCES instrument (id),
+    CONSTRAINT fk_mapping_issue_resolver FOREIGN KEY (resolved_by) REFERENCES app_user (id),
+    CONSTRAINT ck_mapping_issue_type CHECK (issue_type IN ('UNMAPPED_INSTRUMENT', 'UNKNOWN_PROVIDER_CODE', 'AMBIGUOUS')),
+    CONSTRAINT ck_mapping_issue_status CHECK (status IN ('OPEN', 'MAPPED', 'UNSUPPORTED')),
+    CONSTRAINT uq_mapping_issue_open UNIQUE (provider_id, open_key),
+    INDEX ix_mapping_issue_provider_status (provider_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

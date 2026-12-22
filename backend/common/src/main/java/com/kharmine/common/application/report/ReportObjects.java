@@ -1,6 +1,7 @@
 package com.kharmine.common.application.report;
 
 import com.kharmine.common.application.identity.OneTimeTokens;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.application.report.ReportBodyStore.ObjectAlreadyExistsException;
 import com.kharmine.common.application.report.ReportBodyStore.StorageUnavailableException;
 import com.kharmine.common.domain.error.DomainException;
@@ -83,6 +84,7 @@ public class ReportObjects {
         try {
             bodies().put(reserved.objectKey(), reserved.bytes(), reserved.sha256());
         } catch (StorageUnavailableException | ObjectAlreadyExistsException e) {
+            Telemetry.reportStorageError("put");
             throw unavailable();
         }
     }
@@ -98,8 +100,10 @@ public class ReportObjects {
         try {
             bytes = bodies().get(objectKey);
         } catch (StorageUnavailableException e) {
+            Telemetry.reportStorageError("get");
             throw unavailable();
         } catch (ReportBodyStore.ObjectMissingException e) {
+            Telemetry.reportStorageError("get");
             throw integrityFailed();
         }
         if (!sha256(bytes).equals(expectedSha256)) {
@@ -139,6 +143,7 @@ public class ReportObjects {
             try {
                 bodies().delete(objectKey);
             } catch (StorageUnavailableException | DomainException e) {
+                Telemetry.reportStorageError("delete");
                 failed++;
                 continue;
             }

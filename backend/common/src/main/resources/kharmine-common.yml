@@ -25,6 +25,9 @@ spring:
 kharmine:
   auth:
     session-absolute-timeout: ${SESSION_ABSOLUTE_TIMEOUT:12h}
+  metrics:
+    # 지표 전용 관리 포트. 비우면 열지 않는다. 외부에 공개하지 않는다 (ADR 0015).
+    port: ${METRICS_PORT:}
 
 server:
   # 신뢰한 프록시 뒤에서만 native로 바꾼다. 기본은 프록시 IP 헤더를 믿지 않는다 (SPEC 5장).
@@ -44,3 +47,12 @@ server:
         http-only: true
         same-site: lax
         secure: ${SESSION_COOKIE_SECURE:true}
+logging:
+  pattern:
+    # 응답 meta.requestId와 로그를 잇는다. 요청 밖(worker 루프)에서는 비어 있다.
+    correlation: "[%X{requestId:-}] "
+
+  level:
+    # Hibernate는 제약 위반 때 "Duplicate entry '<입력값>'"을 그대로 로그에 남긴다(이메일·닉네임 누출, AT-59).
+    # 예외 자체는 업무 오류로 바꿔 돌려주므로 이 로그는 끈다.
+    org.hibernate.orm.jdbc.error: "OFF"

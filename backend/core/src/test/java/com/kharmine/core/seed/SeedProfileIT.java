@@ -208,7 +208,7 @@ class SeedProfileIT {
 
     @Test
     void seedProfileRefusesToStartOutsideLocalOrTest() {
-        assertThatThrownBy(() -> seedApp("prod").run(args("APP_ENV=prod"))).hasRootCauseInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> seedApp("prod").run(args("APP_ENV=prod"))).isInstanceOf(IllegalStateException.class);
         assertThat(RUNS.get()).isZero();
     }
 }

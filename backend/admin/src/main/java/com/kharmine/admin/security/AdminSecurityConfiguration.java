@@ -3,6 +3,7 @@ package com.kharmine.admin.security;
 import com.kharmine.admin.web.AdminPaths;
 import com.kharmine.common.application.identity.AccountService;
 import com.kharmine.common.application.identity.SessionService;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.domain.iam.Permissions;
 import com.kharmine.common.security.AccountStateFilter;
 import com.kharmine.common.security.SessionLogin;
@@ -105,6 +106,7 @@ public class AdminSecurityConfiguration {
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/admin/login"))
                         .accessDeniedHandler((request, response, ex) -> {
+                            Telemetry.authorizationDenied();
                             request.setAttribute(
                                     AdminPaths.ERROR_CODE_ATTRIBUTE, ex instanceof CsrfException ? "CSRF_INVALID" : "FORBIDDEN");
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);

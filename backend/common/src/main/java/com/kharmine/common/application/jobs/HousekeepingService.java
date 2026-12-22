@@ -1,6 +1,7 @@
 package com.kharmine.common.application.jobs;
 
 import com.kharmine.common.application.ledger.LedgerService;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.application.support.Idempotency;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
@@ -113,6 +114,7 @@ public class HousekeepingService {
             }
         }
         if (repaired > 0) {
+            Telemetry.ledgerCacheMismatch(repaired);
             log.warn("Holding cache differed from the ledger and was rebuilt. slots={}", repaired);
         }
         return repaired;

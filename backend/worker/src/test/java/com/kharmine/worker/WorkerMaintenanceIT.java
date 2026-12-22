@@ -20,6 +20,7 @@ import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.id.UuidV7;
 import com.kharmine.common.domain.ledger.EntryType;
 import com.kharmine.common.domain.ledger.LedgerLine;
+import com.kharmine.common.integrations.metrics.MetricsServer;
 import com.kharmine.common.testsupport.KharmineMySql;
 import com.kharmine.worker.WorkerTestSupport.MutableClock;
 import com.kharmine.worker.batch.BatchTaskLauncher;
@@ -42,7 +43,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** 탈퇴 처리(ACCOUNT_DELETION)와 야간 정리(HOUSEKEEPING)가 큐 → Spring Batch로 실제로 도는지 (AT-60, ARCH 12장). */
-@SpringBootTest(properties = "kharmine.worker.loops-enabled=false")
+@SpringBootTest(properties = {"kharmine.worker.loops-enabled=false", "METRICS_PORT=0"})
 @Import(WorkerTestSupport.class)
 class WorkerMaintenanceIT {
 
@@ -83,6 +84,9 @@ class WorkerMaintenanceIT {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    MetricsServer metrics;
 
     UUID operator;
 
@@ -190,14 +194,29 @@ class WorkerMaintenanceIT {
     }
 
     @Test
+    @DisplayName("worker 지표: 작업·시세·큐 상태가 관리 포트에서 나온다")
+    void exposesOperationalMetrics() throws Exception {
+        runHousekeeping();
+        String body = java.net.http.HttpClient.newHttpClient().send(
+                java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+                        "http://127.0.0.1:" + metrics.port() + MetricsServer.PATH)).build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+        assertThat(body).contains(
+                "job_request_total{jobType=\"HOUSEKEEPING\",status=\"SUCCEEDED\"}", "job_task_duration_seconds_count",
+                "price_lag_seconds", "instruments_stale", "price_missing", "queue_oldest_age_seconds",
+                "report_object_pending");
+    }
+
+    @Test
     @DisplayName("DAILY_HOUSEKEEPING은 04:30 KST에 하루 한 번 등록된다")
     void housekeepingIsScheduledDaily() {
         // 다음 04:30 KST(19:30 UTC) 직후로 시계를 옮긴다.
         Instant today = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).toLocalDate()
                 .atTime(19, 30, 5).toInstant(ZoneOffset.UTC);
         Instant next = today.isAfter(clock.instant()) ? today : today.plus(Duration.ofDays(1));
-        jdbc.sql("UPDATE job_schedule SET last_planned_at = ? WHERE name = 'DAILY_HOUSEKEEPING'")
-                .param(utc(next.minusSeconds(60))).update();
+        // 같은 DB를 쓰는 다른 테스트가 활성화 시각을 바꿔 두었을 수 있어 둘 다 맞춘다.
+        jdbc.sql("UPDATE job_schedule SET activated_at = ?, last_planned_at = ? WHERE name = 'DAILY_HOUSEKEEPING'")
+                .params(utc(next.minusSeconds(60)), utc(next.minusSeconds(60))).update();
         clock.set(next);
         planner.planDue();
         planner.planDue();

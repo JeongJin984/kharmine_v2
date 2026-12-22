@@ -2,6 +2,7 @@ package com.kharmine.common.application.marketdata;
 
 import com.kharmine.common.application.marketdata.MarketDataStore.InstrumentTarget;
 import com.kharmine.common.application.marketdata.MarketDataStore.ProviderRef;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.marketdata.FxResult;
 import com.kharmine.common.domain.marketdata.InstrumentRef;
@@ -256,6 +257,7 @@ public class PriceFetcher {
             try {
                 return call.run();
             } catch (MarketDataException e) {
+                Telemetry.providerError(e.kind().name());
                 last = e;
                 if (e.kind() == MarketDataException.Kind.AUTH_FAILED || attempt == MAX_ATTEMPTS) {
                     throw e;

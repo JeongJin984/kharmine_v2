@@ -13,6 +13,9 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-mail")
     api("org.springframework.security:spring-security-crypto")
     api("tools.jackson.core:jackson-databind")
+    // 관찰 지표(ARCH 7장, ADR 0015). 버전은 Boot BOM.
+    api("org.springframework.boot:spring-boot-starter-micrometer-metrics")
+    implementation("io.micrometer:micrometer-registry-prometheus")
     // Argon2id 구현 (spring-security-crypto가 요구). Boot BOM 밖이라 버전을 고정한다 (docs/dependencies.md).
     implementation("org.bouncycastle:bcprov-jdk18on:${rootProject.extra["bouncyCastleVersion"]}")
     // 리포트 본문 저장(S3). Boot BOM 밖이라 AWS BOM으로 버전을 고정한다 (docs/dependencies.md).

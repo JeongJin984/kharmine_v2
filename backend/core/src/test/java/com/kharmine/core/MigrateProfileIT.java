@@ -23,6 +23,7 @@ class MigrateProfileIT {
                         "--DB_PASSWORD=" + KharmineMySql.password(),
                         "--DB_MIGRATION_USERNAME=" + KharmineMySql.username(),
                         "--DB_MIGRATION_PASSWORD=" + KharmineMySql.password(),
+                        "--APP_ENV=test",
                         "--DB_RUNTIME_USERNAME=")) {
             Integer applied = context.getBean(JdbcTemplate.class)
                     .queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class);

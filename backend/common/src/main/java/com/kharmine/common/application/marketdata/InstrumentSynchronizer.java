@@ -3,6 +3,7 @@ package com.kharmine.common.application.marketdata;
 import com.kharmine.common.application.marketdata.MarketDataStore.ProviderRef;
 import com.kharmine.common.application.marketdata.PriceFetcher.Outcome;
 import com.kharmine.common.application.marketdata.PriceFetcher.Sleeper;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.domain.marketdata.InstrumentMasterPage;
 import com.kharmine.common.domain.marketdata.MarketDataAdapter;
 import com.kharmine.common.domain.marketdata.MarketDataException;
@@ -61,6 +62,7 @@ public class InstrumentSynchronizer {
                 }
             }
         } catch (MarketDataException e) {
+            Telemetry.providerError(e.kind().name());
             return new Outcome(seen, seen, 1, 0, "PROVIDER_" + e.kind().name());
         }
         // skipped = 이미 있던 종목(새로 만들지 않은 것).

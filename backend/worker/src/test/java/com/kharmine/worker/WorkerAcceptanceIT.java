@@ -526,6 +526,7 @@ class WorkerAcceptanceIT {
         assertThatThrownBy(() -> new SpringApplicationBuilder(WorkerApplication.class)
                         // 인수로 준다. 셸에 .env가 export돼 있어도 그 값을 집어 쓰지 않게 한다.
                         .run(
+                                "--APP_ENV=test",
                                 "--MARKET_DATA_PROVIDER=LS_SEC",
                                 "--kharmine.worker.loops-enabled=false",
                                 "--DB_URL=" + KharmineMySql.jdbcUrl(),

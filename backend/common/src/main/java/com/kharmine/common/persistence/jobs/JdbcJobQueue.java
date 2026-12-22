@@ -1,6 +1,7 @@
 package com.kharmine.common.persistence.jobs;
 
 import com.kharmine.common.application.jobs.JobQueue;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.id.UuidV7;
 import java.sql.ResultSet;
@@ -241,6 +242,7 @@ class JdbcJobQueue implements JobQueue {
                 .update();
         if (updated != 1) {
             // 임대를 잃었다. 이어받은 쪽의 결과가 기준이다.
+            Telemetry.leaseLost();
             return false;
         }
         jdbc.sql("""
@@ -283,6 +285,11 @@ class JdbcJobQueue implements JobQueue {
         jdbc.sql("UPDATE job_request SET status = ?, version = version + 1, updated_at = ? WHERE id = ?")
                 .params(status, utc(now), requestId)
                 .update();
+        if (!status.equals("RUNNING") && !status.equals("STOP_REQUESTED")) {
+            Telemetry.jobRequestFinished(
+                    jdbc.sql("SELECT job_type FROM job_request WHERE id = ?").param(requestId).query(String.class).single(),
+                    status);
+        }
     }
 
     private static final String REQUEST_SELECT = """

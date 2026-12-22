@@ -8,6 +8,7 @@ import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.marketdata.PriceFetcher;
 import com.kharmine.common.application.marketdata.PriceFetcher.Outcome;
 import com.kharmine.common.application.marketdata.PriceTaskParameters;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.application.portfolio.PortfolioEvaluator;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import java.time.Clock;
@@ -57,6 +58,7 @@ public class LightweightTaskRunner {
             return false;
         }
         ClaimedTask task = claimed.get();
+        long startedAt = System.nanoTime();
         JobStatus status;
         String counts = counts(0, 0, 0, 0);
         String errorCode = null;
@@ -97,9 +99,13 @@ public class LightweightTaskRunner {
         } catch (RuntimeException e) {
             // 금융 payload나 키가 섞일 수 있어 예외 종류만 남긴다.
             log.error("Lightweight task failed. taskId={} type={}", task.taskId(), e.getClass().getName());
+            if (task.type() == JobType.PORTFOLIO_RECALCULATE) {
+                Telemetry.valuationFailed();
+            }
             status = JobStatus.FAILED;
             errorCode = "INTERNAL_ERROR";
         }
+        Telemetry.jobTaskDuration(task.type().name(), status.name(), Duration.ofNanos(System.nanoTime() - startedAt));
         queue.complete(task.taskId(), workerId, task.attemptNo(), status, counts, errorCode, clock.instant());
         return true;
     }

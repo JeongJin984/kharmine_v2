@@ -92,3 +92,10 @@
 | admin | `spring-boot-starter-batch-jdbc` | Boot BOM 4.2.1 (Spring Batch 6.1.1) | 실행 기록 상세의 단계별 결과를 `JobRepository`로 읽는다(admin ARCH 1장, 직접 SQL 금지). worker와 같은 스타터. admin은 Job을 정의·실행하지 않고 `spring.batch.job.enabled=false`, `initialize-schema=never` |
 
 새 외부 라이브러리는 없다. 관찰 지표 내보내기(Micrometer 레지스트리)는 추가하지 않았다(ADR 0014 13번, 확인 필요).
+
+## M6에서 추가
+
+| 항목 | 버전 | 근거 |
+|---|---|---|
+| `spring-boot-starter-micrometer-metrics` | Boot BOM 4.2.1 | ADR 0015-2 |
+| `micrometer-registry-prometheus` | Boot BOM 4.2.1 (Micrometer 1.17.1) | ADR 0015-2. 관리 포트는 JDK 내장 `HttpServer`로 내므로 웹 서버 의존성을 늘리지 않는다 |

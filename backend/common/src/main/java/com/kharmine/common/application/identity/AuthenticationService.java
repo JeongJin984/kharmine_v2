@@ -1,5 +1,6 @@
 package com.kharmine.common.application.identity;
 
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.identity.AccountStatus;
@@ -98,6 +99,7 @@ public class AuthenticationService {
     }
 
     private static DomainException invalidCredentials() {
+        Telemetry.authenticationFailed();
         return new DomainException(ErrorCode.INVALID_CREDENTIALS, "이메일 또는 비밀번호가 올바르지 않습니다.");
     }
 }

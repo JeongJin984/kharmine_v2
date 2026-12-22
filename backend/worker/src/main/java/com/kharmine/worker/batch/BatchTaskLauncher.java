@@ -9,9 +9,11 @@ import com.kharmine.common.application.jobs.JobQueue.JobType;
 import com.kharmine.common.application.jobs.LeaseStore;
 import com.kharmine.common.application.jobs.LightweightTaskRunner;
 import com.kharmine.common.application.marketdata.PriceFetcher;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.application.marketdata.PriceFetcher.Outcome;
 import com.kharmine.worker.WorkerConfiguration.WorkerIdentity;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -103,6 +105,7 @@ public class BatchTaskLauncher {
             return false;
         }
 
+        long startedAt = System.nanoTime();
         JobStatus status;
         String counts = LightweightTaskRunner.counts(0, 0, 0, 0);
         String errorCode = null;
@@ -145,6 +148,10 @@ public class BatchTaskLauncher {
             errorCode = "BATCH_ERROR";
         } finally {
             running.clear(task.taskId());
+        }
+        Telemetry.jobTaskDuration(task.type().name(), status.name(), Duration.ofNanos(System.nanoTime() - startedAt));
+        if (task.type() == JobType.PORTFOLIO_RECALCULATE && status == JobStatus.FAILED) {
+            Telemetry.valuationFailed();
         }
         queue.complete(task.taskId(), workerId, task.attemptNo(), status, counts, errorCode, clock.instant());
         if (task.type() == JobType.PRICE_SYNC && !queue.hasUnfinishedTasks(task.requestId())) {

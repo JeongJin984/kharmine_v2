@@ -47,5 +47,7 @@ public final class KharmineMySql {
         registry.add("spring.datasource.username", KharmineMySql::username);
         registry.add("spring.datasource.password", KharmineMySql::password);
         registry.add("spring.flyway.enabled", () -> "true");
+        // 시작 검사(ProductionReadinessGuard)는 APP_ENV가 없으면 막는다.
+        registry.add("APP_ENV", () -> "test");
     }
 }

@@ -2,6 +2,7 @@ package com.kharmine.core.security;
 
 import com.kharmine.common.application.identity.AccountService;
 import com.kharmine.common.application.identity.SessionService;
+import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.security.AccountStateFilter;
 import com.kharmine.core.web.ApiErrorWriter;
@@ -92,10 +93,13 @@ public class SecurityConfiguration {
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, ex) ->
                                 errors.write(request, response, ErrorCode.AUTHENTICATION_REQUIRED))
-                        .accessDeniedHandler((request, response, ex) -> errors.write(
-                                request,
-                                response,
-                                ex instanceof CsrfException ? ErrorCode.CSRF_INVALID : ErrorCode.FORBIDDEN)));
+                        .accessDeniedHandler((request, response, ex) -> {
+                            Telemetry.authorizationDenied();
+                            errors.write(
+                                    request,
+                                    response,
+                                    ex instanceof CsrfException ? ErrorCode.CSRF_INVALID : ErrorCode.FORBIDDEN);
+                        }));
         return http.build();
     }
 }

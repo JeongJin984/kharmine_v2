@@ -13,6 +13,8 @@ import com.kharmine.common.application.marketdata.PriceFetcher;
 import com.kharmine.common.application.marketdata.PriceFetcher.Sleeper;
 import com.kharmine.common.application.marketdata.ProviderRateLimiter;
 import com.kharmine.common.application.support.Ids;
+import com.kharmine.common.domain.valuation.AssetValuation;
+import com.kharmine.common.persistence.jobs.OperationalGauges;
 import com.kharmine.common.domain.marketdata.MarketDataAdapter;
 import com.kharmine.common.integrations.marketdata.mock.MockMarketDataAdapter;
 import java.time.Clock;
@@ -21,6 +23,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -84,6 +87,12 @@ public class WorkerConfiguration {
             JobQueue queue, PriceFetcher fetcher, PortfolioEvaluator evaluator, RecalculationRequests recalculations,
             BadgeService badges, Clock clock, WorkerIdentity identity) {
         return new LightweightTaskRunner(queue, fetcher, evaluator, recalculations, badges, clock, identity.id());
+    }
+
+    /** DB 상태 지표는 worker 하나만 낸다. */
+    @Bean
+    OperationalGauges operationalGauges(JdbcClient jdbc, Clock clock) {
+        return new OperationalGauges(jdbc, clock, AssetValuation.FRESH_WINDOW);
     }
 
     @Bean

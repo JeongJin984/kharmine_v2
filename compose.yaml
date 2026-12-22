@@ -16,6 +16,9 @@ x-backend-env: &backend-env
   MAIL_FROM: ${MAIL_FROM:-no-reply@kharmine.invalid}
   # web(nginx)이 붙여 주는 X-Forwarded-For만 믿는다. api·admin 포트는 localhost에만 열려 있다.
   FORWARD_HEADERS_STRATEGY: native
+  # 시세 제공자. M0~M6은 MOCK만 쓴다. 실제 제공자 키는 비밀 저장소 참조로만 주입한다.
+  MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-MOCK}
+  BATCH_SCHEDULER_ENABLED: ${BATCH_SCHEDULER_ENABLED:-true}
 
 x-backend-build: &backend-build
   context: ./backend

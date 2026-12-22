@@ -113,3 +113,60 @@ Compose에서 수동 확인(프록시 `localhost:8088` 경유): 가입 201 → �
 - Compose 수동 확인: 값이 비어 있으면 seed가 "만들지 않음"으로 끝남(종료 코드 0) / 셋 다 주면 계정 생성 후 `/admin/login` → `/admin` 200 / 이메일만 주면 seed 종료 코드 1과 안내 문구 / seed 로그에 이메일·비밀번호 없음(검색 0건).
 - 값은 셸 환경변수로 주어 확인했다(Compose가 `.env`와 같은 방식으로 읽는다). 실제 `.env` 파일에 값을 적어 띄우는 것은 `미실행`(사용자 `.env`에 임의 값을 적지 않기 위해).
 - 고친 것: `SeedProfileIT`가 단독 실행에서 실패하던 문제(Flyway 켜기 설정이 공용 설정에 덮여, 다른 테스트가 먼저 DB를 만들어 줄 때만 통과).
+
+## 2026-12-22 M2
+
+환경은 M1과 같다.
+
+### 실행한 명령
+
+```bash
+./scripts/run.sh up --build
+./scripts/verify.sh --compose      # 종료 코드 0 (마지막 실행)
+cd backend && ./gradlew check      # .env를 셸에 export한 상태로도 실행해 통과 확인
+```
+
+### 통과
+
+| 대상 | 테스트 | 건수 |
+|---|---|---:|
+| common 단위 | `LedgerMathTest`, `AssetValuationTest`, `IdentityRulesTest`, `DecimalPolicyTest` | 48 |
+| common 구조·통합 | `ArchitectureTest`, `EmptyDatabaseMigrationIT`, `UpgradeFromPreviousSchemaIT`, `RuntimeGrantsIT` | 12 |
+| core 통합(실제 HTTP) | `LedgerAcceptanceIT`(AT-12, 30~35, 54, 05·06) | 9 |
+| core 통합 | `LedgerRulesIT` | 9 |
+| core 통합 | `MarketDataAcceptanceIT`(AT-11, 13, 14, 37, 39, 42, 55, 56, 63~67) | 15 |
+| core 통합 | 인증·IAM·seed·경계(M0·M1 것 + seed 데모 원장) | 51 |
+| admin 통합 | `AdminAcceptanceIT` | 10 |
+| worker 통합(Spring Batch) | `WorkerAcceptanceIT`(AT-36, 38, 41, 42, 43), `BatchJdbcJobRepositoryIT` | 10 |
+| frontend | `client.test.ts`, `App.test.tsx`, `format.test.ts` | 20 |
+| 브라우저 E2E | `auth.spec.ts`(2), `ledger.spec.ts`(1) | 3 |
+
+백엔드 164건, 프런트 20건, E2E 3건. 실패·건너뜀 0. `npm audit`: 취약점 0. Compose 확인 11개 모두 ok.
+
+**필수 AT:** 11~14, 30~39, 41~43, 54~56, 63~67 통과. **AT-40은 미실행**(평가 스냅샷·포인터가 M3에 생김). M1에서 부분이던 AT-06은 이번에 요청으로 검증했다(관리자가 남의 계좌·거래를 요청 → 404).
+
+Compose에서 수동 확인: 기존 M1 DB 위에 마이그레이션 46개까지 올라감(빈 DB가 아닌 업그레이드). seed가 데모 A의 계좌 2개·거래 5건을 만듦. 데모 A로 로그인해 시세 갱신을 요청하면 2초 안에 DONE이 되고 전체 합계 10,000,000 KRW, `priceSource=MOCK`, 최신성 FRESH. api 로그에 제공자 호출·키 흔적 없음(검색 0건), worker ERROR 0건. api·admin만 다시 만든 뒤에도 web 프록시가 401·200을 정상 응답.
+
+### 실패했다가 고친 것
+
+- **멱등키 동시 요청 교착(AT-54):** 없는 키를 먼저 DELETE한 뒤 INSERT하는 순서 때문에 동시 요청 6건 중 5건이 교착으로 500. INSERT IGNORE 한 문장 + 공유 잠금 읽기로 바꿈.
+- **저장 시각 반올림:** DATETIME(6)이 나노초를 반올림해 방금 받은 가격이 "평가 시각보다 미래"로 판정돼 평가에서 빠짐. 모든 저장 시각을 마이크로초로 잘라 저장.
+- **큐 claim이 다른 대상까지 잠금(AT-65):** 정렬이 들어간 `FOR UPDATE SKIP LOCKED`가 훑은 행을 전부 잠가 두 번째 워커가 아무것도 못 가져감. 후보를 고른 뒤 기본키로 하나씩 잠그도록 바꿈.
+- **같은 종목에 유효한 제공자 매핑이 둘이면 두 번 받음:** 대상 조회가 종목당 한 줄만 돌려주도록 고침(테스트 fixture와 seed가 같은 종목을 각각 매핑하면서 드러남).
+- **테스트가 셸 환경변수에 영향받음:** `.env`를 export한 셸에서 돌리면 seed·migrate·worker 테스트 일부가 그 DB 계정으로 접속하려다 실패. 접속 정보를 실행 인수로 주도록 고침.
+- **web 프록시 502:** api·admin 컨테이너를 다시 만들면 nginx가 예전 주소로 보내 502. Docker 내부 DNS로 다시 찾게 고침.
+- **E2E 가정 오류:** 새 사용자의 보유가 처음엔 "계산 불가"일 것이라고 가정했으나, 가격은 전 사용자 공유라 이미 받은 가격이 있으면 바로 평가됨. 그 단정을 뺐다.
+
+### 미실행
+
+| 항목 | 이유 |
+|---|---|
+| AT-40 | 평가 스냅샷이 없다. M3 |
+| 거래 입력 뒤 재계산 요청, PRICE_SYNC 뒤 재계산·라벨 요청 | 포트폴리오·라벨이 없다. M3·M4 |
+| PORTFOLIO 범위 시세 갱신 | M3(지금은 400) |
+| HOUSEKEEPING 스케줄 작업 | 미구현(보유 검증·재생성 유스케이스는 테스트됨) |
+| SLOW_RESPONSE·DELISTED_INSTRUMENT·UNKNOWN_INSTRUMENT 전용 인수 테스트 | 시나리오 구현만 있음. SLOW는 동시성 테스트에서 지연 용도로만 사용 |
+| 워커 프로세스를 실제로 강제 종료하는 테스트 | 임대 만료로 흉내 냄(다른 워커 ID로 claim 후 시각을 돌림). STARTED로 남은 Batch 실행의 `recover` 경로는 실행해 보지 못함 |
+| 성능 측정(ARCH 7장) | M6 |
+| 실제 시세 제공자 | M7 |
+| `scripts/run.bat`의 실패 안내 문구 | 단독 실행 확인이 중단됨 |

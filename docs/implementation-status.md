@@ -3,7 +3,7 @@
 상태: `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED_MOCK`, `IMPLEMENTED`, `BLOCKED_EXTERNAL`, `DEFERRED`.
 TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `IMPLEMENTED`가 아니다. 실행 결과는 [`test-results.md`](test-results.md).
 
-최종 갱신: 2026-12-22 (M1 구현. 필수 AT 중 AT-06만 부분 검증, 브랜치 `m1-auth`)
+최종 갱신: 2026-12-22 (M2 구현. 필수 AT 중 AT-40은 M3로 넘김, 브랜치 `m2-ledger-market`)
 
 ## M0 저장소
 
@@ -52,12 +52,39 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | INV-18 마지막 IAM 관리자 보호 | IMPLEMENTED | `IamAdminService`(`iam_guard` 행 잠금), Flyway V0015 | AT-08(동시 제거 5회 반복, 제거·정지). 잠금을 빼면 테스트가 실패함을 확인 | – |
 | 감사 로그(추가만) | IMPLEMENTED | `application/iam/AuditLog.java`, `persistence/iam/JdbcAuditLogStore.java`, `persistence/RuntimeGrantsCallback.java`, Flyway V0016 | `RuntimeGrantsIT`(런타임 계정 UPDATE·DELETE 거부), `IamAcceptanceIT`(내용·비밀값 없음) | 조회 화면은 M5. `trace_id`는 아직 채우지 않는다 |
 | Admin 로그인·로그아웃·재인증, 화면별 권한 규칙 | IMPLEMENTED | `backend/admin/**` | AT-52, AT-07, AT-10, `AdminAcceptanceIT`(10) | 운영 화면(M5)이 없어 권한이 있으면 404, 없으면 403. 일회용 제출 토큰·version 숨김 필드는 폼이 생기는 M5 |
-| AT-06 ADMIN의 타인 금융 API 거부 | IN_PROGRESS | 권한 레지스트리 | `IamAcceptanceIT`(금융 권한은 전부 `:own`, ADMIN 역할에 금융 권한 없음) | 금융 API가 없어 "요청 → 거부" 자체는 M2에서 검증 |
+| AT-06 ADMIN의 타인 금융 API 거부 | IMPLEMENTED | 권한 레지스트리, 소유자 조건 쿼리(`JdbcLedgerStore`) | `IamAcceptanceIT`, `LedgerAcceptanceIT`(관리자가 남의 계좌·거래 요청 → 404) | – |
 | 최초 관리자(로컬) | IMPLEMENTED | `core/.../seed/BootstrapAdminConfiguration.java`, `scripts/bootstrap-dev-user.sh`, `core/.../seed/LocalAdminSeeder.java`(`.env`의 `BOOTSTRAP_ADMIN_*`, ADR 0009) | `SeedProfileIT`(`.env` 값으로 생성·기존 비밀번호 유지·일부만 설정 시 실패·짧은 비밀번호 거부), Compose에서 수동 확인(생성 종료 코드 0, `APP_ENV=prod` 종료 코드 1, 출력에 이메일·비밀번호 없음) | 스크립트의 대화형 입력 부분은 `미실행`(터미널 필요). 운영의 최초 관리자 절차는 Runbook(M5) |
 | 로컬 데모 사용자 A·B | IMPLEMENTED | `core/.../seed/DemoUsersSeeder.java`, `compose.yaml`(seed) | `SeedProfileIT`(2회 실행해도 2명, 기본 비밀번호 없음), Compose 로그인 확인 | 계좌·거래(M2), 포트폴리오(M3) 데이터는 해당 마일스톤 |
 | 프런트 S01 인증 4종, 로그인 후 틀, S13 보안 | IMPLEMENTED | `frontend/src/features/auth/**`, `features/settings/SecuritySettingsPage.tsx`, `app/AppLayout.tsx` | Vitest 18건, Playwright 2건 | S13의 프로필(닉네임)·계정(차단·탈퇴) 탭은 미구현. "데모 시세" 배너는 서버가 시세 모드를 알려 주는 M2에 추가 |
 | Playwright E2E | IN_PROGRESS | `frontend/e2e/auth.spec.ts`, `playwright.config.ts` | 가입→확인→로그인→세션→로그아웃, 재설정 | Admin 주요 흐름 E2E는 화면이 생기는 M5 |
 | OpenAPI | NOT_STARTED | – | – | `docs/openapi.yaml`과 계약 테스트는 아직 없다(M6 산출물, 엔드포인트가 늘어난 뒤 작성) |
+
+## M2 원장·시세
+
+필수 AT: 11~14, 30~43, 54~56, 63~67. 이 중 **AT-40은 M3로 넘겼다**(평가 스냅샷이 M3에 생김). 실행 결과는 [`test-results.md`](test-results.md).
+
+| 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
+|---|---|---|---|---|
+| 기록용 계좌(만들기·수정·보관·보관 해제·삭제, 활성 20개) | IMPLEMENTED | `common/.../application/ledger/AssetAccountService.java`, `core/.../api/ledger/AccountController.java`, Flyway V0019 | AT-35, AT-05·06(계좌), `LedgerRulesIT` | 보관 시 배정 종료·라벨 재계산, 삭제 시 과거 스냅샷 금액 비우기는 M3·M4. `ACCOUNT_ARCHIVED`는 잠정 코드(ADR 0010) |
+| 거래 원장(9개 유형, 정정·삭제 리비전, 미리보기) | IMPLEMENTED | `domain/ledger/LedgerMath.java`, `application/ledger/LedgerService.java`, `persistence/ledger/JdbcLedgerStore.java`, `core/.../api/ledger/TransactionController.java`, Flyway V0024~V0028 | AT-12, 31~34, `LedgerMathTest`(순서 무관 속성 포함), `LedgerRulesIT` | 재계산 요청은 포트폴리오가 생기는 M3부터(`recalculationJobId` null) |
+| INV-09 보유 = 원장 합계, 캐시 검증·재생성 | IMPLEMENTED | `LedgerService.verifyAndRebuildHoldings`, Flyway V0025 | AT-12 | 야간 HOUSEKEEPING 작업으로 돌리는 것은 아직 없다(유스케이스만 있음) |
+| 멱등키(`Idempotency-Key`) | IMPLEMENTED | `application/support/Idempotency.java`, `persistence/JdbcIdempotencyStore.java`, Flyway V0029 | AT-30, AT-54(동시 6건 → 1건, 다른 내용 409) | 만료 기록 정리는 HOUSEKEEPING(미구현). 재응답에는 변경된 보유 요약이 비어 있다 |
+| 거래 목록 keyset 페이지네이션 | IMPLEMENTED | `TransactionController.list`, `ApiSupport`(cursor) | `LedgerRulesIT`(25건을 10건씩, 중간 추가, 다른 필터에 cursor 재사용 400) | – |
+| 종목 카탈로그·검색, 종목 마스터 동기화 | IMPLEMENTED_MOCK | `application/marketdata/InstrumentSynchronizer.java`, `worker/.../batch/BatchJobsConfiguration.java`, Flyway V0020~V0023 | `WorkerAcceptanceIT`(동기화 1회·재실행), `LedgerRulesIT`(검색) | 매핑 격리(`instrument_mapping_issue`) 기록은 아직 없다. 실제 제공자는 M7 |
+| 자산 조회·평가(계좌별·종목별, 필터 소계와 전체 합계) | IMPLEMENTED_MOCK | `domain/valuation/AssetValuation.java`, `application/marketdata/AssetQueryService.java`, `core/.../api/marketdata/MarketDataController.java` | AT-11, 13, 14, 56, `AssetValuationTest`(USD 1,400,000 등) | 배정 상태 필터·지원하지 않는 종목 제외(AT-79)는 M3 |
+| INV-06·07 가격 없음 ≠ 0원 | IMPLEMENTED_MOCK | `AssetValuation`, `PriceFetcher` | AT-37(마지막 가격 + STALE / 처음부터 없으면 총액 없음) | – |
+| 화면 시세 갱신(PRICE_REFRESH): 202 접수, 60초 캐시, single-flight, 버튼 30초, 화면 열기 10초 합치기 | IMPLEMENTED_MOCK | `application/marketdata/MarketDataRequestService.java`, `PriceFetcher.java`, `application/jobs/LightweightTaskRunner.java` | AT-63~67, AT-42(임대 만료 인수) | PORTFOLIO 범위는 M3(지금은 400). 요청한 사용자의 포트폴리오 재계산도 M3 |
+| D-14 GET·요청 스레드는 제공자를 부르지 않음 | IMPLEMENTED | api 프로세스에 어댑터 빈 없음(`worker/.../WorkerConfiguration.java`에만 있음) | AT-63(컨텍스트에 `MarketDataAdapter` 없음, 조회 뒤 호출 0회) | – |
+| INV-11 제공자에 사용자 정보 없음 | IMPLEMENTED_MOCK | `domain/marketdata/InstrumentRef.java`, `PriceTaskParameters.java` | AT-55 | 실제 제공자 요청 형식은 M7에서 다시 확인 |
+| INV-10 오래된 작업이 최신 가격을 못 덮음 | IMPLEMENTED_MOCK | `JdbcMarketDataStore.applyPrice`(기준시각 비교) | AT-39 | 평가 포인터(AT-40)는 M3 |
+| 작업 큐·임대·복구 | IMPLEMENTED | `application/jobs/JobQueue.java`, `persistence/jobs/JdbcJobQueue.java`, Flyway V0035~V0038 | AT-42(api·worker), `WorkerAcceptanceIT`(3회 만료 → RECOVERY_REQUIRED) | 운영자 재시작·중지·취소는 M5 |
+| 매일 전체 시세 갱신(PRICE_SYNC, Spring Batch) | IMPLEMENTED_MOCK | `worker/.../batch/BatchTaskLauncher.java`, `BatchJobsConfiguration.java`, `application/jobs/LeaseStore.java` | AT-36(dry-run 불변), 38(동시 실행 배제), 43(PARTIAL_FAILED) | 가격 발행 뒤 재계산·라벨 요청은 M3·M4. 대상에 "계획 목표 종목"은 M3부터 |
+| 스케줄(23:59 KST, 종목 마스터 07:30 KST, 48시간 보충) | IMPLEMENTED | `application/jobs/SchedulePlanner.java`, `persistence/jobs/JdbcScheduleStore.java`, Flyway V0039~V0041, V0046 | AT-41(동시 4회 기동 → 요청 1개, 5일 중단 뒤 2회차만 보충) | 설정 변경 화면은 M5. REPORT_STORAGE_GC·HOUSEKEEPING 스케줄은 아직 없다 |
+| 모의 시세 제공자와 장애 시나리오 10종 | IMPLEMENTED_MOCK | `integrations/marketdata/mock/MockMarketDataAdapter.java`, `resources/mock-market-data/fixture.json` | `MarketDataAcceptanceIT`, `WorkerAcceptanceIT` | SLOW_RESPONSE·DELISTED·UNKNOWN은 시나리오는 있으나 전용 인수 테스트 없음 |
+| 실연동 없는 제공자는 가짜 성공 금지 | IMPLEMENTED | `WorkerConfiguration.marketDataAdapter` | `WorkerAcceptanceIT`(LS_SEC 설정 시 시작 실패) | LS_SEC 어댑터는 M7 |
+| AT-40 이전 평가가 포인터를 후퇴시키지 못함 | DEFERRED | – | – | 평가 스냅샷·포인터가 M3에 생긴다 |
+| 프런트 S02 대시보드(자산 요약), S03 계좌, S14 계좌 상세·거래 입력, S04 자산, S05 거래내역, 시세 바·데모 배너 | IN_PROGRESS | `frontend/src/features/{accounts,assets,transactions}/**`, `shared/MarketBar.tsx`, `shared/format.ts` | Vitest 20건, Playwright `ledger.spec.ts` | 거래 정정 화면·계좌 삭제 화면·자산의 기관명·시장·통화 필터는 없다(API는 있음). 대시보드의 포트폴리오 카드·이탈 요약은 M3 |
+| 로컬 데모 원장(사용자 A fixture) | IMPLEMENTED | `core/.../seed/DemoLedgerSeeder.java` | `SeedProfileIT`, Compose에서 데모 A 합계 10,000,000 확인 | 사용자 B의 데이터는 없다 |
 
 ## 확인이 필요한 결정
 
@@ -66,12 +93,12 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 - ADR 0006: M0 범위(admin 골격 포함, 마이그레이션 범위, CI, Playwright, 브랜치).
 - ADR 0007: 인증 동작의 빈칸(이미 가입된 이메일 응답, 상태 안내 코드, 토큰 위치, 비밀번호 변경 시 세션 등)과 잠정 오류 코드 4개.
 - ADR 0008: PK를 UUIDv7 + BINARY(16) 표준 순서로 저장(문서의 `UUID_TO_BIN(uuid, 1)` 표기와 다름).
+- ADR 0010: M2 결정 중 잠정 코드 `ACCOUNT_ARCHIVED`, ADJUSTMENT의 의미(차이 기록), 음수가 되는 정정·삭제 거부.
 
 ## 이후 마일스톤
 
 | 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
 |---|---|---|---|---|
-| M2 원장·시세 | NOT_STARTED | – | AT-11~14, 30~43, 54~56, 63~67 | – |
 | M3 포트폴리오 | NOT_STARTED | – | AT-15~29, 45, 58, 68~80 + 속성 테스트 | – |
 | M4 커뮤니티 | NOT_STARTED | – | AT-25, 46~51 | – |
 | M5 Admin | NOT_STARTED | – | 어드민 TEST 2장 | – |

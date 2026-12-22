@@ -41,6 +41,14 @@ public final class LedgerFixture {
                         """)
                 .params(UuidV7.toBytes(id), mic, symbol, currency, fractional ? "ETF" : "STOCK", name, fractional)
                 .update();
+        // 모의 제공자의 종목 코드와 연결한다(종목 마스터 동기화가 하는 일).
+        jdbc.sql("""
+                        INSERT IGNORE INTO provider_instrument_map (provider_id, provider_instrument_id, instrument_id,
+                            valid_from, valid_to)
+                        SELECT p.id, ?, ?, '2020-01-01', NULL FROM market_data_provider p WHERE p.code = 'MOCK'
+                        """)
+                .params("MOCK:" + mic + ":" + symbol, UuidV7.toBytes(id))
+                .update();
     }
 
     public static String createAccount(ApiClient client, String name) {

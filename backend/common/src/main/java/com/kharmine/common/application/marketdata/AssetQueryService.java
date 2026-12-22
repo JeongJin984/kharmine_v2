@@ -1,0 +1,136 @@
+package com.kharmine.common.application.marketdata;
+
+import com.kharmine.common.application.ledger.LedgerStore;
+import com.kharmine.common.application.ledger.LedgerStore.AccountRow;
+import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
+import com.kharmine.common.domain.ledger.AssetAccountStatus;
+import com.kharmine.common.domain.ledger.SlotKind;
+import com.kharmine.common.domain.valuation.AssetValuation;
+import com.kharmine.common.domain.valuation.AssetValuation.Position;
+import com.kharmine.common.domain.valuation.AssetValuation.Quote;
+import com.kharmine.common.domain.valuation.AssetValuation.Summary;
+import com.kharmine.common.domain.valuation.AssetValuation.ValuedPosition;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 보유 자산 조회 (SPEC 6장 자산 화면, 9장). 저장된 보유·가격·환율만 읽는다. 제공자를 부르지 않는다(D-14).
+ * 평가 계산은 {@link AssetValuation}이 한다.
+ */
+@Service
+public class AssetQueryService {
+
+    /** null인 항목은 조건 없음. */
+    public record Filter(UUID accountId, String institutionLabel, String market, String currency, UUID instrumentId) {
+
+        boolean matches(HoldingRow holding, AccountRow account) {
+            return (accountId == null || accountId.equals(holding.accountId()))
+                    && (institutionLabel == null || institutionLabel.equals(account.institutionLabel()))
+                    && (market == null || market.equals(holding.venueMic()))
+                    && (currency == null || currency.equals(holding.currency()))
+                    && (instrumentId == null || instrumentId.equals(holding.instrumentId()));
+        }
+    }
+
+    public record AssetRow(HoldingRow holding, AccountRow account, Quote price, Quote fx, ValuedPosition valuation) {
+    }
+
+    /**
+     * @param filteredSubtotal 필터에 맞는 항목만의 합
+     * @param unfilteredSummary 필터와 무관한 본인 전체 합(필터가 분모를 바꾸지 않는다)
+     */
+    public record Assets(List<AssetRow> rows, Summary filteredSubtotal, Summary unfilteredSummary, Instant valuedAt) {
+    }
+
+    /** 종목별 보기의 한 묶음: 같은 종목(또는 같은 통화의 현금)을 계좌 구분 없이 합친 것. 펼치면 계좌별 항목이다. */
+    public record InstrumentGroup(
+            SlotKind kind, UUID instrumentId, String currency, java.math.BigDecimal quantity, Summary valuation,
+            List<AssetRow> accounts) {
+    }
+
+    /** 종목별 합산. 합친 수량·평가액은 펼친 계좌별 항목의 합과 같다. */
+    public static List<InstrumentGroup> groupByInstrument(List<AssetRow> rows) {
+        Map<String, List<AssetRow>> grouped = new java.util.LinkedHashMap<>();
+        for (AssetRow row : rows) {
+            String key = row.holding().kind() == SlotKind.SECURITY
+                    ? "S:" + row.holding().instrumentId()
+                    : "C:" + row.holding().currency();
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
+        }
+        List<InstrumentGroup> groups = new ArrayList<>();
+        for (List<AssetRow> members : grouped.values()) {
+            HoldingRow first = members.get(0).holding();
+            java.math.BigDecimal quantity = members.stream()
+                    .map(row -> row.holding().quantity())
+                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            groups.add(new InstrumentGroup(
+                    first.kind(), first.instrumentId(), first.currency(), quantity,
+                    AssetValuation.summarize(members.stream().map(AssetRow::valuation).toList()),
+                    List.copyOf(members)));
+        }
+        return groups;
+    }
+
+    private final LedgerStore ledger;
+    private final MarketDataStore marketData;
+    private final Clock clock;
+
+    public AssetQueryService(LedgerStore ledger, MarketDataStore marketData, Clock clock) {
+        this.ledger = ledger;
+        this.marketData = marketData;
+        this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public Assets assets(UUID ownerUserId, Filter filter) {
+        Instant now = clock.instant();
+        // 보관된 계좌는 자산 화면에 넣지 않는다.
+        Map<UUID, AccountRow> accounts = ledger.listAccounts(ownerUserId, AssetAccountStatus.ACTIVE).stream()
+                .collect(Collectors.toMap(AccountRow::id, Function.identity()));
+        List<HoldingRow> holdings = ledger.holdings(ownerUserId, null).stream()
+                .filter(holding -> accounts.containsKey(holding.accountId()))
+                .toList();
+
+        Set<UUID> instrumentIds = new HashSet<>();
+        Set<String> currencies = new HashSet<>();
+        for (HoldingRow holding : holdings) {
+            if (holding.instrumentId() != null) {
+                instrumentIds.add(holding.instrumentId());
+            }
+            if (!AssetValuation.BASE_CURRENCY.equals(holding.currency())) {
+                currencies.add(holding.currency());
+            }
+        }
+        Map<UUID, Quote> prices = marketData.priceQuotes(instrumentIds);
+        Map<String, Quote> rates = marketData.fxQuotes(currencies);
+
+        List<AssetRow> all = new ArrayList<>();
+        for (HoldingRow holding : holdings) {
+            Quote price = holding.kind() == SlotKind.SECURITY ? prices.get(holding.instrumentId()) : null;
+            Quote fx = rates.get(holding.currency());
+            ValuedPosition valuation = AssetValuation.value(
+                    new Position(holding.assetSlotId(), holding.kind(), holding.currency(), holding.quantity(), price,
+                            fx),
+                    now);
+            all.add(new AssetRow(holding, accounts.get(holding.accountId()), price, fx, valuation));
+        }
+        List<AssetRow> filtered = all.stream()
+                .filter(row -> filter.matches(row.holding(), row.account()))
+                .toList();
+        return new Assets(
+                filtered,
+                AssetValuation.summarize(filtered.stream().map(AssetRow::valuation).toList()),
+                AssetValuation.summarize(all.stream().map(AssetRow::valuation).toList()),
+                now);
+    }
+}

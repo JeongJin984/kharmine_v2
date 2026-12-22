@@ -1,0 +1,154 @@
+package com.kharmine.common.application.marketdata;
+
+import com.kharmine.common.application.jobs.JobQueue;
+import com.kharmine.common.application.jobs.JobQueue.ExecutionMode;
+import com.kharmine.common.application.jobs.JobQueue.JobType;
+import com.kharmine.common.application.jobs.JobQueue.NewRequest;
+import com.kharmine.common.application.jobs.JobQueue.NewTask;
+import com.kharmine.common.application.jobs.JobQueue.RequestView;
+import com.kharmine.common.application.jobs.JobQueue.TriggerSource;
+import com.kharmine.common.application.ledger.LedgerStore;
+import com.kharmine.common.application.marketdata.MarketDataStore.MarketStatus;
+import com.kharmine.common.application.support.Ids;
+import com.kharmine.common.domain.error.DomainException;
+import com.kharmine.common.domain.error.ErrorCode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 시세 갱신 요청 접수와 상태 조회 (SPEC 13장, ARCH 8장). api 프로세스가 쓴다.
+ *
+ * <p>여기서는 제공자를 부르지 않는다. 범위에서 종목을 정해 작업 큐에 저장하고 끝낸다(202). 실제 호출은 worker가 한다.
+ */
+@Service
+public class MarketDataRequestService {
+
+    public enum Scope {
+        DASHBOARD,
+        ASSETS,
+        ACCOUNT,
+        PORTFOLIO
+    }
+
+    /** 같은 범위의 화면 열기 요청은 이 시간 안이면 하나로 합친다. */
+    private static final Duration PAGE_OPEN_MERGE_WINDOW = Duration.ofSeconds(10);
+
+    public record Accepted(RequestView request, boolean merged) {
+    }
+
+    private final JobQueue queue;
+    private final MarketDataStore store;
+    private final LedgerStore ledger;
+    private final Ids ids;
+    private final Clock clock;
+
+    public MarketDataRequestService(JobQueue queue, MarketDataStore store, LedgerStore ledger, Ids ids, Clock clock) {
+        this.queue = queue;
+        this.store = store;
+        this.ledger = ledger;
+        this.ids = ids;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public Accepted requestRefresh(UUID userId, Scope scope, UUID targetId, TriggerSource trigger) {
+        if (scope == null) {
+            throw invalid("scope", "갱신할 범위를 지정해 주세요.");
+        }
+        if (trigger != TriggerSource.PAGE_OPEN && trigger != TriggerSource.BUTTON) {
+            throw invalid("trigger", "trigger는 PAGE_OPEN 또는 BUTTON이어야 합니다.");
+        }
+        UUID accountId = null;
+        switch (scope) {
+            case DASHBOARD, ASSETS -> {
+                if (targetId != null) {
+                    throw invalid("targetId", "이 범위에는 대상을 지정하지 않습니다.");
+                }
+            }
+            case ACCOUNT -> {
+                if (targetId == null) {
+                    throw invalid("targetId", "계좌를 지정해 주세요.");
+                }
+                // 소유자 조건으로 찾는다. 남의 계좌는 404.
+                ledger.findAccount(targetId, userId)
+                        .orElseThrow(() -> new DomainException(
+                                ErrorCode.RESOURCE_NOT_FOUND, "요청한 항목을 찾을 수 없습니다."));
+                accountId = targetId;
+            }
+            case PORTFOLIO -> throw invalid("scope", "포트폴리오 범위의 시세 갱신은 아직 지원하지 않습니다.");
+        }
+        Instant now = clock.instant();
+        String scopeKey = scope.name() + (accountId == null ? "" : ":" + accountId);
+
+        if (trigger == TriggerSource.BUTTON) {
+            // 갱신 버튼은 사용자당 정해진 간격(기본 30초)에 한 번.
+            Duration cooldown = Duration.ofSeconds(store.settings().refreshButtonCooldownSeconds());
+            Optional<RequestView> recent =
+                    queue.latestRequest(userId, JobType.PRICE_REFRESH, TriggerSource.BUTTON, null, now.minus(cooldown));
+            if (recent.isPresent()) {
+                long retryAfter = Math.max(1, Duration.between(now, recent.get().createdAt().plus(cooldown)).toSeconds());
+                throw new DomainException(
+                        ErrorCode.RATE_LIMITED,
+                        "시세 갱신은 잠시 후 다시 할 수 있습니다.",
+                        Map.of("retryAfterSeconds", Long.toString(retryAfter)));
+            }
+        } else {
+            Optional<RequestView> recent = queue.latestRequest(
+                    userId, JobType.PRICE_REFRESH, TriggerSource.PAGE_OPEN, scopeKey,
+                    now.minus(PAGE_OPEN_MERGE_WINDOW));
+            if (recent.isPresent()) {
+                return new Accepted(recent.get(), true);
+            }
+        }
+
+        // 종목·통화만 담는다. 사용자·계좌·수량은 작업 파라미터에 넣지 않는다(제공자에게 갈 정보가 아니다).
+        Set<UUID> instruments = new TreeSet<>(store.heldInstrumentIds(userId, accountId));
+        Set<String> currencies = new TreeSet<>(store.heldForeignCurrencies(userId, accountId));
+        String parameters = PriceTaskParameters.toJson(scopeKey, instruments, currencies);
+        UUID requestId = ids.next();
+        queue.enqueue(
+                new NewRequest(
+                        requestId, JobType.PRICE_REFRESH, trigger, ExecutionMode.LIGHTWEIGHT, userId, userId,
+                        JobQueue.PRIORITY_INTERACTIVE, parameters, null, false),
+                List.of(new NewTask(ids.next(), "INSTRUMENT_BATCH", scopeKey, parameters)),
+                now);
+        return new Accepted(queue.findRequest(requestId, userId).orElseThrow(), false);
+    }
+
+    /** 본인의 갱신 요청만 볼 수 있다. 남의 것·전역 스케줄 작업은 404. */
+    @Transactional(readOnly = true)
+    public RequestView refreshStatus(UUID userId, UUID refreshId) {
+        return queue.findRequest(refreshId, userId)
+                .filter(request -> request.type() == JobType.PRICE_REFRESH)
+                .orElseThrow(() -> new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "요청한 항목을 찾을 수 없습니다."));
+    }
+
+    @Transactional(readOnly = true)
+    public RequestView ownJob(UUID userId, UUID jobRequestId) {
+        return queue.findRequest(jobRequestId, userId)
+                .orElseThrow(() -> new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "요청한 항목을 찾을 수 없습니다."));
+    }
+
+    @Transactional(readOnly = true)
+    public MarketStatus status() {
+        return store.status(clock.instant());
+    }
+
+    @Transactional(readOnly = true)
+    public int refreshButtonCooldownSeconds() {
+        return store.settings().refreshButtonCooldownSeconds();
+    }
+
+    private static DomainException invalid(String field, String message) {
+        return new DomainException(ErrorCode.INVALID_REQUEST, message, Map.of("field", field));
+    }
+}

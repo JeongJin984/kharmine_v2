@@ -30,7 +30,7 @@ class JdbcAuditLogStore implements AuditLogStore {
                         """)
                 .params(
                         UuidV7.toBytes(entry.id()),
-                        LocalDateTime.ofInstant(entry.occurredAt(), ZoneOffset.UTC),
+                        LocalDateTime.ofInstant(entry.occurredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS), ZoneOffset.UTC),
                         entry.actorUserId() == null ? "SYSTEM" : "USER",
                         entry.actorUserId() == null ? null : UuidV7.toBytes(entry.actorUserId()),
                         entry.action(),

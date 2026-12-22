@@ -1,0 +1,10 @@
+{
+  "_comment": "모의 시세 fixture (TEST 3장). 종목 X·Y·Z와 USD 종목은 가상이며 실제 가격이 아니다.",
+  "instruments": [
+    {"providerInstrumentId": "MOCK:XKRX:KHX", "mic": "XKRX", "symbol": "KHX", "name": "가상종목 X", "currency": "KRW", "assetType": "STOCK", "price": "50000"},
+    {"providerInstrumentId": "MOCK:XKRX:KHY", "mic": "XKRX", "symbol": "KHY", "name": "가상종목 Y", "currency": "KRW", "assetType": "STOCK", "price": "50000"},
+    {"providerInstrumentId": "MOCK:XKRX:KHZ", "mic": "XKRX", "symbol": "KHZ", "name": "가상종목 Z", "currency": "KRW", "assetType": "STOCK", "price": "100000"},
+    {"providerInstrumentId": "MOCK:XNAS:KHUS", "mic": "XNAS", "symbol": "KHUS", "name": "Virtual US ETF", "currency": "USD", "assetType": "ETF", "price": "100"}
+  ],
+  "fxRates": {"USD": "1400"}
+}

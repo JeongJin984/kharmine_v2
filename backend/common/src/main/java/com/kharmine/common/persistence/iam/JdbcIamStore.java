@@ -107,7 +107,7 @@ class JdbcIamStore implements IamStore {
         try {
             return jdbc.sql("INSERT INTO user_group_member (group_id, user_id, created_at) VALUES (?, ?, ?)")
                     .params(UuidV7.toBytes(groupId), UuidV7.toBytes(userId),
-                            LocalDateTime.ofInstant(now, ZoneOffset.UTC))
+                            LocalDateTime.ofInstant(now.truncatedTo(java.time.temporal.ChronoUnit.MICROS), ZoneOffset.UTC))
                     .update() == 1;
         } catch (DuplicateKeyException e) {
             return false;

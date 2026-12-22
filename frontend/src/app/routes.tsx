@@ -20,6 +20,7 @@ import { NewReportPage, ReportEditorPage } from "../features/reports/ReportEdito
 import { ReportViewerPage } from "../features/reports/ReportViewerPage";
 import { AllReportsPage, PortfolioReportsPage } from "../features/reports/ReportsPages";
 import { TagsPage } from "../features/reports/TagsPage";
+import { AccountSettingsPage } from "../features/settings/AccountSettingsPage";
 import { ProfileSettingsPage } from "../features/settings/ProfileSettingsPage";
 import { SecuritySettingsPage } from "../features/settings/SecuritySettingsPage";
 import { TransactionsPage } from "../features/transactions/TransactionsPage";
@@ -70,6 +71,7 @@ export const routes: RouteObject[] = [
       { path: "/community/posts/:postId", element: <PostPage /> },
       { path: "/settings/profile", element: <ProfileSettingsPage /> },
       { path: "/settings/security", element: <SecuritySettingsPage /> },
+      { path: "/settings/account", element: <AccountSettingsPage /> },
     ],
   },
   { path: "*", element: <NotFoundPage /> },

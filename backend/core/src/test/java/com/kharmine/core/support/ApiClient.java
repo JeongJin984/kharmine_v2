@@ -1,5 +1,6 @@
 package com.kharmine.core.support;
 
+import com.kharmine.core.contract.ApiContract;
 import java.net.CookieManager;
 import java.net.HttpCookie;
 import java.net.URI;
@@ -122,6 +123,8 @@ public final class ApiClient {
             HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
             String text = response.body();
             JsonNode json = text == null || text.isBlank() ? JSON.createObjectNode() : JSON.readTree(text);
+            // 모든 API 테스트가 계약 테스트를 겸한다(docs/openapi.yaml).
+            ApiContract.verify(method, path, response.statusCode(), json);
             return new Response(response.statusCode(), json, response.headers());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

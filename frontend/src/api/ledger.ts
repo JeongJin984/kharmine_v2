@@ -59,6 +59,8 @@ export interface Transaction {
   entryType: EntryType;
   tradeDate: string;
   instrumentId: string | null;
+  symbol: string | null;
+  instrumentName: string | null;
   currency: string;
   quantity: string | null;
   unitPrice: string | null;
@@ -176,11 +178,16 @@ export function createAccount(input: {
   return apiSend("POST", "/accounts", input, { "Idempotency-Key": idempotencyKey() });
 }
 
-export function updateAccount(account: Account, changes: Partial<Pick<Account, "name" | "status">>): Promise<Account> {
+export function updateAccount(account: Account, changes: Partial<Omit<Account, "id" | "version" | "createdAt">>): Promise<Account> {
   return apiSend("PATCH", `/accounts/${account.id}`, changes, {
     "Content-Type": "application/merge-patch+json",
     "If-Match": `"v${account.version}"`,
   });
+}
+
+/** 거래 이력까지 지운다. 먼저 비밀번호를 다시 확인해야 한다(reauthenticate). */
+export function deleteAccount(account: Account): Promise<void> {
+  return apiSend("DELETE", `/accounts/${account.id}`, undefined, { "If-Match": `"v${account.version}"` });
 }
 
 export async function searchInstruments(query: string): Promise<Instrument[]> {
@@ -188,30 +195,39 @@ export async function searchInstruments(query: string): Promise<Instrument[]> {
   return page.items;
 }
 
-export function fetchAssets(
-  params: { view?: "ACCOUNT" | "INSTRUMENT"; accountId?: string; instrumentId?: string } = {},
-): Promise<Assets> {
+export interface AssetFilter {
+  accountId?: string;
+  institutionLabel?: string;
+  market?: string;
+  currency?: string;
+  instrumentId?: string;
+  allocationStatus?: "ALLOCATED" | "UNALLOCATED";
+}
+
+export function fetchAssets(params: { view?: "ACCOUNT" | "INSTRUMENT" } & AssetFilter = {}): Promise<Assets> {
   const query = new URLSearchParams();
-  if (params.view) {
-    query.set("view", params.view);
-  }
-  if (params.accountId) {
-    query.set("accountId", params.accountId);
-  }
-  if (params.instrumentId) {
-    query.set("instrumentId", params.instrumentId);
+  for (const [name, value] of Object.entries(params)) {
+    if (value) {
+      query.set(name, value);
+    }
   }
   const suffix = query.toString();
   return apiFetch<Assets>(`/assets${suffix ? `?${suffix}` : ""}`);
 }
 
-export function fetchTransactions(params: { accountId?: string; cursor?: string | null }): Promise<Page<Transaction>> {
+export interface TransactionFilter {
+  accountId?: string;
+  entryType?: EntryType;
+  from?: string;
+  to?: string;
+}
+
+export function fetchTransactions(params: TransactionFilter & { cursor?: string | null }): Promise<Page<Transaction>> {
   const query = new URLSearchParams({ limit: "20" });
-  if (params.accountId) {
-    query.set("accountId", params.accountId);
-  }
-  if (params.cursor) {
-    query.set("cursor", params.cursor);
+  for (const [name, value] of Object.entries(params)) {
+    if (value) {
+      query.set(name, value);
+    }
   }
   return apiFetch<Page<Transaction>>(`/transactions?${query.toString()}`);
 }
@@ -224,6 +240,14 @@ export function previewTransaction(
 
 export function recordTransaction(input: TransactionInput): Promise<unknown> {
   return apiSend("POST", "/transactions", input, { "Idempotency-Key": idempotencyKey() });
+}
+
+/** 정정은 새 리비전이다. 그 사이 다른 곳에서 바뀌었으면 412가 온다. */
+export function correctTransaction(transaction: Transaction, input: TransactionInput): Promise<unknown> {
+  return apiSend("PATCH", `/transactions/${transaction.entryId}`, input, {
+    "Content-Type": "application/merge-patch+json",
+    "If-Match": `"v${transaction.version}"`,
+  });
 }
 
 export function deleteTransaction(transaction: Transaction): Promise<void> {

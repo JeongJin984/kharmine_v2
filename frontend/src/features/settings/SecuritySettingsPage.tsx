@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { changePassword, listSessions, terminateOtherSessions, terminateSession } from "../../api/auth";
 import { PASSWORD_MAX, PASSWORD_MIN, errorMessage } from "../auth/formHelpers";
+import { SettingsTabs } from "./SettingsTabs";
 
 const SESSIONS_QUERY_KEY = ["me", "sessions"] as const;
 
@@ -14,6 +15,7 @@ export function SecuritySettingsPage() {
   return (
     <main>
       <h1>보안</h1>
+      <SettingsTabs />
       <PasswordSection />
       <SessionsSection />
     </main>

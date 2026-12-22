@@ -92,3 +92,14 @@ export function terminateSession(sessionManagementId: string): Promise<void> {
 export function terminateOtherSessions(): Promise<void> {
   return apiSend("DELETE", "/me/sessions?scope=others");
 }
+
+/** 민감한 동작 전 비밀번호 재확인. 5분 동안 유효하다. */
+export function reauthenticate(password: string): Promise<void> {
+  return apiSend("POST", "/reauthentications", { password });
+}
+
+/** 탈퇴 접수. 성공하면 모든 세션이 끝난다. */
+export async function requestWithdrawal(): Promise<void> {
+  await apiSend("POST", "/me/withdrawal-requests", undefined, { "Idempotency-Key": crypto.randomUUID() });
+  clearCsrfToken();
+}

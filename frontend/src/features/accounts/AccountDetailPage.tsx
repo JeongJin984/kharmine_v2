@@ -4,6 +4,7 @@ import { fetchAssets, listAccounts } from "../../api/ledger";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { AssetTable, SummaryLine } from "../assets/AssetTable";
 import { errorMessage } from "../auth/formHelpers";
+import { AccountSettings } from "./AccountSettings";
 import { TransactionForm } from "../transactions/TransactionForm";
 import { TRANSACTIONS_KEY, TransactionList } from "../transactions/TransactionList";
 
@@ -88,7 +89,9 @@ export function AccountDetailPage() {
       )}
 
       <h2>거래 내역</h2>
-      <TransactionList accountId={account.id} />
+      <TransactionList filter={{ accountId: account.id }} readOnly={account.status === "ARCHIVED"} />
+
+      <AccountSettings key={account.version} account={account} />
     </main>
   );
 }

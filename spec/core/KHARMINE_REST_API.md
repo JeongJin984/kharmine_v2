@@ -140,7 +140,7 @@
 | GET | `/accounts/{accountId}` | `account:read:own` | 200 | 계좌 상세·보유·현금·마지막 입력일 |
 | PATCH | `/accounts/{accountId}` | `account:manage:own`, M | 200 | 이름·기관명·메모·기본값 변경, `{"status":"ARCHIVED"}` 보관, `{"status":"ACTIVE"}` 보관 해제(활성 20개 초과면 422 `ACCOUNT_LIMIT_EXCEEDED`) |
 | DELETE | `/accounts/{accountId}` | `account:manage:own`, R, M | 204 | 삭제(거래·배정 이력 포함, 재계산 요청) |
-| GET | `/transactions` | `transaction:read:own` | 200 | 최신 리비전 목록(keyset). 필터 accountId·instrumentId·entryType·기간 |
+| GET | `/transactions` | `transaction:read:own` | 200 | 최신 리비전 목록(keyset). 종목 거래는 symbol·instrumentName 포함. 필터 accountId·instrumentId·entryType·기간 |
 | POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING` |
 | POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함) |
 | PATCH | `/transactions/{entryId}` | `transaction:write:own`, M | 200 | 정정(새 리비전) |
@@ -227,7 +227,7 @@
 | POST | `/posts/{postId}/comments` | `comment:create`, I | 201 | 댓글 작성(대댓글은 `parentCommentId`, 1단계) |
 | PATCH | `/comments/{commentId}` | `comment:update:own`, M | 200 | 본인 댓글 수정 |
 | DELETE | `/comments/{commentId}` | `comment:delete:own` | 204 | 본인 댓글 삭제 |
-| POST | `/community-reports` | `community-report:create`, I | 201 | 신고(대상 유형·ID·사유 코드·설명). 동일 미처리 신고는 기존 리소스 반환. `/reports`는 포트폴리오 리포트 경로라 따로 둔다 |
+| POST | `/community-reports` | `community-report:create`, I | 201 / 200 | 신고(대상 유형·ID·사유 코드·설명). 동일 미처리 신고는 새로 만들지 않고 기존 리소스를 200으로 반환. `/reports`는 포트폴리오 리포트 경로라 따로 둔다 |
 | GET | `/me/blocks` | `block:manage:own` | 200 | 차단 목록 |
 | PUT | `/me/blocks/{publicProfileId}` | `block:manage:own` | 204 | 차단(멱등) |
 | DELETE | `/me/blocks/{publicProfileId}` | `block:manage:own` | 204 | 차단 해제 |

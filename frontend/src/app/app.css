@@ -460,3 +460,7 @@ td a { font-weight: 600; }
   .auth-cover .brand b { font-size: 19px; }
   .auth-cover .brand svg { width: 24px; height: 24px; }
 }
+
+/* --- M6: 필터가 여러 개인 도구 모음 --- */
+.toolbar.filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.toolbar.filters > fieldset, .toolbar.filters > .instrument-filter { grid-column: 1 / -1; }

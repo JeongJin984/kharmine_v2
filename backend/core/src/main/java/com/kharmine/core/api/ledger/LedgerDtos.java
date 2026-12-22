@@ -13,6 +13,7 @@ import com.kharmine.core.api.ApiSupport;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -123,6 +124,8 @@ final class LedgerDtos {
             EntryType entryType,
             LocalDate tradeDate,
             UUID instrumentId,
+            String symbol,
+            String instrumentName,
             String currency,
             String quantity,
             String unitPrice,
@@ -135,11 +138,14 @@ final class LedgerDtos {
             Instant createdAt,
             Instant revisedAt) {
 
-        static TransactionResponse of(EntryRow entry) {
+        static TransactionResponse of(EntryRow entry, Map<UUID, InstrumentRow> instruments) {
+            InstrumentRow instrument = instruments.get(entry.line().instrumentId());
             LedgerLine line = entry.line();
             return new TransactionResponse(
                     entry.entryId(), entry.accountId(), entry.revisionNo(), entry.deleted(), entry.version(),
-                    line.type(), line.tradeDate(), line.instrumentId(), line.currency(),
+                    line.type(), line.tradeDate(), line.instrumentId(),
+                    instrument == null ? null : instrument.symbol(), instrument == null ? null : instrument.name(),
+                    line.currency(),
                     ApiSupport.decimal(line.quantity()), ApiSupport.decimal(line.unitPrice()),
                     ApiSupport.decimal(line.feeAmount()), ApiSupport.decimal(line.taxAmount()),
                     ApiSupport.decimal(line.cashAmount()), line.affectsCash(),

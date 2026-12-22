@@ -89,7 +89,7 @@ class TransactionController {
                     binding, last.line().tradeDate() + "|" + last.createdAt() + "|" + last.entryId());
         }
         return ApiResponses.of(
-                new ApiResponses.Page<>(page.stream().map(TransactionResponse::of).toList(), next), request);
+                new ApiResponses.Page<>(views(page), next), request);
     }
 
     @PostMapping
@@ -113,7 +113,7 @@ class TransactionController {
         return ResponseEntity.created(URI.create("/api/v1/transactions/" + entry.entryId()))
                 .eTag(ApiSupport.etag(entry.version()))
                 .body(ApiResponses.of(
-                        new TransactionWriteResponse(TransactionResponse.of(entry), changed, null), request));
+                        new TransactionWriteResponse(view(entry), changed, null), request));
     }
 
     /** 저장하지 않는다. */
@@ -160,12 +160,21 @@ class TransactionController {
     ApiResponse<ApiResponses.Page<TransactionResponse>> revisions(
             @AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID entryId, HttpServletRequest request) {
         return ApiResponses.page(
-                ledger.revisions(user.userId(), entryId).stream().map(TransactionResponse::of).toList(), request);
+                views(ledger.revisions(user.userId(), entryId)), request);
     }
 
-    private static TransactionWriteResponse write(TransactionResult result) {
+    private List<TransactionResponse> views(List<EntryRow> entries) {
+        var instruments = ledger.instrumentsOf(entries);
+        return entries.stream().map(entry -> TransactionResponse.of(entry, instruments)).toList();
+    }
+
+    private TransactionResponse view(EntryRow entry) {
+        return views(List.of(entry)).get(0);
+    }
+
+    private TransactionWriteResponse write(TransactionResult result) {
         return new TransactionWriteResponse(
-                TransactionResponse.of(result.entry()),
+                view(result.entry()),
                 result.changedHoldings().stream().map(HoldingResponse::of).toList(),
                 null);
     }

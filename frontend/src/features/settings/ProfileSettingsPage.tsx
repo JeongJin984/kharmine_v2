@@ -1,24 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link } from "react-router";
+import { changeNickname } from "../../api/auth";
 import { type BadgePreferences, fetchBadgePreferences, listBlocks, saveBadgePreferences, unblockUser } from "../../api/community";
 import { fetchAssets } from "../../api/ledger";
 import { formatDate } from "../../shared/format";
-import { errorMessage } from "../auth/formHelpers";
-import { useMe } from "../auth/useMe";
+import { NICKNAME_MAX, NICKNAME_MIN, errorMessage } from "../auth/formHelpers";
+import { ME_QUERY_KEY, useMe } from "../auth/useMe";
+import { SettingsTabs } from "./SettingsTabs";
 
-/** S13 설정 › 프로필: 보유 라벨 공개(기본 꺼짐), 종목별 숨김, 차단한 사용자. */
+/** S13 설정 › 프로필: 닉네임, 보유 라벨 공개(기본 꺼짐), 종목별 숨김, 차단한 사용자. */
 export function ProfileSettingsPage() {
   const me = useMe();
   const preferences = useQuery({ queryKey: ["badge-preferences"], queryFn: fetchBadgePreferences });
   return (
     <main>
       <h1>프로필</h1>
-      <p className="summary-line">
-        <span>닉네임 {me.data?.nickname}</span>
-        <Link to="/settings/security">보안 설정</Link>
-        <Link to="/settings/tags">리포트 태그 관리</Link>
-      </p>
+      <SettingsTabs />
+      {me.data && <NicknameForm key={me.data.version} nickname={me.data.nickname} version={me.data.version} />}
       <p className="muted">커뮤니티에서는 닉네임만 보입니다. 로그인 이메일은 다른 사용자에게 보이지 않습니다.</p>
 
       <section aria-label="보유 라벨 공개">
@@ -37,6 +35,35 @@ export function ProfileSettingsPage() {
 
       <Blocks />
     </main>
+  );
+}
+
+function NicknameForm({ nickname, version }: { nickname: string; version: number }) {
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState(nickname);
+  const save = useMutation({
+    mutationFn: () => changeNickname(value.trim(), version),
+    onSuccess: (me) => queryClient.setQueryData(ME_QUERY_KEY, me),
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save.mutate();
+  };
+  return (
+    <form onSubmit={submit} noValidate className="narrow" aria-label="닉네임">
+      <label htmlFor="profile-nickname">
+        닉네임 ({NICKNAME_MIN}~{NICKNAME_MAX}자)
+      </label>
+      <input id="profile-nickname" value={value} maxLength={NICKNAME_MAX} onChange={(event) => setValue(event.target.value)} />
+      {save.isError && (
+        <p className="form-error" role="alert">
+          {errorMessage(save.error)}
+        </p>
+      )}
+      <button type="submit" disabled={save.isPending || value.trim() === nickname || value.trim().length < NICKNAME_MIN}>
+        닉네임 변경
+      </button>
+    </form>
   );
 }
 

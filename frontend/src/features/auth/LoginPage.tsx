@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { login } from "../../api/auth";
 import { errorMessage } from "./formHelpers";
 import { ME_QUERY_KEY, useMe } from "./useMe";
@@ -9,6 +9,7 @@ import { ME_QUERY_KEY, useMe } from "./useMe";
 export function LoginPage() {
   const me = useMe();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,6 +35,11 @@ export function LoginPage() {
   return (
     <main className="auth">
       <h1>로그인</h1>
+      {search.has("withdrawn") && (
+        <p className="form-info" role="status">
+          탈퇴 요청을 접수했습니다. 모든 기기에서 로그아웃됐고, 데이터 삭제가 진행됩니다.
+        </p>
+      )}
       <form onSubmit={onSubmit} noValidate>
         <label htmlFor="login-email">이메일</label>
         <input

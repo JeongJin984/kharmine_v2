@@ -166,6 +166,20 @@ class JdbcLedgerStore implements LedgerStore {
     }
 
     @Override
+    public List<InstrumentRow> findInstruments(java.util.Collection<UUID> instrumentIds) {
+        if (instrumentIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT id, venue_mic, symbol, currency, asset_type, name, isin, fractional_allowed
+                        FROM instrument WHERE id IN (:ids)
+                        """)
+                .param("ids", instrumentIds.stream().map(id -> bytes(id)).toList())
+                .query(JdbcLedgerStore::instrument)
+                .list();
+    }
+
+    @Override
     public List<InstrumentRow> searchInstruments(String market, String query, int limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT id, venue_mic, symbol, currency, asset_type, name, isin, fractional_allowed

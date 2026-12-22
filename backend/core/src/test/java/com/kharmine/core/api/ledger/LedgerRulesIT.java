@@ -207,6 +207,15 @@ class LedgerRulesIT extends ApiIntegrationTest {
         assertThat(seen).hasSize(25).doesNotHaveDuplicates();
         assertThat(new HashSet<>(seen)).isEqualTo(new HashSet<>(created));
 
+        // 종목 거래에는 이름과 코드가 함께 온다(화면이 다시 찾지 않게). 현금 거래에는 없다.
+        recordOk(alice, buy(account, X, "1", "1"));
+        var trades = alice.get("/transactions?entryType=BUY&accountId=" + account).data().path("items");
+        assertThat(trades).hasSize(1);
+        assertThat(trades.get(0).path("symbol").asString()).isEqualTo("KHX");
+        assertThat(trades.get(0).path("instrumentName").asString()).isEqualTo("가상종목 X");
+        assertThat(alice.get("/transactions?entryType=CASH_IN&limit=1&accountId=" + account)
+                .data().path("items").get(0).path("symbol").isNull()).isTrue();
+
         // 같은 cursor로 돌아가면 같은 결과다.
         ApiClient.Response again = alice.get("/transactions?accountId=" + account + "&limit=10&cursor=" + firstCursor);
         assertThat(again.data().path("items").get(0).path("entryId").asString()).isEqualTo(seen.get(10));

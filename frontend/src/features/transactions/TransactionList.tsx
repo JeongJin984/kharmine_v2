@@ -1,15 +1,19 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Transaction, deleteTransaction, fetchRevisions, fetchTransactions } from "../../api/ledger";
+import { type Transaction, type TransactionFilter, deleteTransaction, fetchRevisions, fetchTransactions } from "../../api/ledger";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { ENTRY_TYPE_LABEL, formatDateTime, formatDecimal } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
+import { TransactionForm } from "./TransactionForm";
 
 export const TRANSACTIONS_KEY = ["transactions"] as const;
 
 /** 거래 한 줄의 내용 요약. 서버가 준 값을 그대로 보여 준다. */
 function describe(transaction: Transaction): string {
   const parts: string[] = [];
+  if (transaction.instrumentName !== null) {
+    parts.push(`${transaction.instrumentName} (${transaction.symbol})`);
+  }
   if (transaction.quantity !== null) {
     parts.push(`수량 ${formatDecimal(transaction.quantity)}`);
   }
@@ -30,24 +34,26 @@ function describe(transaction: Transaction): string {
 }
 
 /**
- * 거래 목록(최신 리비전). 20건씩 더 불러온다. 삭제는 확인 후 진행하고, 삭제·정정 이력은 "이력"에서 본다.
+ * 거래 목록(최신 리비전). 20건씩 더 불러온다. 정정은 목록 아래 폼에서, 삭제는 확인 후 진행하고, 이력은 "이력"에서 본다.
  * 삭제해도 이력은 남는다(새 리비전).
  */
-export function TransactionList({ accountId }: { accountId?: string }) {
+export function TransactionList({ filter = {}, readOnly = false }: { filter?: TransactionFilter; readOnly?: boolean }) {
   const queryClient = useQueryClient();
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Transaction | null>(null);
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_KEY });
+    void queryClient.invalidateQueries({ queryKey: PRICED_DATA_KEY });
+  };
   const list = useInfiniteQuery({
-    queryKey: [...TRANSACTIONS_KEY, accountId ?? "all"],
-    queryFn: ({ pageParam }) => fetchTransactions({ accountId, cursor: pageParam }),
+    queryKey: [...TRANSACTIONS_KEY, "list", filter],
+    queryFn: ({ pageParam }) => fetchTransactions({ ...filter, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
   const remove = useMutation({
     mutationFn: deleteTransaction,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_KEY });
-      void queryClient.invalidateQueries({ queryKey: PRICED_DATA_KEY });
-    },
+    onSuccess: refresh,
   });
 
   const transactions = list.data?.pages.flatMap((page) => page.items) ?? [];
@@ -75,7 +81,7 @@ export function TransactionList({ accountId }: { accountId?: string }) {
           {errorMessage(remove.error)}
         </p>
       )}
-      {list.data && transactions.length === 0 && <p className="empty">입력한 거래가 없습니다.</p>}
+      {list.data && transactions.length === 0 && <p className="empty">거래가 없습니다.</p>}
       {transactions.length > 0 && (
         <div className="table-scroll">
           <table>
@@ -107,16 +113,36 @@ export function TransactionList({ accountId }: { accountId?: string }) {
                       onClick={() => setHistoryOf(historyOf === transaction.entryId ? null : transaction.entryId)}
                     >
                       이력
-                    </button>{" "}
-                    <button type="button" className="link" disabled={remove.isPending} onClick={() => confirmDelete(transaction)}>
-                      삭제
                     </button>
+                    {!readOnly && (
+                      <>
+                        {" "}
+                        <button type="button" className="link" onClick={() => setEditing(transaction)}>
+                          정정
+                        </button>{" "}
+                        <button type="button" className="link" disabled={remove.isPending} onClick={() => confirmDelete(transaction)}>
+                          삭제
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {editing !== null && (
+        <TransactionForm
+          key={`${editing.entryId}:${editing.version}`}
+          accountId={editing.accountId}
+          editing={editing}
+          onCancel={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            refresh();
+          }}
+        />
       )}
       {historyOf !== null && <RevisionHistory entryId={historyOf} />}
       {list.hasNextPage && (

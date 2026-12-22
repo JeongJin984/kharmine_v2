@@ -189,6 +189,20 @@ public class LedgerService {
         return store.searchInstruments(market, query, limit);
     }
 
+    /** 거래 목록에 보여 줄 종목 정보. */
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, InstrumentRow> instrumentsOf(java.util.Collection<EntryRow> entries) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (EntryRow entry : entries) {
+            if (entry.line().instrumentId() != null) {
+                ids.add(entry.line().instrumentId());
+            }
+        }
+        java.util.Map<UUID, InstrumentRow> byId = new java.util.HashMap<>();
+        store.findInstruments(ids).forEach(row -> byId.put(row.id(), row));
+        return byId;
+    }
+
     /**
      * 보유 캐시를 원장과 비교하고, 다르거나 없으면 원장으로 다시 만든다 (INV-09, ARCH 12.2).
      * 야간 정리 작업과 테스트가 쓴다.

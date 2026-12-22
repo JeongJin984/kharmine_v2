@@ -22,3 +22,11 @@ tasks.bootJar {
 tasks.bootRun {
     jvmArgs("-Duser.timezone=UTC")
 }
+
+tasks.test {
+    // 가장 오래 걸리는 모듈이라 테스트 JVM 2개로 나눈다. JVM마다 MySQL 컨테이너가 따로라 데이터가 섞이지 않는다.
+    maxParallelForks = if (Runtime.getRuntime().availableProcessors() >= 8) 2 else 1
+    // 계약 테스트의 입력. 문서만 바뀌어도 다시 돈다.
+    inputs.files(rootProject.file("../docs/openapi.yaml"), rootProject.file("../spec/core/KHARMINE_REST_API.md"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

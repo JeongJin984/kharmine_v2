@@ -1,28 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { type Instrument, fetchAssets, listAccounts, searchInstruments } from "../../api/ledger";
+import { type AssetFilter, type Instrument, fetchAssets, listAccounts, searchInstruments } from "../../api/ledger";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { AssetTable, SummaryLine, assetName } from "./AssetTable";
 
 /**
- * S04 자산: 계좌별 / 종목별 보기, 계좌·종목 필터. 필터를 걸어도 전체 합계는 그대로 보여 준다(AT-13).
+ * S04 자산: 계좌별 / 종목별 보기, 계좌·기관명·시장·통화·배정·종목 필터. 필터를 걸어도 전체 합계는 그대로 보여 준다(AT-13).
  * 종목 필터는 주소에 남는다: `?q=`는 상단 종목 검색에서 넘어온 검색어, `?instrumentId=`는 고른 종목.
  */
 export function AssetsPage() {
   const [view, setView] = useState<"ACCOUNT" | "INSTRUMENT">("ACCOUNT");
   const [accountId, setAccountId] = useState("");
+  const [filter, setFilter] = useState<Pick<AssetFilter, "institutionLabel" | "market" | "currency" | "allocationStatus">>({});
   const [search, setSearch] = useSearchParams();
   const instrumentId = search.get("instrumentId") ?? "";
   const query = search.get("q") ?? "";
   const accounts = useQuery({ queryKey: ["accounts", "ACTIVE"], queryFn: () => listAccounts("ACTIVE") });
   const assets = useQuery({
-    queryKey: [...PRICED_DATA_KEY, "assets", view, accountId, instrumentId],
-    queryFn: () => fetchAssets({ view, accountId: accountId || undefined, instrumentId: instrumentId || undefined }),
+    queryKey: [...PRICED_DATA_KEY, "assets", view, accountId, instrumentId, filter],
+    queryFn: () => fetchAssets({ view, ...filter, accountId: accountId || undefined, instrumentId: instrumentId || undefined }),
   });
-  const filtering = accountId !== "" || instrumentId !== "";
+  // 고를 수 있는 값은 필터를 걸지 않은 내 보유에서 뽑는다.
+  const everything = useQuery({ queryKey: [...PRICED_DATA_KEY, "assets", "ACCOUNT", "", "", {}], queryFn: () => fetchAssets({ view: "ACCOUNT" }) });
+  const choices = (pick: "institutionLabel" | "market" | "currency") =>
+    [...new Set((everything.data?.items ?? []).map((item) => item[pick]).filter((value) => value !== null))].sort();
+  const filtering = accountId !== "" || instrumentId !== "" || Object.values(filter).some((value) => value !== undefined);
 
   const pickInstrument = (instrument: Instrument | null) => {
     const next = new URLSearchParams(search);
@@ -49,7 +54,7 @@ export function AssetsPage() {
       <h1>자산</h1>
       <MarketBar scope="ASSETS" />
       <p className="muted">보유 수량과 현금은 본인이 입력한 거래 기준입니다.</p>
-      <div className="toolbar">
+      <div className="toolbar filters">
         <fieldset>
           <legend>보기</legend>
           <label className="inline">
@@ -69,6 +74,21 @@ export function AssetsPage() {
                 {account.name}
               </option>
             ))}
+          </select>
+        </div>
+        <ChoiceFilter id="asset-institution-filter" label="기관명" value={filter.institutionLabel} options={choices("institutionLabel")} onChange={(value) => setFilter({ ...filter, institutionLabel: value })} />
+        <ChoiceFilter id="asset-market-filter" label="시장" value={filter.market} options={choices("market")} onChange={(value) => setFilter({ ...filter, market: value })} />
+        <ChoiceFilter id="asset-currency-filter" label="통화" value={filter.currency} options={choices("currency")} onChange={(value) => setFilter({ ...filter, currency: value })} />
+        <div>
+          <label htmlFor="asset-allocation-filter">배정</label>
+          <select
+            id="asset-allocation-filter"
+            value={filter.allocationStatus ?? ""}
+            onChange={(event) => setFilter({ ...filter, allocationStatus: (event.target.value || undefined) as AssetFilter["allocationStatus"] })}
+          >
+            <option value="">전체</option>
+            <option value="ALLOCATED">배정됨</option>
+            <option value="UNALLOCATED">미배정</option>
           </select>
         </div>
         <InstrumentFilter
@@ -117,6 +137,34 @@ export function AssetsPage() {
         </>
       )}
     </main>
+  );
+}
+
+function ChoiceFilter({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string | undefined;
+  options: string[];
+  onChange: (value: string | undefined) => void;
+}) {
+  return (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value ?? ""} onChange={(event) => onChange(event.target.value || undefined)}>
+        <option value="">전체</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 

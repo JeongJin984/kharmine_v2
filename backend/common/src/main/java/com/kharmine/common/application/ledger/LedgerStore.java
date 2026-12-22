@@ -104,6 +104,9 @@ public interface LedgerStore {
 
     Optional<InstrumentRow> findInstrument(UUID instrumentId);
 
+    /** 표시용 이름 조회. 없는 ID는 결과에서 빠진다. */
+    List<InstrumentRow> findInstruments(java.util.Collection<UUID> instrumentIds);
+
     List<InstrumentRow> searchInstruments(String market, String query, int limit);
 
     // --- 거래 ---

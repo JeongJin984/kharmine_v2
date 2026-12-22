@@ -85,3 +85,30 @@ val verifyModuleDependencies = tasks.register("verifyModuleDependencies") {
 subprojects {
     tasks.named("check") { dependsOn(rootProject.tasks.named("verifyModuleDependencies")) }
 }
+
+// 취약점 검사(scripts/scan.sh)의 입력. 앱이 싣는 런타임 의존성 전체(전이 포함)를 gradle.lockfile 형식으로 쓴다.
+subprojects {
+    val runtimeModules = configurations.named("runtimeClasspath").flatMap { classpath ->
+        classpath.incoming.resolutionResult.rootComponent.map { root ->
+            val seen = sortedSetOf<String>()
+            val visited = mutableSetOf<Any>()
+            fun visit(component: org.gradle.api.artifacts.result.ResolvedComponentResult) {
+                if (!visited.add(component.id)) return
+                (component.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier)
+                    ?.let { seen += "${it.group}:${it.module}:${it.version}=runtimeClasspath" }
+                component.dependencies.filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
+                    .forEach { visit(it.selected) }
+            }
+            visit(root)
+            seen.toList()
+        }
+    }
+    val output = layout.buildDirectory.file("dependency-scan/gradle.lockfile")
+    tasks.register("writeRuntimeDependencies") {
+        group = "verification"
+        description = "런타임 의존성 목록을 취약점 검사용 파일로 쓴다."
+        inputs.property("modules", runtimeModules)
+        outputs.file(output)
+        doLast { output.get().asFile.writeText(runtimeModules.get().joinToString("\n", postfix = "\n")) }
+    }
+}

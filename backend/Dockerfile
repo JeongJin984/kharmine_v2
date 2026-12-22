@@ -11,8 +11,9 @@ FROM eclipse-temurin:21.0.13.1_2-jre AS runtime
 RUN useradd --system --uid 10001 --no-create-home kharmine
 USER kharmine
 WORKDIR /app
+# 힙이 모자라면 일부 스레드만 죽은 채 남지 않게 바로 끝낸다. 다시 띄우는 것은 실행 환경의 몫이다.
 # BATCH_* 시각이 JVM 기본 시간대로 저장되므로 UTC로 고정한다 (DB 9.2).
-ENTRYPOINT ["java", "-Duser.timezone=UTC", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=UTC", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
 
 FROM runtime AS api
 COPY --from=build /src/core/build/libs/app.jar /app/app.jar

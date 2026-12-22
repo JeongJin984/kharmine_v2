@@ -155,7 +155,7 @@ kharmine/
 
 ## 10. 보안 구현
 
-- **비밀번호:** Argon2id(64 MiB, 반복 3, 병렬 1).
+- **비밀번호:** Argon2id(64 MiB, 반복 3, 병렬 1). 한 번에 64 MiB를 쓰므로 프로세스당 동시 계산은 2개로 묶고, 5초 안에 차례가 오지 않으면 429 `RATE_LIMITED`. 계산은 DB 트랜잭션 밖에서 한다.
 - **세션 쿠키:** `HttpOnly`, 운영 `Secure`, `SameSite=Lax`, `Path=/`. 로그인 시 세션 ID 회전. 세션은 Spring Session JDBC.
 - **브라우저 저장:** `localStorage`에 토큰 저장 금지. 금융·세션·개인화 커뮤니티 응답 `Cache-Control: no-store`.
 - **CSRF 유지**(SPA라고 끄지 않음). `GET /api/v1/csrf-token`으로 토큰·헤더명 발급, 로그인·로그아웃 후 재요청.

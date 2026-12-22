@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 본인 계정 조회·변경과 매 요청 상태 확인 (AUTH-06, INV-17). */
 @Service
@@ -28,13 +29,16 @@ public class AccountService {
     private final IamStore iam;
     private final AuthenticationService authentication;
     private final PasswordHasher hasher;
+    private final TransactionTemplate tx;
 
     public AccountService(
-            UserAccountStore users, IamStore iam, AuthenticationService authentication, PasswordHasher hasher) {
+            UserAccountStore users, IamStore iam, AuthenticationService authentication, PasswordHasher hasher,
+            TransactionTemplate tx) {
         this.users = users;
         this.iam = iam;
         this.authentication = authentication;
         this.hasher = hasher;
+        this.tx = tx;
     }
 
     /** ACTIVE가 아니면 비어 있다. 정지·탈퇴 상태가 권한보다 우선한다. */
@@ -58,11 +62,11 @@ public class AccountService {
         return new Profile(updated, iam.permissionsOf(userId));
     }
 
-    @Transactional
     public void changePassword(UUID userId, String currentPassword, String newPassword) {
         PasswordPolicy.validate(newPassword);
         authentication.verifyPassword(userId, currentPassword);
-        users.changePasswordHash(userId, hasher.hash(newPassword));
+        String newHash = hasher.hash(newPassword);
+        tx.executeWithoutResult(status -> users.changePasswordHash(userId, newHash));
     }
 
     private static DomainException notFound() {

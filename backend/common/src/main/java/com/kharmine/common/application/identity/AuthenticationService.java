@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 이메일·비밀번호 확인 (AUTH-03). 사용자 앱과 Admin 로그인이 함께 쓴다.
@@ -25,19 +25,22 @@ public class AuthenticationService {
     private final PasswordHasher hasher;
     private final LoginRateLimiter limiter;
     private final Clock clock;
+    private final TransactionTemplate tx;
     /** 없는 계정일 때도 같은 시간이 걸리도록 비교에 쓰는 해시. */
     private final String decoyHash;
 
     public AuthenticationService(
-            UserAccountStore users, PasswordHasher hasher, LoginRateLimiter limiter, Clock clock) {
+            UserAccountStore users, PasswordHasher hasher, LoginRateLimiter limiter, Clock clock,
+            TransactionTemplate tx) {
         this.users = users;
         this.hasher = hasher;
         this.limiter = limiter;
         this.clock = clock;
+        this.tx = tx;
         this.decoyHash = hasher.hash(UUID.randomUUID().toString());
     }
 
-    @Transactional
+    /** 비밀번호 계산은 오래 걸리고 차례를 기다릴 수 있으므로 트랜잭션(DB 연결) 밖에서 한다. */
     public UserAccount login(String rawEmail, String password, String clientIp) {
         String emailNormalized;
         try {
@@ -70,12 +73,11 @@ public class AuthenticationService {
             case SUSPENDED -> throw new DomainException(ErrorCode.ACCOUNT_SUSPENDED, "이용이 정지된 계정입니다.");
             default -> throw invalidCredentials();
         }
-        users.recordLogin(user.id(), clock.instant());
+        tx.executeWithoutResult(status -> users.recordLogin(user.id(), clock.instant()));
         return user;
     }
 
-    /** 이미 로그인한 사용자의 비밀번호 재확인(재인증·비밀번호 변경). */
-    @Transactional(readOnly = true)
+    /** 이미 로그인한 사용자의 비밀번호 재확인(재인증·비밀번호 변경). 트랜잭션 안에서 부르지 않는다. */
     public void verifyPassword(UUID userId, String password) {
         String accountKey = "reauth:" + userId;
         requireNotLimited(accountKey);

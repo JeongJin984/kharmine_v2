@@ -110,6 +110,7 @@ services:
       <<: *backend-build
       target: api
     profiles: [dev]
+    restart: on-failure:3
     environment:
       <<: [*backend-env, *report-storage-env]
       METRICS_PORT: *metrics-port
@@ -132,6 +133,7 @@ services:
       <<: *backend-build
       target: admin
     profiles: [dev]
+    restart: on-failure:3
     environment:
       <<: *backend-env
       METRICS_PORT: *metrics-port
@@ -153,6 +155,7 @@ services:
       <<: *backend-build
       target: worker
     profiles: [dev]
+    restart: on-failure:3
     environment:
       <<: [*backend-env, *report-storage-env]
       METRICS_PORT: *metrics-port

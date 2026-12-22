@@ -1,0 +1,66 @@
+# 의존성 버전과 근거
+
+확인일 2026-12-22. 버전은 기억이 아니라 아래 출처에서 확인했다. `latest`·`+`·SNAPSHOT은 쓰지 않으며, Gradle이 동적 버전을 만나면 빌드가 실패한다(`failOnDynamicVersions`).
+
+## 빌드·런타임
+
+| 항목 | 버전 | 근거 |
+|---|---|---|
+| Java | 21 (툴체인) | ARCH 1장, ADR 0003 |
+| Gradle Wrapper | 9.9.4 (배포본 SHA-256 고정) | services.gradle.org/versions/current |
+| foojay-resolver-convention | 1.0.0 | plugins.gradle.org |
+| Spring Boot | 4.2.1 | Maven Central 최신 정식 4.2.x |
+| MySQL | 9.7.4 (`mysql:9.7.4`) | Docker Hub 공식 이미지, ADR 0001 |
+| ArchUnit | 1.5.1 | Maven Central (Boot BOM 밖) |
+
+## Boot BOM 4.2.1이 관리하는 버전 (직접 지정하지 않음)
+
+`spring-boot-dependencies-4.2.1.pom`에서 확인.
+
+| 항목 | 버전 |
+|---|---|
+| Spring Framework | 7.1.1 |
+| Spring Security | 7.2.1 |
+| Spring Session | 4.2.0 |
+| Spring Batch | 6.1.1 |
+| Hibernate ORM | 7.4.18.Final |
+| Flyway (`flyway-core`, `flyway-mysql`) | 12.11.0 |
+| MySQL Connector/J | 26.10.0 |
+| Jackson | 3.1.9 |
+| Thymeleaf | 3.1.7.RELEASE |
+| JUnit Jupiter | 6.1.3 |
+| Testcontainers | 2.0.5 |
+
+- Batch는 `spring-boot-starter-batch-jdbc`(JDBC JobRepository). 기본 `spring-boot-starter-batch`는 메타데이터를 저장하지 않는다.
+- AWS SDK for Java 2.x(BOM 2.61.4 확인)는 리포트 저장 코드가 생기는 M3에서 추가한다. M0에는 넣지 않았다.
+
+## 프런트 (`frontend/package.json`, 정확한 버전 고정 + `package-lock.json`)
+
+| 항목 | 버전 |
+|---|---|
+| Node | 24.x (로컬 24.20.0, 이미지 `node:24.24.0-alpine`) |
+| react / react-dom | 19.3.1 |
+| react-router | 8.5.5 |
+| @tanstack/react-query | 5.108.9 |
+| vite | 8.4.5 |
+| @vitejs/plugin-react | 6.3.1 |
+| typescript | 7.1.2 |
+| vitest | 5.1.2 |
+| jsdom | 31.3.0 |
+| @testing-library/react | 16.3.3 |
+| @testing-library/jest-dom | 8.0.0 |
+
+근거: npm 레지스트리의 각 패키지 최신 정식 버전(`npm view <pkg> version`).
+
+## 컨테이너 이미지
+
+| 이미지 | 용도 |
+|---|---|
+| `eclipse-temurin:21.0.13.1_2-jdk` / `-jre` | 백엔드 빌드 / 실행 |
+| `node:24.24.0-alpine` | 프런트 빌드 |
+| `nginx:1.30.9-alpine` | web 정적 파일 + 리버스 프록시 |
+| `mysql:9.7.4` | DB (테스트와 같은 태그) |
+| `axllent/mailpit:v1.35.1` | 로컬 메일 수신 |
+| `chrislusf/seaweedfs:4.59` | 로컬 S3 호환 저장소, ADR 0002 |
+
+이미지는 태그로 고정했고 다이제스트 고정은 하지 않았다.

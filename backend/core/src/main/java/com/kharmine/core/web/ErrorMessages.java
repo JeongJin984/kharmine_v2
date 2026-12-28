@@ -20,7 +20,7 @@ public final class ErrorMessages {
                 HttpStatus.CONFLICT;
             case VERSION_CONFLICT -> HttpStatus.PRECONDITION_FAILED;
             case PRECONDITION_REQUIRED -> HttpStatus.PRECONDITION_REQUIRED;
-            case TOKEN_INVALID, ACCOUNT_LIMIT_EXCEEDED, NEGATIVE_HOLDING, NO_ELIGIBLE_TARGETS,
+            case TOKEN_INVALID, ACCOUNT_LIMIT_EXCEEDED, BROKER_CREDENTIALS_REJECTED, NEGATIVE_HOLDING, NO_ELIGIBLE_TARGETS,
                     TARGET_WEIGHT_SUM_INVALID, UNSUPPORTED_ASSET_BASIS, HISTORICAL_INPUT_UNAVAILABLE, REPORT_INVALID,
                     REPORT_LIMIT_EXCEEDED, TAG_LIMIT_EXCEEDED, PORTFOLIO_LIMIT_EXCEEDED ->
                 HttpStatus.UNPROCESSABLE_CONTENT;
@@ -28,7 +28,7 @@ public final class ErrorMessages {
             case PROVIDER_NOT_IMPLEMENTED -> HttpStatus.NOT_IMPLEMENTED;
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
             case INTERNAL_ERROR, REPORT_INTEGRITY_FAILED -> HttpStatus.INTERNAL_SERVER_ERROR;
-            case REPORT_STORAGE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case REPORT_STORAGE_UNAVAILABLE, BROKER_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }
 
@@ -49,6 +49,8 @@ public final class ErrorMessages {
             case INVALID_JOB_STATE -> "지금 작업 상태에서는 할 수 없는 동작입니다.";
             case ACCOUNT_ARCHIVED -> "보관된 계좌에는 거래를 입력할 수 없습니다.";
             case ACCOUNT_LIMIT_EXCEEDED -> "활성 계좌는 20개까지 만들 수 있습니다.";
+            case BROKER_CREDENTIALS_REJECTED -> "증권사가 키를 받아들이지 않았습니다. 앱키와 시크릿키를 확인해 주세요.";
+            case BROKER_UNAVAILABLE -> "증권사에서 잔고를 받지 못했습니다. 잠시 후 다시 시도해 주세요.";
             case NEGATIVE_HOLDING -> "보유 수량보다 많이 줄일 수 없습니다.";
             case NO_ELIGIBLE_TARGETS -> "실행할 대상이 없습니다.";
             case ALLOCATION_CONFLICT -> "이미 다른 포트폴리오에 배정된 자산입니다.";

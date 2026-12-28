@@ -140,6 +140,8 @@
 | GET | `/accounts/{accountId}` | `account:read:own` | 200 | 계좌 상세·보유·현금·마지막 입력일 |
 | PATCH | `/accounts/{accountId}` | `account:manage:own`, M | 200 | 이름·기관명·메모·기본값 변경, `{"status":"ARCHIVED"}` 보관, `{"status":"ACTIVE"}` 보관 해제(활성 20개 초과면 422 `ACCOUNT_LIMIT_EXCEEDED`) |
 | DELETE | `/accounts/{accountId}` | `account:manage:own`, R, M | 204 | 삭제(거래·배정 이력 포함, 재계산 요청) |
+| POST | `/account-imports/preview` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own` | 200 | 계좌 불러오기 1단계 `{broker, appKey, appSecret}`. 증권사 잔고를 한 번 읽어 보여 주고 저장하지 않는다. 키는 응답과 함께 버린다. 사용자당 분당 5회. `no-store` |
+| POST | `/account-imports` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own`, I | 201 | 계좌 불러오기 2단계 `{broker, name, holdings[{instrumentId, quantity, averageCost?}], cash[{currency, amount}]}`. 계좌 하나와 그 계좌 전체가 배정된 포트폴리오 하나를 원자적으로 만든다. 키는 받지 않는다 |
 | GET | `/transactions` | `transaction:read:own` | 200 | 최신 리비전 목록(keyset). 종목 거래는 symbol·instrumentName 포함. 필터 accountId·instrumentId·entryType·기간 |
 | POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING` |
 | POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함) |
@@ -154,7 +156,8 @@
 | GET | `/market-data/refreshes/{refreshId}` | 로그인 | 200 | 진행 상태 `QUEUED/RUNNING/DONE/PARTIAL/FAILED`, 갱신된 종목 수, 재계산 작업 ID. `refreshId` = PRICE_REFRESH `job_request` ID(본인 것만). 상태 매핑: QUEUED→QUEUED, RUNNING·STOP_REQUESTED→RUNNING, SUCCEEDED→DONE, PARTIAL_FAILED→PARTIAL, 그 밖→FAILED |
 | GET | `/me/jobs/{jobRequestId}` | 로그인 | 200 | 본인에게 귀속된 재계산 작업 상태 |
 
-- 시세 갱신은 위 `refreshes`로만 요청한다. GET 조회 API는 시세 제공자를 부르지 않는다(1.3). 사용자는 전역 스케줄 작업을 조회할 수 없다. 외부 계좌 연결·앱키 API는 없다(CORE 2 제외 범위).
+- 시세 갱신은 위 `refreshes`로만 요청한다. GET 조회 API는 시세 제공자를 부르지 않는다(1.3). 사용자는 전역 스케줄 작업을 조회할 수 없다.
+- **계좌 불러오기(CORE 6.1):** 요청 스레드에서 증권사를 부르는 유일한 API다. 키를 큐에 넣으면 DB에 저장되므로 worker에 넘기지 않는다. preview는 멱등키를 받지 않는다(키가 든 본문의 해시도 저장하지 않는다). 가져올 수 없는 종목은 `instrumentId=null`과 `unsupportedReason`(`CREDIT`·`NOT_A_STOCK`·`UNKNOWN_INSTRUMENT`·`FRACTIONAL_QUANTITY`), 해외 잔고를 읽지 못했으면 `overseasRead=false`. 꺼진 환경은 `501 PROVIDER_NOT_IMPLEMENTED`.
 - 거래 입력·정정·삭제 응답에는 변경된 보유 요약과 재계산 작업 ID를 넣는다.
 
 ### 2.3 포트폴리오
@@ -260,6 +263,7 @@
 | `HISTORICAL_INPUT_UNAVAILABLE` | 422 | 과거 재계산 자료 부족 |
 | `NEGATIVE_HOLDING` | 422 | 결과 보유 수량이 음수 |
 | `ACCOUNT_LIMIT_EXCEEDED` | 422 | 활성 계좌 20개 초과 |
+| `BROKER_CREDENTIALS_REJECTED` | 422 | 계좌 불러오기: 증권사가 키를 거부 |
 | `REPORT_INVALID` | 422 | 리포트 제목·요약·본문 길이 위반(발행 시 제목 필수) |
 | `REPORT_LIMIT_EXCEEDED` | 422 | 포트폴리오당 추가 리포트 100개 초과 |
 | `TAG_LIMIT_EXCEEDED` | 422 | 사용자당 태그 200개 또는 리포트당 태그 10개 초과 |
@@ -268,6 +272,7 @@
 | `REPORT_INTEGRITY_FAILED` | 500 | 저장된 리포트 파일의 해시 불일치 |
 | `PROVIDER_NOT_IMPLEMENTED` | 501 | 실연동 구현 없음 |
 | `REPORT_STORAGE_UNAVAILABLE` | 503 | 리포트 파일 저장소(S3) 일시 장애 |
+| `BROKER_UNAVAILABLE` | 503 | 계좌 불러오기: 증권사 응답 없음·읽을 수 없는 응답 |
 
 Admin 화면에서 쓰는 오류 코드는 `../admin/KHARMINE_WEB.md` 3장.
 

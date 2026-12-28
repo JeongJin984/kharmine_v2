@@ -9,6 +9,87 @@ servers:
 security:
 - session: []
 paths:
+  /account-imports:
+    post:
+      operationId: AccountImport_save
+      summary: 계좌 불러오기 2단계 `{broker, name, holdings[{instrumentId, quantity, averageCost?}], cash[{currency, amount}]}`. 계좌 하나와 그 계좌 전체가 배정된 포트폴리오 하나를 원자적으로 만든다. 키는 받지 않는다
+      x-conditions: '`account:manage:own`·`transaction:write:own`·`portfolio:write:own`, I'
+      parameters:
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SaveResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /account-imports/preview:
+    post:
+      operationId: AccountImport_preview
+      summary: 계좌 불러오기 1단계 `{broker, appKey, appSecret}`. 증권사 잔고를 한 번 읽어 보여 주고 저장하지 않는다. 키는 응답과 함께 버린다. 사용자당 분당 5회. `no-store`
+      x-conditions: '`account:manage:own`·`transaction:write:own`·`portfolio:write:own`'
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PreviewResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /accounts:
     get:
       operationId: Account_list
@@ -3161,7 +3242,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/PreviewResponse'
+                    $ref: '#/components/schemas/LedgerPreviewResponse'
                   meta:
                     $ref: '#/components/schemas/Meta'
                 required:
@@ -4108,6 +4189,8 @@ components:
               - INVALID_REQUEST
               - INTERNAL_ERROR
               - ACCOUNT_LIMIT_EXCEEDED
+              - BROKER_CREDENTIALS_REJECTED
+              - BROKER_UNAVAILABLE
               - NEGATIVE_HOLDING
               - IDEMPOTENCY_KEY_REUSED
               - NO_ELIGIBLE_TARGETS
@@ -4443,6 +4526,25 @@ components:
       - status
       - createdAt
       - updatedAt
+    LedgerPreviewResponse:
+      type: object
+      properties:
+        resultingQuantity:
+          type:
+          - string
+          - 'null'
+        resultingCash:
+          type:
+          - string
+          - 'null'
+        cashCurrency:
+          type:
+          - string
+          - 'null'
+      required:
+      - resultingQuantity
+      - resultingCash
+      - cashCurrency
     LoginRequest:
       type: object
       properties:
@@ -4958,25 +5060,111 @@ components:
       - mine
       - blockedAuthor
       - version
-    PreviewResponse:
+    PreviewCashResponse:
       type: object
       properties:
-        resultingQuantity:
+        currency:
           type:
           - string
           - 'null'
-        resultingCash:
-          type:
-          - string
-          - 'null'
-        cashCurrency:
+        amount:
           type:
           - string
           - 'null'
       required:
-      - resultingQuantity
-      - resultingCash
-      - cashCurrency
+      - currency
+      - amount
+    PreviewHoldingResponse:
+      type: object
+      properties:
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        market:
+          type:
+          - string
+          - 'null'
+        symbol:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        averageCost:
+          type:
+          - string
+          - 'null'
+        unsupportedReason:
+          type:
+          - string
+          - 'null'
+          enum:
+          - CREDIT
+          - NOT_A_STOCK
+          - UNKNOWN_INSTRUMENT
+          - FRACTIONAL_QUANTITY
+          - null
+      required:
+      - instrumentId
+      - market
+      - symbol
+      - name
+      - currency
+      - quantity
+      - averageCost
+      - unsupportedReason
+    PreviewRequest:
+      type: object
+      properties:
+        broker:
+          type:
+          - string
+          - 'null'
+        appKey:
+          type:
+          - string
+          - 'null'
+        appSecret:
+          type:
+          - string
+          - 'null'
+    PreviewResponse:
+      type: object
+      properties:
+        broker:
+          type:
+          - string
+          - 'null'
+          enum:
+          - LS_SEC
+          - null
+        holdings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreviewHoldingResponse'
+        cash:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreviewCashResponse'
+        overseasRead:
+          type: boolean
+      required:
+      - broker
+      - holdings
+      - cash
+      - overseasRead
     PublishedResponse:
       type: object
       properties:
@@ -5569,6 +5757,61 @@ components:
       - planVersionNumberAtPublish
       - previousRevisionNumber
       - nextRevisionNumber
+    SaveCashRequest:
+      type: object
+      properties:
+        currency:
+          type:
+          - string
+          - 'null'
+        amount:
+          type:
+          - string
+          - 'null'
+    SaveHoldingRequest:
+      type: object
+      properties:
+        instrumentId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        averageCost:
+          type:
+          - string
+          - 'null'
+    SaveRequest:
+      type: object
+      properties:
+        broker:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        holdings:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaveHoldingRequest'
+        cash:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaveCashRequest'
+    SaveResponse:
+      type: object
+      properties:
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      required:
+      - portfolioId
     SessionResponse:
       type: object
       properties:

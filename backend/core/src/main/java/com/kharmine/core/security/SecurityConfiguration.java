@@ -63,6 +63,9 @@ public class SecurityConfiguration {
                                 API + "/asset-slots")
                         .hasAuthority("account:read:own")
                         .requestMatchers(API + "/accounts", API + "/accounts/**").hasAuthority("account:manage:own")
+                        // 계좌·거래·포트폴리오를 한 번에 만들므로 세 권한이 모두 필요하다 (ADR 0020).
+                        .requestMatchers(API + "/account-imports", API + "/account-imports/**")
+                        .hasAllAuthorities("account:manage:own", "transaction:write:own", "portfolio:write:own")
                         .requestMatchers(HttpMethod.GET, API + "/transactions", API + "/transactions/**")
                         .hasAuthority("transaction:read:own")
                         .requestMatchers(API + "/transactions", API + "/transactions/**")

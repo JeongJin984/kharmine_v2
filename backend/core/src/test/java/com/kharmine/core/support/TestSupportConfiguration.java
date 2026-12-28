@@ -92,6 +92,11 @@ public class TestSupportConfiguration {
     }
 
     @Bean
+    FakeBrokerAccountReader fakeBrokerAccountReader() {
+        return new FakeBrokerAccountReader();
+    }
+
+    @Bean
     @Primary
     FakeReportBodyStore fakeReportBodyStore() {
         return new FakeReportBodyStore();

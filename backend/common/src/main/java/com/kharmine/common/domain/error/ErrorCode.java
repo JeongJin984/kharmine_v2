@@ -22,6 +22,10 @@ public enum ErrorCode {
     INVALID_REQUEST,
     INTERNAL_ERROR,
     ACCOUNT_LIMIT_EXCEEDED,
+    /** 계좌 불러오기: 증권사가 키를 거부했다 (ADR 0020). */
+    BROKER_CREDENTIALS_REJECTED,
+    /** 계좌 불러오기: 증권사 응답이 없거나 읽을 수 없다 (ADR 0020). */
+    BROKER_UNAVAILABLE,
     NEGATIVE_HOLDING,
     IDEMPOTENCY_KEY_REUSED,
     NO_ELIGIBLE_TARGETS,

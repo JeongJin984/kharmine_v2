@@ -67,7 +67,8 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
 
     public LsSecMarketDataAdapter(
             URI baseUrl, String appKey, String appSecret, boolean overseasEnabled, Clock clock, Sleeper sleeper) {
-        this.client = new LsSecClient(baseUrl, appKey, appSecret, clock, sleeper);
+        this.client = new LsSecClient(
+                baseUrl, appKey, appSecret, LsSecClient.MARKET_DATA_TRS, clock, sleeper);
         this.clock = clock;
         this.overseasEnabled = overseasEnabled;
     }

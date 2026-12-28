@@ -82,6 +82,20 @@ class ProductionReadinessGuardTest {
     }
 
     @Test
+    @DisplayName("AT-84 계좌 불러오기는 운영과 공개 주소에서 켤 수 없다")
+    void accountImportStaysOnThisMachine() {
+        assertThat(ProductionReadinessGuard.problems(production().withProperty("ACCOUNT_IMPORT_ENABLED", "true")))
+                .contains("ACCOUNT_IMPORT_NOT_APPROVED");
+        MockEnvironment local = new MockEnvironment()
+                .withProperty("APP_ENV", "local")
+                .withProperty("ACCOUNT_IMPORT_ENABLED", "true")
+                .withProperty("APP_PUBLIC_ORIGIN", "http://localhost:8088");
+        assertThat(ProductionReadinessGuard.problems(local)).isEmpty();
+        assertThat(ProductionReadinessGuard.problems(local.withProperty("APP_PUBLIC_ORIGIN", "https://kharmine.example")))
+                .containsExactly("ACCOUNT_IMPORT_NOT_APPROVED");
+    }
+
+    @Test
     void unknownOrMissingEnvironmentIsRefusedAndLocalIsAllowed() {
         assertThat(ProductionReadinessGuard.problems(new MockEnvironment())).containsExactly("APP_ENV_INVALID");
         assertThat(ProductionReadinessGuard.problems(new MockEnvironment().withProperty("APP_ENV", "production")))

@@ -29,7 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * LS증권 OPEN API 호출 (ARCH 8.1). 토큰 발급·재발급, TR별 호출 간격, 오류 분류를 맡는다.
  *
- * <p>{@link Tr}에 적은 시세 TR만 부를 수 있다. 계좌·주문 TR은 없다. 키·토큰·응답 원문은 로그와 예외에 넣지 않는다.
+ * <p>{@link Tr}에 적은 TR 가운데 만들 때 허용한 것만 부를 수 있다. 운영자 키로는 시세만, 사용자가 넣은 키로는
+ * 잔고만 읽는다. 주문 TR은 없다. 키·토큰·응답 원문은 로그와 예외에 넣지 않는다.
  */
 class LsSecClient {
 
@@ -39,7 +40,9 @@ class LsSecClient {
         DOMESTIC_MASTER("t8436", "/stock/etc", 2),
         EXCHANGE_RATE("t3521", "/stock/investinfo", 1),
         OVERSEAS_PRICE("g3101", "/overseas-stock/market-data", 10),
-        OVERSEAS_MASTER("g3190", "/overseas-stock/market-data", 10);
+        OVERSEAS_MASTER("g3190", "/overseas-stock/market-data", 10),
+        DOMESTIC_BALANCE("t0424", "/stock/accno", 2),
+        OVERSEAS_BALANCE("COSOQ00201", "/overseas-stock/accno", 1);
 
         final String code;
         private final String path;
@@ -51,6 +54,10 @@ class LsSecClient {
             this.interval = Duration.ofMillis(1000L / perSecond);
         }
     }
+
+    static final Set<Tr> ACCOUNT_TRS = Set.of(Tr.DOMESTIC_BALANCE, Tr.OVERSEAS_BALANCE);
+    static final Set<Tr> MARKET_DATA_TRS = Set.of(
+            Tr.DOMESTIC_PRICE, Tr.DOMESTIC_MASTER, Tr.EXCHANGE_RATE, Tr.OVERSEAS_PRICE, Tr.OVERSEAS_MASTER);
 
     /** {@code continuationKey}는 이어지는 쪽이 있을 때만 값이 있다. */
     record Reply(JsonNode body, String continuationKey) {
@@ -89,6 +96,7 @@ class LsSecClient {
     private final URI baseUrl;
     private final String appKey;
     private final String appSecret;
+    private final Set<Tr> allowed;
     private final Clock clock;
     private final Sleeper sleeper;
     private final HttpClient http;
@@ -97,10 +105,11 @@ class LsSecClient {
     private final Object tokenLock = new Object();
     private Token token;
 
-    LsSecClient(URI baseUrl, String appKey, String appSecret, Clock clock, Sleeper sleeper) {
+    LsSecClient(URI baseUrl, String appKey, String appSecret, Set<Tr> allowed, Clock clock, Sleeper sleeper) {
         this.baseUrl = baseUrl;
         this.appKey = appKey;
         this.appSecret = appSecret;
+        this.allowed = allowed;
         this.clock = clock;
         this.sleeper = sleeper;
         this.http = HttpClient.newBuilder()
@@ -117,7 +126,11 @@ class LsSecClient {
 
     /** @param continuationKey 첫 쪽이면 null */
     Reply call(Tr tr, Map<String, Object> inBlock, String continuationKey) {
-        String body = json.writeValueAsString(Map.of(tr.code + "InBlock", inBlock));
+        if (!allowed.contains(tr)) {
+            throw new IllegalStateException("TR " + tr.code + " is not allowed for this key");
+        }
+        String block = tr == Tr.OVERSEAS_BALANCE ? "InBlock1" : "InBlock";
+        String body = json.writeValueAsString(Map.of(tr.code + block, inBlock));
         String current = token(null);
         try {
             return paced(tr, body, continuationKey, current);

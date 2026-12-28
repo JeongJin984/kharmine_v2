@@ -116,6 +116,8 @@ services:
     environment:
       <<: [*backend-env, *report-storage-env]
       METRICS_PORT: *metrics-port
+      # 계좌 불러오기(ADR 0020). localhost에서만 켤 수 있다.
+      ACCOUNT_IMPORT_ENABLED: ${ACCOUNT_IMPORT_ENABLED:-true}
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
     depends_on:

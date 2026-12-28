@@ -52,11 +52,18 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
                     && !isLoopback(env.getProperty("APP_PUBLIC_ORIGIN", "http://localhost"))) {
                 problems.add("LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN");
             }
+            // 사용자의 증권사 키를 받는 화면이다. 법률·약관 검토(GATE-13) 전에는 이 컴퓨터에서만 연다.
+            if (accountImportEnabled(env) && !isLoopback(env.getProperty("APP_PUBLIC_ORIGIN", "http://localhost"))) {
+                problems.add("ACCOUNT_IMPORT_NOT_APPROVED");
+            }
             return problems;
         }
         if ("MOCK".equals(env.getProperty("MARKET_DATA_PROVIDER", "MOCK"))
                 || "MOCK".equals(env.getProperty("MARKET_DATA_MODE", ""))) {
             problems.add("MOCK_MARKET_DATA");
+        }
+        if (accountImportEnabled(env)) {
+            problems.add("ACCOUNT_IMPORT_NOT_APPROVED");
         }
         if (!"true".equals(env.getProperty("ADMIN_MFA_REQUIRED"))) {
             problems.add("ADMIN_MFA_NOT_REQUIRED");
@@ -89,6 +96,10 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
             problems.add("RELEASE_GATES_NOT_APPROVED");
         }
         return problems;
+    }
+
+    private static boolean accountImportEnabled(Environment env) {
+        return !"false".equalsIgnoreCase(env.getProperty("ACCOUNT_IMPORT_ENABLED", "false").strip());
     }
 
     private static boolean isLoopback(String origin) {

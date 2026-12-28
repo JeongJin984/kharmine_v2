@@ -78,7 +78,7 @@ export function ShortageDialog({ shortage, portfolio, onSaved, onClose }: {
       {target.instrument ? (
         <>
           <p>
-            {target.instrument.name} <strong>{formatDecimal(shortfall)}주</strong>가 부족합니다. 동의하면 {target.accountName}에 매수로 기록하고{" "}
+            {target.instrument.name} <strong>{formatDecimal(shortfall)}주</strong>가 부족합니다. 동의하면 {target.accountName}에 현재가 매수로 기록하고{" "}
             {portfolio.name}의 몫을 {formatDecimal(portfolioQuantity)}주로 맞춥니다.
           </p>
           <p className="hint">기록만 합니다. 실제 주문은 나가지 않습니다.</p>

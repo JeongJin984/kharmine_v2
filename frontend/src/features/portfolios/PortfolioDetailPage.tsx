@@ -10,7 +10,7 @@ import {
   updatePortfolio,
 } from "../../api/portfolios";
 import { listPortfolioReports, reportListParams } from "../../api/reports";
-import { Drift } from "../../shared/Drift";
+import { Drift, ReturnRate } from "../../shared/Drift";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import {
   CALCULATION_LABEL,
@@ -18,7 +18,7 @@ import {
   FRESHNESS_LABEL,
   formatDate,
   formatDateTime,
-  formatKrw,
+  formatDecimal, formatKrw,
   formatPct,
 } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
@@ -75,6 +75,13 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
           {valuation.totalValueKrw === null && valuation.knownValueKrw !== null && (
             <span>가격을 아는 자산만 {formatKrw(valuation.knownValueKrw)}</span>
           )}
+          <span>
+            수익률{" "}
+            <strong>
+              <ReturnRate value={valuation.returnPct} />
+            </strong>
+            {valuation.profitKrw !== null && ` (${/^(-|0원)/.test(formatKrw(valuation.profitKrw)) ? "" : "+"}${formatKrw(valuation.profitKrw)})`}
+          </span>
           {portfolio.currentPlan && (
             <span>
               허용 초과 {valuation.outOfBandCount} / {detail.items.length} 항목
@@ -87,6 +94,10 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
           보유는 본인이 입력한 기록 기준입니다.
           {valuation.priceAsOfMin &&
             ` 가격 기준시각 ${formatDateTime(valuation.priceAsOfMin)} ~ ${formatDateTime(valuation.priceAsOfMax)}.`}
+        </p>
+        <p className="muted">
+          수익률은 포트폴리오에 담은 단가 대비이며 현금, 환율 변동, 수수료·세금·배당, 이미 판 손익은 넣지 않습니다.
+          {valuation.returnExcludedCount > 0 && ` 단가를 모르거나 지원하지 않는 종목 ${valuation.returnExcludedCount}개는 뺐습니다.`}
         </p>
         {valuation.unknownAssetSlotIds.length > 0 && (
           <p className="form-error" role="alert">
@@ -133,6 +144,12 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
                   평가액(KRW)
                 </th>
                 <th scope="col" className="num">
+                  담은 단가
+                </th>
+                <th scope="col" className="num">
+                  수익률
+                </th>
+                <th scope="col" className="num">
                   목표 %
                 </th>
                 <th scope="col" className="num">
@@ -150,10 +167,14 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
             <tbody>
               {rows.map((item, index) => (
                 <Fragment key={item.key}>
-                <KindRow items={rows} index={index} columns={7} />
+                <KindRow items={rows} index={index} columns={9} />
                 <tr>
                   <th scope="row">{itemLabel(item)}</th>
                   <td className="num">{formatKrw(item.valueKrw)}</td>
+                  <td className="num">{item.averageCost === null ? "–" : `${formatDecimal(item.averageCost, 2)} ${item.currency ?? ""}`}</td>
+                  <td className="num">
+                    <ReturnRate value={item.returnPct} />
+                  </td>
                   <td className="num">{formatPct(item.targetWeightPct)}</td>
                   <td className="num">{formatPct(item.currentWeightPct)}</td>
                   <td className="num">

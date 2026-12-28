@@ -34,6 +34,9 @@ function valuation(overrides: Record<string, unknown> = {}) {
     unknownAssetSlotIds: [],
     excludedAssetSlotIds: [],
     outOfBandCount: 2,
+    profitKrw: null,
+    returnPct: null,
+    returnExcludedCount: 0,
     snapshotId: "snap-1",
     recalculationPending: false,
     ...overrides,
@@ -81,6 +84,8 @@ function item(key: string, name: string | null, values: [string | null, string |
     driftPp: values[3],
     tolerancePp: "3.000000",
     driftState: state,
+    averageCost: null,
+    returnPct: null,
   };
 }
 
@@ -150,6 +155,33 @@ describe("대시보드 (S02)", () => {
 });
 
 describe("포트폴리오 상세 (S07)", () => {
+  it("담은 단가 대비 전체·종목별 수익률을 보여 주고, 모르는 것은 비운다 (AT-92)", async () => {
+    stubApi((call) => {
+      if (call.path.startsWith(`/portfolios/${PORTFOLIO_ID}/reports`)) {
+        return ok(EMPTY_REPORTS);
+      }
+      if (call.path.startsWith(`/portfolios/${PORTFOLIO_ID}`)) {
+        const [x, y, cash] = FIXTURE_ITEMS;
+        return ok({
+          portfolio: portfolio({ valuation: valuation({ profitKrw: "-305000.4", returnPct: "-24.497992", returnExcludedCount: 1 }) }),
+          items: [{ ...x, averageCost: "41666.6666666667", returnPct: "20.000000" }, y, cash],
+          holdings: [], partialView: false, draftVersion: 1,
+        });
+      }
+      return common(call);
+    });
+    renderAt(`/portfolios/${PORTFOLIO_ID}`);
+    const table = await screen.findByRole("table", { name: "구성 항목" });
+    const x = within(table).getByRole("row", { name: /가상종목 X/ });
+    expect(within(x).getByText("41,666.66 KRW")).toBeInTheDocument();
+    expect(within(x).getByText("+20%")).toHaveClass("up");
+    expect(within(within(table).getByRole("row", { name: /가상종목 Y/ })).getAllByText("–")).toHaveLength(2);
+    const summary = screen.getByRole("region", { name: "평가 요약" });
+    expect(within(summary).getByText("-24.49%")).toHaveClass("dn");
+    expect(summary).toHaveTextContent("(-305,000원)");
+    expect(summary).toHaveTextContent("종목 1개는 뺐습니다");
+  });
+
   it("서버가 계산한 현재·목표·이탈·허용을 그대로 보여 준다", async () => {
     const { calls } = stubApi((call) => {
       if (call.path.startsWith(`/portfolios/${PORTFOLIO_ID}/reports`)) {

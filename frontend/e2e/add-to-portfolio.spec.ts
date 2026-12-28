@@ -49,6 +49,8 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await add.getByRole("button", { name: "담기", exact: true }).click();
   await expect(dialog.getByLabel("단가")).toHaveValue("50000", { timeout: 15_000 });
   await expect(dialog).toContainText("현금이 5,000,000 KRW 부족합니다. 입금하시겠습니까?");
+  // 담는 단가는 언제나 현재가다(AT-92).
+  await expect(dialog.getByLabel("단가")).not.toBeEditable();
   // 스크롤하지 않아도 입금 버튼이 보여야 한다.
   await expect(dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" })).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath("buy.png") });
@@ -88,6 +90,14 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await expect(mine.getByRole("row", { name: /현금 \(USD\)/ })).toContainText("500 / 500");
   await expect(mine.getByRole("row", { name: "통화 (현금)" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("allocations.png"), fullPage: true });
+
+  // 개요에 담은 단가 대비 수익률이 나온다. 모두 현재가로 샀으니 0%다.
+  await page.getByRole("link", { name: "개요", exact: true }).click();
+  const overviewX = page.getByRole("table", { name: "구성 항목" }).getByRole("row", { name: /가상종목 X/ });
+  await expect(overviewX.getByRole("cell", { name: "50,000 KRW", exact: true })).toBeVisible();
+  await expect(overviewX.getByRole("cell", { name: "0%", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "평가 요약" })).toContainText("수익률 0%");
+  await page.screenshot({ path: test.info().outputPath("overview.png"), fullPage: true });
 
   // 자산 화면은 종목과 통화를 나눠 보여 준다.
   await menu.getByRole("link", { name: "자산", exact: true }).click();

@@ -48,6 +48,9 @@ describe("모자란 만큼 추가 (AT-89~91)", () => {
   it("현재가로 단가를 채우고, USD 현금이 모자라면 환율과 함께 입금할지 묻는다", async () => {
     const { saves, onSaved } = show(US);
     await waitFor(() => expect(screen.getByLabelText("단가")).toHaveValue("100"));
+    // 담는 단가는 언제나 현재가다(AT-92).
+    expect(screen.getByLabelText("단가")).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: "현재가로 채우기" })).toBeNull();
     expect(screen.getByLabelText("수량")).toHaveAttribute("readonly");
     expect(await screen.findByText(/현금이 1,000 USD 부족합니다. 입금하시겠습니까/)).toBeInTheDocument();
     expect(screen.getByText(/환율 1 USD = 1,400 KRW .* 약 1,400,000원/)).toBeInTheDocument();

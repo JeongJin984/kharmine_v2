@@ -134,7 +134,8 @@ export function TransactionForm({
   // 오늘 한 매수·매도에만 자동으로 채운다. 지난 거래의 체결가나 평균 단가는 현재가와 다르다.
   const autoFills =
     (entryType === "BUY" || entryType === "SELL") && tradeDate === today() && quote.data?.freshness === "FRESH";
-  const unitPrice = typedPrice ?? (autoFills ? plain(currentPrice) : "");
+  // 포트폴리오에 모자란 만큼 추가할 때는 언제나 현재가로 산다 (ADR 0024).
+  const unitPrice = purchase ? plain(currentPrice) : (typedPrice ?? (autoFills ? plain(currentPrice) : ""));
 
   function input(mode: SaveMode = "AS_IS"): TransactionInput {
     const body: TransactionInput = {
@@ -278,7 +279,7 @@ export function TransactionForm({
         </div>}
         <div>
           <label htmlFor={`${id}-date`}>날짜</label>
-          <input id={`${id}-date`} type="date" value={tradeDate} max={today()} onChange={(event) => setTradeDate(event.target.value)} />
+          <input id={`${id}-date`} type="date" readOnly={purchase !== undefined} value={tradeDate} max={today()} onChange={(event) => setTradeDate(event.target.value)} />
         </div>
 
         {entryType === "ADJUSTMENT" && (
@@ -346,17 +347,24 @@ export function TransactionForm({
             </div>
             <div>
               <label htmlFor={`${id}-price`}>{entryType === "OPENING_POSITION" ? "평균 단가 (선택)" : "단가"}</label>
-              <input id={`${id}-price`} inputMode="decimal" value={unitPrice} onChange={(event) => setTypedPrice(event.target.value)} />
+              <input id={`${id}-price`} inputMode="decimal" readOnly={purchase !== undefined} value={unitPrice} onChange={(event) => setTypedPrice(event.target.value)} />
               {instrument && (
                 <p className="hint">
-                  {quote.isPending ? "현재가를 받는 중…" : currentPrice === null ? "현재가를 받지 못했습니다. 직접 입력해 주세요." : (
+                  {quote.isPending ? "현재가를 받는 중…" : currentPrice === null ? (
+                    purchase
+                      ? <>
+                          현재가를 받지 못해 추가할 수 없습니다.{" "}
+                          <button type="button" className="link" onClick={() => void quote.refetch()}>다시 받기</button>
+                        </>
+                      : "현재가를 받지 못했습니다. 직접 입력해 주세요."
+                  ) : (
                     <>
                       현재가 {formatDecimal(currentPrice)} {quote.data?.currency}
                       {quote.data?.priceSource === "MOCK" && " · 데모"}
                       {quote.data?.freshness === "STALE" && " · 오래된 시세"} ({formatDateTime(quote.data?.priceAsOf)}){" "}
-                      <button type="button" className="link" onClick={() => setTypedPrice(plain(currentPrice))}>
+                      {!purchase && <button type="button" className="link" onClick={() => setTypedPrice(plain(currentPrice))}>
                         현재가로 채우기
-                      </button>
+                      </button>}
                     </>
                   )}
                 </p>
@@ -487,7 +495,7 @@ export function TransactionForm({
             결과 미리보기
           </button>
         )}
-        <button type="submit" disabled={save.isPending || missingInstrument}>
+        <button type="submit" disabled={save.isPending || missingInstrument || (purchase !== undefined && unitPrice === "")}>
           {save.isPending ? "저장 중…" : editing ? "정정 저장" : purchase ? "동의하고 추가" : "저장"}
         </button>
       </div>

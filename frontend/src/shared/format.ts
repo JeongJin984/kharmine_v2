@@ -69,6 +69,11 @@ export function formatDrift(value: string | null | undefined): string {
   return text.startsWith("-") || text === "0" ? `${text}%p` : `+${text}%p`;
 }
 
+/** 수익률(%). 비율이라 %p가 아니다. */
+export function formatReturn(value: string | null | undefined): string {
+  return formatDrift(value).replace("%p", "%");
+}
+
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) {
     return "–";

@@ -32,6 +32,11 @@ export interface Valuation {
   snapshotId: string | null;
   /** 입력이 바뀌었는데 아직 새 평가가 저장되지 않았으면 true. */
   recalculationPending: boolean;
+  /** 담은 단가 대비 손익(현재 환율로 환산). 계산할 수 없으면 null. */
+  profitKrw: string | null;
+  returnPct: string | null;
+  /** 담은 단가를 모르거나 지원하지 않아 수익률에서 뺀 종목 수. */
+  returnExcludedCount: number;
 }
 
 export interface Portfolio {
@@ -61,6 +66,9 @@ export interface PortfolioItem {
   driftPp: string | null;
   tolerancePp: string | null;
   driftState: DriftState;
+  /** 이 포트폴리오에 담은 단가(상장 통화). 현금이거나 모르면 null. */
+  averageCost: string | null;
+  returnPct: string | null;
 }
 
 export interface PortfolioHolding {

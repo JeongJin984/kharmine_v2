@@ -149,8 +149,19 @@ public class AssetQueryService {
                 .toList();
         return new Assets(
                 filtered,
-                AssetValuation.summarize(filtered.stream().map(AssetRow::valuation).toList()),
-                AssetValuation.summarize(all.stream().map(AssetRow::valuation).toList()),
+                summarizeHeld(filtered),
+                summarizeHeld(all),
                 now);
+    }
+
+    /**
+     * 수량이 0인 자산은 시세와 상관없이 0원이다. 다 판 종목은 시세를 더 받지 않으므로(갱신 대상 아님),
+     * 그 종목의 오래된·없는 시세가 합계를 "오래됨"·"계산 불가"로 만들지 않게 뺀다.
+     */
+    private static Summary summarizeHeld(List<AssetRow> rows) {
+        return AssetValuation.summarize(rows.stream()
+                .filter(row -> row.holding().quantity().signum() != 0)
+                .map(AssetRow::valuation)
+                .toList());
     }
 }

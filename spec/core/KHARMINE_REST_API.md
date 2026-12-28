@@ -148,7 +148,7 @@
 | PATCH | `/transactions/{entryId}` | `transaction:write:own`, M | 200 | 정정(새 리비전) |
 | DELETE | `/transactions/{entryId}` | `transaction:write:own`, M | 204 | 삭제(삭제 리비전) |
 | GET | `/transactions/{entryId}/revisions` | `transaction:read:own` | 200 | 정정·삭제 이력 |
-| GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분 |
+| GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다 |
 | GET | `/asset-slots` | `account:read:own` | 200 | 배정 가능한 슬롯 목록 |
 | GET | `/instruments` | 로그인 | 200 | 종목 카탈로그 검색(시장·코드·이름) |
 | GET | `/market-data/status` | 로그인 | 200 | 시세 구분(MOCK/LIVE)·마지막 갱신 시각·최신성, `pastFxRateDate`(내 외화 자산의 환율이 오늘 고시가 아니면 그 고시일, 아니면 null)(제공자 이름·키 미포함) |

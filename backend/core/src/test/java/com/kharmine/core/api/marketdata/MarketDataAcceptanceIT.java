@@ -8,6 +8,7 @@ import static com.kharmine.core.support.LedgerFixture.buy;
 import static com.kharmine.core.support.LedgerFixture.cashIn;
 import static com.kharmine.core.support.LedgerFixture.createAccount;
 import static com.kharmine.core.support.LedgerFixture.recordOk;
+import static com.kharmine.core.support.LedgerFixture.sell;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kharmine.common.application.jobs.JobQueue;
@@ -118,6 +119,26 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
     private static void assertDecimal(JsonNode node, String expected) {
         assertThat(node.isString()).as("Decimal은 문자열이어야 한다: %s", node).isTrue();
         assertThat(new BigDecimal(node.asString())).isEqualByComparingTo(expected);
+    }
+
+    @Test
+    @DisplayName("다 판 종목은 시세가 없어도 합계를 계산 불가로 만들지 않고, 항목은 API에 남는다")
+    void soldOutInstrumentDoesNotAffectTheTotal() {
+        ApiClient alice = loggedIn(verifiedUser());
+        String account = createAccount(alice, "계좌1");
+        recordOk(alice, cashIn(account, "1000000"));
+        recordOk(alice, buy(account, X, "10", "50000"));
+        assertThat(alice.get("/assets?accountId=" + account).data()
+                .path("filteredSubtotal").path("calculationStatus").asString()).isEqualTo("INCOMPLETE");
+        recordOk(alice, sell(account, X, "10", "50000"));
+
+        JsonNode data = alice.get("/assets?accountId=" + account).data();
+        assertDecimal(assetsByKey(alice, "").get(X.toString()).path("quantity"), "0");
+        for (String summary : new String[] {"filteredSubtotal", "unfilteredSummary"}) {
+            assertDecimal(data.path(summary).path("totalValueKrw"), "1000000");
+            assertThat(data.path(summary).path("calculationStatus").asString()).isEqualTo("COMPLETE");
+            assertThat(data.path(summary).path("freshness").asString()).isEqualTo("FRESH");
+        }
     }
 
     @Test

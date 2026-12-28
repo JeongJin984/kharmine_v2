@@ -81,7 +81,8 @@ export function AccountDetailPage() {
           {assets.data && (
             <>
               <SummaryLine label="이 계좌 합계" summary={assets.data.filteredSubtotal} />
-              <AssetTable items={assets.data.items} showAccount={false} />
+              {/* 다 판 종목과 0원 현금은 숨긴다. 음수 현금은 남긴다. */}
+              <AssetTable items={assets.data.items.filter((item) => /[1-9]/.test(item.quantity))} showAccount={false} />
             </>
           )}
           <TransactionForm accountId={account.id} onSaved={afterSave} />

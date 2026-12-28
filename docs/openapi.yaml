@@ -426,7 +426,7 @@ paths:
   /assets:
     get:
       operationId: MarketData_assets
-      summary: '`view=ACCOUNT|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분'
+      summary: '`view=ACCOUNT|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다'
       x-conditions: '`account:read:own`'
       parameters:
       - name: view

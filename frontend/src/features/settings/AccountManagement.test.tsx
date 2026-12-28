@@ -60,6 +60,27 @@ afterEach(() => {
   clearCsrfToken();
 });
 
+describe("계좌 상세 보유 (S14)", () => {
+  it("수량이 0인 자산은 보이지 않고, 마이너스 현금은 보인다", async () => {
+    const item = { assetSlotId: "s-1", accountId: "a-1", accountName: "계좌1", institutionLabel: null, kind: "SECURITY", instrumentId: "i-1", symbol: "KHX", instrumentName: "보유종목", market: "XKRX", currency: "KRW", quantity: "0.5000000000", averageCost: null, price: null, priceAsOf: null, fxRate: null, valueKrw: null, calculationStatus: "INCOMPLETE", freshness: "MISSING", priceSource: null, lastEntryDate: null, allocationId: null, portfolioId: null, portfolioName: null };
+    const items = [
+      item,
+      { ...item, assetSlotId: "s-2", instrumentName: "다판종목", quantity: "0.0000000000" },
+      { ...item, assetSlotId: "s-3", kind: "CASH", currency: "KRW", quantity: "-2000.0000000000" },
+      { ...item, assetSlotId: "s-4", kind: "CASH", currency: "USD", quantity: "0" },
+    ];
+    stubApi((call) =>
+      call.path.startsWith("/assets")
+        ? ok({ view: "ACCOUNT", valuedAt: "2026-12-10T01:00:00Z", items, instruments: [], filteredSubtotal: SUMMARY, unfilteredSummary: SUMMARY })
+        : base(call));
+    renderAt("/accounts/a-1");
+    expect(await screen.findByText("보유종목 (KHX)")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "현금 (KRW)" })).toBeInTheDocument();
+    expect(screen.queryByText("다판종목 (KHX)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "현금 (USD)" })).not.toBeInTheDocument();
+  });
+});
+
 describe("탈퇴 (S13 계정, AUTH-07)", () => {
   it("비밀번호를 다시 확인한 뒤에만 탈퇴를 보내고, 끝나면 로그인 화면에 접수 안내를 보인다", async () => {
     let withdrawn = false;

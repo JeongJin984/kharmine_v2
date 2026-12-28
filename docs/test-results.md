@@ -418,3 +418,4 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 지어낸 키로 실제 LS 서버를 한 번 불렀다(일회용 스크립트): "키를 받아들이지 않았습니다"가 나오고, 키는 api·web·worker·admin·mysql 로그에 0건.
 - **미실행:** 실제 계좌의 잔고 조회. 시세용으로 받은 운영자 키로 개인 잔고를 읽지 않았다. 따라서 `t0424`·`COSOQ00201`의 실제 응답은 공식 명세로만 맞췄다.
 - 예상 구성 수정 화면 추가 뒤(2026-12-28): Vitest 51건, typecheck, Playwright 8건(격리 `MOCK` 스택) 통과. 백엔드 코드는 바뀌지 않아 다시 돌리지 않았다.
+- 수량 0인 자산 숨김(2026-12-28): 백엔드 전체 실행에서 `OpenApiContractIT`만 실패(설명을 고쳐 `openapi.yaml`이 뒤처짐). 다시 만든 뒤 통과. Vitest 52건, Playwright 8건 통과.

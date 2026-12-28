@@ -428,3 +428,4 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - **미실행:** 실제 LS 시세·환율로 수익률을 보는 것.
 - 이동평균 단가, 목록 수익률(2026-12-28, ADR 0025): `./gradlew check --parallel --continue` 374건(실패·건너뜀 0), Vitest 65건, typecheck, Playwright 10건(격리 `MOCK` 스택) 통과. V0082 DB의 평균 단가를 일부러 틀리게 바꾼 뒤 V0083으로 올려 자산과 배정이 다시 계산되는 것을 확인했다.
 - **미실행:** 실제 LS 시세로 목록 수익률을 보는 것.
+- 자산·계좌 화면의 평단가와 수익률(2026-12-28, AT-94): `./gradlew check --parallel --continue` 375건(실패·건너뜀 0), Vitest 66건, typecheck, Playwright 10건(격리 `MOCK` 스택) 통과. **미실행:** 실제 LS 시세로 보는 것.

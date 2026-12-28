@@ -42,3 +42,19 @@ export async function signUpAndLogIn(page: Page, request: APIRequestContext): Pr
   await expect(page.getByRole("heading", { name: `${nickname} 님, 환영합니다` })).toBeVisible();
   return nickname;
 }
+
+/** 계좌 화면에서 종목 매수를 입력한다. */
+export async function buy(page: Page, symbol: string, name: string, quantity: string, price: string) {
+  await page.getByLabel("유형").selectOption("BUY");
+  // 앞 거래에서 고른 종목이 남아 있으면 바꾼다.
+  const change = page.getByRole("button", { name: "바꾸기" });
+  if (await change.isVisible()) {
+    await change.click();
+  }
+  await page.getByLabel("종목 (코드나 이름으로 검색)").fill(symbol);
+  await page.getByRole("button", { name: new RegExp(name) }).click();
+  await page.getByLabel("수량").fill(quantity);
+  await page.getByLabel("단가").fill(price);
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByRole("cell", { name: `${name} (${symbol})`, exact: true })).toBeVisible();
+}

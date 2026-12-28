@@ -50,6 +50,8 @@ class ProviderActivationIT {
     @Autowired
     MarketDataStore store;
     @Autowired
+    com.kharmine.common.application.ledger.LedgerStore ledger;
+    @Autowired
     JobQueue queue;
     @Autowired
     JobAdminStore jobs;
@@ -112,6 +114,16 @@ class ProviderActivationIT {
         assertThat(jdbc.sql("SELECT JSON_EXTRACT(capabilities, '$.supportedMarkets[0]') FROM market_data_provider "
                 + "WHERE active = TRUE").query(String.class).single()).isEqualTo("\"XKRX\"");
         assertThat(queuedSyncs()).isEqualTo(1);
+
+        // 실제 시세에서는 가상 종목이 검색되지 않는다. 모의로 돌아가면 다시 보인다.
+        jdbc.sql("""
+                        INSERT IGNORE INTO provider_instrument_map (provider_id, provider_instrument_id, instrument_id, valid_from)
+                        SELECT id, ?, ?, '2026-01-02' FROM market_data_provider WHERE mode = 'MOCK'
+                        """).params("SWITCH:" + symbol, UuidV7.toBytes(instrument)).update();
+        assertThat(ledger.searchInstruments(null, symbol, 5)).isEmpty();
+        activation(mock).activate();
+        assertThat(ledger.searchInstruments(null, symbol, 5)).hasSize(1);
+        activation(live()).activate();
 
         // 다시 시작해도 아무것도 지우지 않고 요청도 더 만들지 않는다.
         store.applyPrice(ids.next(), new PriceResult.Item(

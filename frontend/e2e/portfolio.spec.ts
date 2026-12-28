@@ -1,20 +1,5 @@
-import { type Page, expect, test } from "@playwright/test";
-import { signUpAndLogIn } from "./helpers";
-
-async function buy(page: Page, symbol: string, name: string, quantity: string, price: string) {
-  await page.getByLabel("유형").selectOption("BUY");
-  // 앞 거래에서 고른 종목이 남아 있으면 바꾼다.
-  const change = page.getByRole("button", { name: "바꾸기" });
-  if (await change.isVisible()) {
-    await change.click();
-  }
-  await page.getByLabel("종목 (코드나 이름으로 검색)").fill(symbol);
-  await page.getByRole("button", { name: new RegExp(name) }).click();
-  await page.getByLabel("수량").fill(quantity);
-  await page.getByLabel("단가").fill(price);
-  await page.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(page.getByRole("cell", { name: `${name} (${symbol})`, exact: true })).toBeVisible();
-}
+import { expect, test } from "@playwright/test";
+import { buy, signUpAndLogIn } from "./helpers";
 
 // 거래 입력 → 포트폴리오 생성 → 배정 → 투자 논리 발행 → 리포트 뷰어 → 이탈 확인 → 추가 리포트 발행 (S06~S09, S15~S18).
 // 기준 fixture와 같은 구성: X 4,500,000 / Y 2,500,000 / Z 2,000,000 / 현금 1,000,000, 목표 40/30/20/10.

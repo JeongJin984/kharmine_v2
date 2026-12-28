@@ -4,5 +4,5 @@
 `backend/common/src/main/resources/mock-market-data/fixture.json`에 둔다(ADR 0010).
 
 - 가상 종목 X(`KHX`)·Y(`KHY`)·Z(`KHZ`)와 USD 종목(`KHUS`), 환율 USD = 1,400 KRW. 실제 가격이 아니다.
-- 사용자 A의 거래(TEST 3장)는 `DemoLedgerSeeder`가 원장 유스케이스로 입력한다.
+- 모의 시세일 때만 worker의 종목 동기화가 넣는다. 자동으로 만드는 계좌·거래는 없다(ADR 0019).
 - 기대값은 테스트 코드에 있다: `AssetValuationTest`, `LedgerMathTest`, `MarketDataAcceptanceIT`.

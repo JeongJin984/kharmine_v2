@@ -185,6 +185,10 @@ class JdbcLedgerStore implements LedgerStore {
         StringBuilder sql = new StringBuilder("""
                 SELECT id, venue_mic, symbol, currency, asset_type, name, isin, fractional_allowed
                 FROM instrument WHERE valid_to IS NULL
+                  -- 실제 시세를 쓰는 동안에는 모의 제공자의 가상 종목을 고를 수 없다.
+                  AND NOT EXISTS (
+                      SELECT 1 FROM provider_instrument_map m JOIN market_data_provider p ON p.id = m.provider_id
+                      WHERE m.instrument_id = instrument.id AND p.mode = 'MOCK' AND p.active = FALSE)
                 """);
         List<Object> params = new ArrayList<>();
         if (market != null && !market.isBlank()) {

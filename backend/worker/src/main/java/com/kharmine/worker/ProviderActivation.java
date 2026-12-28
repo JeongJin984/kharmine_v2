@@ -11,7 +11,6 @@ import com.kharmine.common.application.marketdata.MarketDataStore;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.marketdata.MarketDataAdapter;
 import com.kharmine.common.domain.marketdata.MarketDataCapabilities;
-import com.kharmine.common.domain.marketdata.MarketDataMode;
 import java.time.Clock;
 import java.util.List;
 import org.slf4j.Logger;
@@ -24,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 설정으로 고른 제공자를 DB의 활성 제공자로 맞춘다. 작업 루프가 시작되기 전에 한 번 실행된다.
  *
  * <p>제공자가 바뀌면 이전 제공자의 가격은 최신 값에서 내린다. 모의 가격이 실제 시세 화면에 남지 않는다(INV-13).
- * 실제 제공자의 종목 목록이 아직 없으면 07:30을 기다리지 않고 바로 동기화를 요청한다.
+ * 종목 목록이 아직 없으면(처음 띄웠거나 제공자를 바꿨으면) 07:30을 기다리지 않고 바로 동기화를 요청한다.
  */
 @Component
 class ProviderActivation implements SmartInitializingSingleton {
@@ -63,7 +62,7 @@ class ProviderActivation implements SmartInitializingSingleton {
                 log.info("Active market data provider changed. provider={} mode={}", capabilities.providerCode(),
                         capabilities.mode());
             }
-            if (capabilities.mode() == MarketDataMode.LIVE && !store.activeProviderHasInstruments()
+            if (!store.activeProviderHasInstruments()
                     && !jobs.hasActiveRequest(JobType.INSTRUMENT_SYNC)) {
                 String parameters = "{\"trigger\":\"PROVIDER_ACTIVATED\"}";
                 queue.enqueue(

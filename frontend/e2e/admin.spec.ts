@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { type Page, expect, test } from "@playwright/test";
-import { signUpAndLogIn } from "./helpers";
+import { buy, signUpAndLogIn } from "./helpers";
 
 // Admin 주요 흐름 (admin TEST 2장): 정지(재인증·확인 대화상자), 그룹 멤버 변경, 수동 실행 → worker 처리.
 // 떠 있는 로컬 스택의 운영자 계정이 필요하다: E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD (.env의 BOOTSTRAP_ADMIN_*와 같은 값).
@@ -31,6 +31,16 @@ test("운영자가 사용자를 정지·해제하고, 그룹 멤버를 바꾸고
   const memberContext = await browser.newContext();
   const memberPage = await memberContext.newPage();
   const nickname = await signUpAndLogIn(memberPage, request);
+  // 시세 갱신은 누군가 보유한 종목이 있어야 실행된다. 빈 DB에서도 돌도록 직접 만든다.
+  await memberPage.getByRole("link", { name: "계좌", exact: true }).click();
+  await memberPage.getByLabel("이름 (1~40자)").fill("E2E 계좌");
+  await memberPage.getByRole("button", { name: "계좌 만들기" }).click();
+  await memberPage.getByRole("link", { name: "E2E 계좌" }).click();
+  await memberPage.getByLabel("유형").selectOption("CASH_IN");
+  await memberPage.getByLabel("금액").fill("1000000");
+  await memberPage.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(memberPage.getByRole("cell", { name: "현금 (KRW)" })).toBeVisible();
+  await buy(memberPage, "KHX", "가상종목 X", "1", "50000");
 
   await adminLogin(page);
 

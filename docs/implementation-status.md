@@ -54,7 +54,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | Admin 로그인·로그아웃·재인증, 화면별 권한 규칙 | IMPLEMENTED | `backend/admin/**` | AT-52, AT-07, AT-10, `AdminAcceptanceIT`(10) | 운영 화면(M5)이 없어 권한이 있으면 404, 없으면 403. 일회용 제출 토큰·version 숨김 필드는 폼이 생기는 M5 |
 | AT-06 ADMIN의 타인 금융 API 거부 | IMPLEMENTED | 권한 레지스트리, 소유자 조건 쿼리(`JdbcLedgerStore`) | `IamAcceptanceIT`, `LedgerAcceptanceIT`(관리자가 남의 계좌·거래 요청 → 404) | – |
 | 최초 관리자(로컬) | IMPLEMENTED | `core/.../seed/BootstrapAdminConfiguration.java`, `scripts/bootstrap-dev-user.sh`, `core/.../seed/LocalAdminSeeder.java`(`.env`의 `BOOTSTRAP_ADMIN_*`, ADR 0009) | `SeedProfileIT`(`.env` 값으로 생성·기존 비밀번호 유지·일부만 설정 시 실패·짧은 비밀번호 거부), Compose에서 수동 확인(생성 종료 코드 0, `APP_ENV=prod` 종료 코드 1, 출력에 이메일·비밀번호 없음) | 스크립트의 대화형 입력 부분은 `미실행`(터미널 필요). 운영의 최초 관리자 절차는 Runbook(M5) |
-| 로컬 데모 사용자 A·B | IMPLEMENTED | `core/.../seed/DemoUsersSeeder.java`, `compose.yaml`(seed) | `SeedProfileIT`(2회 실행해도 2명, 기본 비밀번호 없음), Compose 로그인 확인 | 계좌·거래(M2), 포트폴리오(M3) 데이터는 해당 마일스톤 |
+| 로컬 데모 사용자 A·B | IMPLEMENTED | `core/.../seed/DemoUsersSeeder.java`, `compose.yaml`(seed) | `SeedProfileIT`(2회 실행해도 2명, 기본 비밀번호 없음), Compose 로그인 확인 | 빈 계정이다(ADR 0019) |
 | 프런트 S01 인증 4종, 로그인 후 틀, S13 설정 | IMPLEMENTED | `frontend/src/features/auth/**`, `features/settings/**`, `app/AppLayout.tsx` | Vitest, Playwright `auth`·`settings` | – |
 | Playwright E2E | IMPLEMENTED | `frontend/e2e/*.spec.ts` | 7건: 인증 2, 원장, 포트폴리오, 커뮤니티, 설정, 어드민 | – |
 | OpenAPI | IMPLEMENTED | `docs/openapi.yaml`, `core/src/test/.../contract/**` | `OpenApiContractIT`(스펙 표 = 코드 = yaml), 모든 API 통합 테스트가 응답을 yaml로 검증 | 요청 본문은 형태만 적혀 있고 검증하지 않는다. 규칙은 REST_API 문서가 기준 |
@@ -84,7 +84,6 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | 실연동 없는 제공자는 가짜 성공 금지 | IMPLEMENTED | `WorkerConfiguration.marketDataAdapter` | `WorkerAcceptanceIT`(LS_SEC 설정 시 시작 실패) | LS_SEC 어댑터는 M7 |
 | AT-40 이전 평가가 포인터를 후퇴시키지 못함 | IMPLEMENTED | `application/portfolio/PortfolioEvaluator`, `JdbcSnapshotStore.advanceCurrentSnapshot` | `PortfolioAcceptanceIT.at40…` | M3에서 구현 |
 | 프런트 S02 대시보드, S03 계좌, S14 계좌 상세·거래 입력·정정, S04 자산, S05 거래내역, 시세 바·데모 배너 | IMPLEMENTED_MOCK | `frontend/src/features/{accounts,assets,transactions}/**`, `shared/MarketBar.tsx`, `shared/format.ts` | Vitest, Playwright `ledger`·`settings` | 시세가 모의 값이다 |
-| 로컬 데모 원장(사용자 A fixture) | IMPLEMENTED | `core/.../seed/DemoLedgerSeeder.java` | `SeedProfileIT`, Compose에서 데모 A 합계 10,000,000 확인 | 사용자 B의 데이터는 없다 |
 
 ## M3 포트폴리오
 
@@ -115,7 +114,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | `/assets?allocationStatus=`, 자산 항목의 배정 정보 (PF-09) | IMPLEMENTED | `AssetQueryService`, `MarketDataController` | AT-16 끝부분 | 자산 화면(S04)의 필터 UI는 없다. 배정 화면(S08)에서 미배정 자산을 본다 |
 | 프런트 S06 목록, S07 상세, S08 배정, S09 작성·미리보기·발행, S10 이력·점검, S15 뷰어 | IMPLEMENTED | `frontend/src/features/portfolios/**`, `api/portfolios.ts` | `PortfolioScreens.test.tsx`(5), Playwright `portfolio.spec.ts` | 평가 상세(스냅샷 한 건) 화면은 없다(API는 있음) |
 | 프런트 S16 목록, S17 작성, S18 뷰어, S19 전체, S20 태그 관리 | IMPLEMENTED | `frontend/src/features/reports/**`, `api/reports.ts` | `PortfolioScreens.test.tsx`, Playwright `portfolio.spec.ts` | S18의 "이전 리비전과 비교"는 없다(이전·다음 이동만) |
-| 로컬 데모 포트폴리오(사용자 A, 목표 40/30/20/10 + 리포트 1개), 로컬 버킷 준비 | IMPLEMENTED | `core/.../seed/{ReportBucketSeeder,DemoPortfolioSeeder}` | `SeedProfileIT`, Compose에서 45/25/20/10·+5/−5/0/0 확인 | – |
+| 로컬 리포트 버킷 준비 | IMPLEMENTED | `core/.../seed/ReportBucketSeeder.java` | `SeedProfileIT` | 데모 계좌·포트폴리오·글은 없앴다(jay 2026-12-28, ADR 0019) |
 
 ## M4 커뮤니티
 
@@ -136,7 +135,6 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | BADGE_REBUILD: 거래·계좌 보관/해제/삭제·시세 갱신 뒤 다시 계산 | IMPLEMENTED_MOCK | `BadgeService.requestRebuild*`, `jobs/LightweightTaskRunner`, `worker/batch/BatchJobsConfiguration` | AT-48(거래·보관 뒤 worker 처리) | 대량 재생성의 Spring Batch 경로는 없다(사용자 단위 가벼운 작업만) |
 | 안전 Markdown (AT-25): 커뮤니티 글·댓글도 같은 렌더러 | IMPLEMENTED | `frontend/src/shared/markdown/SafeMarkdown.tsx` | `SafeMarkdown.test.tsx`(7), `CommunityScreens.test.tsx`, Playwright `community.spec.ts` | – |
 | 프런트 S11 커뮤니티, S12 글 상세·글쓰기·신고, S13 프로필(라벨 공개·차단 목록) | IMPLEMENTED | `frontend/src/features/community/**`, `features/settings/ProfileSettingsPage.tsx`, `api/community.ts` | `CommunityScreens.test.tsx`(3), Playwright `community.spec.ts` | 닉네임 변경 화면·탈퇴 화면은 없다 |
-| 로컬 데모 글(사용자 A의 X 종목 글 + 사용자 B 댓글) | IMPLEMENTED | `core/.../seed/DemoCommunitySeeder.java` | `SeedProfileIT` | 커뮤니티에 글이 이미 있으면 넣지 않는다 |
 | 화면 디자인 방향 적용(core 증권 포털형·admin 공공기관형, ui/README 2026-12-22) | IMPLEMENTED | `frontend/src/app/{app.css,AppLayout.tsx}`, `shared/Drift.tsx`, `admin/.../templates/admin/layout.html`, `static/admin/assets/admin.css` | `App.test.tsx`(현재 메뉴 표시), `PortfolioScreens.test.tsx`(▲/▼), `AdminAcceptanceIT` | admin 좌측 메뉴는 M5. ADR 0013 |
 | 상단 종목 검색 → 자산 화면 종목 필터 | IMPLEMENTED | `AppLayout.tsx` `HeaderSearch`, `features/assets/AssetsPage.tsx` | `App.test.tsx`(검색 → 종목 선택 → `instrumentId` 필터) | ADR 0013 7번(2026-12-22 확정) |
 

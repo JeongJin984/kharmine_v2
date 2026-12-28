@@ -116,34 +116,18 @@ class SeedProfileIT {
     }
 
     @Test
-    void demoLedgerIsCreatedOnceThroughTheLedgerUseCases() {
-        String password = "seed passphrase " + java.util.UUID.randomUUID();
-        for (int run = 0; run < 2; run++) {
-            try (ConfigurableApplicationContext context =
-                    seedApp("local").run(args("APP_ENV=local", "DEV_SEED_USER_PASSWORD=" + password))) {
-                var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
-                String owner = "(SELECT id FROM app_user WHERE email_normalized = 'demo-a@example.com')";
-                assertThat(jdbc.sql("SELECT COUNT(*) FROM asset_account WHERE owner_user_id = " + owner)
-                                .query(Integer.class).single())
-                        .isEqualTo(2);
-                assertThat(jdbc.sql("SELECT COUNT(*) FROM ledger_entry WHERE owner_user_id = " + owner)
-                                .query(Integer.class).single())
-                        .isEqualTo(5);
-                // 보유는 원장에서 계산된 값이다: X 90주, 계좌2 현금 1,000,000.
-                assertThat(jdbc.sql("""
-                                        SELECT GROUP_CONCAT(CONCAT(COALESCE(i.symbol, s.cash_currency), '=',
-                                            TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM h.quantity)))
-                                            ORDER BY a.name, s.kind DESC, i.symbol)
-                                        FROM asset_slot s JOIN holding_current h ON h.asset_slot_id = s.id
-                                        JOIN asset_account a ON a.id = s.account_id
-                                        LEFT JOIN instrument i ON i.id = s.instrument_id
-                                        WHERE s.owner_user_id =\s""" + owner)
-                                .query(String.class).single())
-                        .isEqualTo("KHX=90,KHZ=20,KRW=0,KHY=50,KRW=1000000");
-                // 종목은 모의 제공자 코드와 연결돼 있고, 가격은 넣지 않는다.
-                assertThat(jdbc.sql("SELECT COUNT(*) FROM provider_instrument_map WHERE provider_instrument_id LIKE 'MOCK:%'")
-                                .query(Integer.class).single())
-                        .isGreaterThanOrEqualTo(4);
+    void demoUsersStartEmpty() {
+        try (ConfigurableApplicationContext context =
+                seedApp("local").run(args("APP_ENV=local", "DEV_SEED_USER_PASSWORD=seed passphrase "
+                        + java.util.UUID.randomUUID()))) {
+            var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
+            // 계좌·포트폴리오·글을 미리 만들지 않는다(jay 2026-12-28).
+            for (String owned : java.util.List.of(
+                    "asset_account WHERE owner_user_id", "portfolio WHERE owner_user_id",
+                    "community_post WHERE author_user_id")) {
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM " + owned
+                                + " IN (SELECT id FROM app_user WHERE email_normalized LIKE 'demo-_@example.com')")
+                        .query(Integer.class).single()).isZero();
             }
         }
     }

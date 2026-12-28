@@ -148,7 +148,7 @@
 | PATCH | `/transactions/{entryId}` | `transaction:write:own`, M | 200 | 정정(새 리비전) |
 | DELETE | `/transactions/{entryId}` | `transaction:write:own`, M | 204 | 삭제(삭제 리비전) |
 | GET | `/transactions/{entryId}/revisions` | `transaction:read:own` | 200 | 정정·삭제 이력 |
-| GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. 항목마다 `allocations`(quantity가 null이면 전량)·`unallocatedQuantity`·`allocationStatus`(ALLOCATED·PARTIAL·UNALLOCATED). `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다 |
+| GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. 항목마다 `allocations`(quantity가 null이면 전량)·`unallocatedQuantity`·`allocationStatus`(ALLOCATED·PARTIAL·UNALLOCATED), 종목이면 `averageCost`(이동평균 단가)·`returnPct`(그 대비 수익률 %). `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다 |
 | GET | `/asset-slots` | `account:read:own` | 200 | 배정 가능한 슬롯 목록 |
 | GET | `/instruments` | 로그인 | 200 | 종목 카탈로그 검색(시장·코드·이름) |
 | GET | `/instruments/{instrumentId}/quote` | 로그인 | 200 | 종목의 저장된 마지막 가격·기준시각·최신성(받은 적 없으면 null·MISSING). 제공자를 부르지 않는다 |

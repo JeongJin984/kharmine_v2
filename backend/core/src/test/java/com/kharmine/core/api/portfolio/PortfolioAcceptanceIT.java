@@ -950,6 +950,38 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
+    void at94_assetsShowTheirOwnAverageCostAndReturn() {
+        ApiClient client = loggedIn(verifiedUser());
+        String first = LedgerFixture.createAccount(client, "하나");
+        String second = LedgerFixture.createAccount(client, "둘");
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(first, LedgerFixture.X, "10", "40000")));
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(second, LedgerFixture.X, "30", "20000")));
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(first, LedgerFixture.US, "10", "80")));
+        LedgerFixture.recordOk(client, LedgerFixture.cashIn(first, "1000"));
+        assertThat(client.get("/assets").data().path("items").get(0).path("returnPct").isNull()).isTrue();
+        client.post("/market-data/refreshes", Map.of("scope", "ASSETS", "trigger", "PAGE_OPEN"));
+        worker.drain();
+
+        Map<String, JsonNode> byName = new LinkedHashMap<>();
+        for (JsonNode item : client.get("/assets").data().path("items")) {
+            byName.put(item.path("accountName").asString() + ":" + item.path("symbol").asString(""), item);
+        }
+        assertDecimal(byName.get("하나:KHX").path("averageCost"), "40000");
+        assertDecimal(byName.get("하나:KHX").path("returnPct"), "25");
+        assertDecimal(byName.get("둘:KHX").path("returnPct"), "150");
+        assertDecimal(byName.get("하나:KHUS").path("returnPct"), "25");
+        assertThat(byName.get("하나:").path("returnPct").isNull()).isTrue();
+
+        // 종목별 보기는 계좌를 합친 평균 단가로 계산한다: (400,000 + 600,000) / 40 = 25,000
+        for (JsonNode group : client.get("/assets?view=INSTRUMENT").data().path("instruments")) {
+            if (group.path("symbol").asString("").equals("KHX")) {
+                assertDecimal(group.path("averageCost"), "25000");
+                assertDecimal(group.path("returnPct"), "100");
+            }
+        }
+    }
+
+    @Test
     void at92_aWholeAllocationFollowsPurchasesAndCorrections() {
         ApiClient client = loggedIn(verifiedUser());
         String account = LedgerFixture.createAccount(client, "계좌");

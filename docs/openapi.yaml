@@ -426,7 +426,7 @@ paths:
   /assets:
     get:
       operationId: MarketData_assets
-      summary: '`view=ACCOUNT|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. 항목마다 `allocations`(quantity가 null이면 전량)·`unallocatedQuantity`·`allocationStatus`(ALLOCATED·PARTIAL·UNALLOCATED). `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다'
+      summary: '`view=ACCOUNT|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. 항목마다 `allocations`(quantity가 null이면 전량)·`unallocatedQuantity`·`allocationStatus`(ALLOCATED·PARTIAL·UNALLOCATED), 종목이면 `averageCost`(이동평균 단가)·`returnPct`(그 대비 수익률 %). `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다'
       x-conditions: '`account:read:own`'
       parameters:
       - name: view
@@ -3744,6 +3744,10 @@ components:
           type:
           - string
           - 'null'
+        returnPct:
+          type:
+          - string
+          - 'null'
         price:
           type:
           - string
@@ -3824,6 +3828,7 @@ components:
       - currency
       - quantity
       - averageCost
+      - returnPct
       - price
       - priceAsOf
       - fxRate
@@ -4490,6 +4495,14 @@ components:
           type:
           - string
           - 'null'
+        averageCost:
+          type:
+          - string
+          - 'null'
+        returnPct:
+          type:
+          - string
+          - 'null'
         valuation:
           anyOf:
           - $ref: '#/components/schemas/SummaryResponse'
@@ -4506,6 +4519,8 @@ components:
       - market
       - currency
       - quantity
+      - averageCost
+      - returnPct
       - valuation
       - accounts
     InstrumentResponse:

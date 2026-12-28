@@ -18,6 +18,7 @@ import com.kharmine.common.application.marketdata.MarketDataRequestService.Scope
 import com.kharmine.common.application.marketdata.MarketDataStore.MarketStatus;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.marketdata.MarketDataMode;
+import com.kharmine.common.domain.portfolio.PortfolioReturns.ItemReturn;
 import com.kharmine.common.domain.valuation.AssetValuation.CalculationStatus;
 import com.kharmine.common.domain.valuation.AssetValuation.Freshness;
 import com.kharmine.common.domain.valuation.AssetValuation.PriceSource;
@@ -96,6 +97,7 @@ class MarketDataController {
     record AssetAllocation(UUID allocationId, UUID portfolioId, String portfolioName, String quantity) {
     }
 
+    /** averageCost는 이 계좌에 남아 있는 수량의 이동평균 단가(상장 통화), returnPct는 그 단가 대비 수익률(%). 모르면 null. */
     record AssetItem(
             UUID assetSlotId,
             UUID accountId,
@@ -109,6 +111,7 @@ class MarketDataController {
             String currency,
             String quantity,
             String averageCost,
+            String returnPct,
             String price,
             Instant priceAsOf,
             String fxRate,
@@ -128,6 +131,7 @@ class MarketDataController {
                     row.account().institutionLabel(), holding.kind(), holding.instrumentId(), holding.symbol(),
                     holding.instrumentName(), holding.venueMic(), holding.currency(),
                     ApiSupport.decimal(holding.quantity()), ApiSupport.decimal(holding.averageCost()),
+                    ApiSupport.decimal(AssetQueryService.returnOf(List.of(row)).returnPct()),
                     row.price() == null ? null : ApiSupport.decimal(row.price().value()),
                     row.price() == null ? null : row.price().asOf(),
                     row.fx() == null ? null : ApiSupport.decimal(row.fx().value()),
@@ -144,13 +148,17 @@ class MarketDataController {
 
     record InstrumentItem(
             SlotKind kind, UUID instrumentId, String symbol, String instrumentName, String market, String currency,
-            String quantity, SummaryResponse valuation, List<AssetItem> accounts) {
+            String quantity, String averageCost, String returnPct, SummaryResponse valuation,
+            List<AssetItem> accounts) {
 
         static InstrumentItem of(InstrumentGroup group) {
             HoldingRow first = group.accounts().get(0).holding();
+            ItemReturn itemReturn = AssetQueryService.returnOf(group.accounts());
             return new InstrumentItem(
                     group.kind(), group.instrumentId(), first.symbol(), first.instrumentName(), first.venueMic(),
-                    group.currency(), ApiSupport.decimal(group.quantity()), SummaryResponse.of(group.valuation()),
+                    group.currency(), ApiSupport.decimal(group.quantity()),
+                    ApiSupport.decimal(itemReturn.averageCost()), ApiSupport.decimal(itemReturn.returnPct()),
+                    SummaryResponse.of(group.valuation()),
                     group.accounts().stream().map(AssetItem::of).toList());
         }
     }

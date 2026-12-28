@@ -7,6 +7,9 @@ import com.kharmine.common.application.portfolio.PortfolioStore;
 import com.kharmine.common.application.portfolio.PortfolioStore.SlotAllocation;
 import com.kharmine.common.domain.ledger.AssetAccountStatus;
 import com.kharmine.common.domain.ledger.SlotKind;
+import com.kharmine.common.domain.portfolio.PortfolioReturns;
+import com.kharmine.common.domain.portfolio.PortfolioReturns.ItemReturn;
+import com.kharmine.common.domain.portfolio.TargetKey;
 import com.kharmine.common.domain.valuation.AssetValuation;
 import com.kharmine.common.domain.valuation.AssetValuation.Position;
 import com.kharmine.common.domain.valuation.AssetValuation.Quote;
@@ -92,6 +95,21 @@ public class AssetQueryService {
     public record InstrumentGroup(
             SlotKind kind, UUID instrumentId, String currency, java.math.BigDecimal quantity, Summary valuation,
             List<AssetRow> accounts) {
+    }
+
+    /**
+     * 같은 종목인 행들의 평균 단가와 그 대비 수익률(상장 통화 기준). 환율 변동·수수료·배당·이미 판 손익은 넣지 않는다.
+     * 현금이거나 수량이 없으면 둘 다 null이다 (ADR 0024·0025).
+     */
+    public static ItemReturn returnOf(List<AssetRow> rows) {
+        return PortfolioReturns.evaluate(rows.stream()
+                        .filter(row -> row.holding().kind() == SlotKind.SECURITY)
+                        .map(row -> new PortfolioReturns.Lot(
+                                TargetKey.security(row.holding().instrumentId()), row.holding().quantity(),
+                                row.holding().averageCost(), row.price() == null ? null : row.price().value(),
+                                java.math.BigDecimal.ONE, false))
+                        .toList())
+                .items().values().stream().findFirst().orElse(new ItemReturn(null, null));
     }
 
     /** 종목별 합산. 합친 수량·평가액은 펼친 계좌별 항목의 합과 같다. */

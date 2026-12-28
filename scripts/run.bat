@@ -62,6 +62,13 @@ if not exist .env (
         goto fail
     )
     echo Created .env with random secrets.
+) else (
+    rem Append only the entries that are new in .env.example. Existing values are never changed.
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $have=@{}; foreach($l in [IO.File]::ReadAllLines('.env')){ if($l -match '^([A-Za-z0-9_]+)='){ $have[$Matches[1]]=1 } }; $rng=[Security.Cryptography.RandomNumberGenerator]::Create(); $add=foreach($l in [IO.File]::ReadAllLines('.env.example')){ if($l -match '^([A-Za-z0-9_]+)=(.*)$' -and -not $have[$Matches[1]]){ if($Matches[2] -eq '__GENERATE__'){ $n=$Matches[1]; $b=New-Object byte[] 24; $rng.GetBytes($b); $n+'='+(-join($b|ForEach-Object{$_.ToString('x2')})) } else { $l } } }; if($add){ [IO.File]::AppendAllText('.env', [string][char]10+(($add -join [char]10)+[char]10), (New-Object Text.UTF8Encoding($false))); 'Added new .env entries: '+(($add|ForEach-Object{$_.Split('=')[0]}) -join ' ') }"
+    if errorlevel 1 (
+        echo Could not update .env. 1>&2
+        goto fail
+    )
 )
 
 set "WEB_PORT=8088"

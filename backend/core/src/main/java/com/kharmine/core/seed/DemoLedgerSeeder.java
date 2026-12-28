@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -45,15 +46,17 @@ class DemoLedgerSeeder implements DevSeeder {
     private final LedgerService ledger;
     private final MarketDataStore marketData;
     private final Clock clock;
+    private final String configuredProvider;
 
     DemoLedgerSeeder(
             UserAccountStore users, AssetAccountService accounts, LedgerService ledger, MarketDataStore marketData,
-            Clock clock) {
+            Clock clock, @Value("${MARKET_DATA_PROVIDER:MOCK}") String configuredProvider) {
         this.users = users;
         this.accounts = accounts;
         this.ledger = ledger;
         this.marketData = marketData;
         this.clock = clock;
+        this.configuredProvider = configuredProvider;
     }
 
     @Override
@@ -64,7 +67,8 @@ class DemoLedgerSeeder implements DevSeeder {
     @Override
     public void seed() {
         ProviderRef provider = marketData.activeProvider();
-        if (provider.mode() != MarketDataMode.MOCK) {
+        // 처음 띄울 때는 worker가 아직 제공자를 바꾸지 않았으므로 설정도 함께 본다.
+        if (provider.mode() != MarketDataMode.MOCK || !"MOCK".equals(configuredProvider)) {
             log.info("Active provider is not MOCK. Demo ledger was not created.");
             return;
         }

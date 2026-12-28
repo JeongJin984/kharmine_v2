@@ -16,7 +16,7 @@ x-backend-env: &backend-env
   MAIL_FROM: ${MAIL_FROM:-no-reply@kharmine.invalid}
   # web(nginx)이 붙여 주는 X-Forwarded-For만 믿는다. api·admin 포트는 localhost에만 열려 있다.
   FORWARD_HEADERS_STRATEGY: native
-  # 시세 제공자. M0~M6은 MOCK만 쓴다. 실제 제공자 키는 비밀 저장소 참조로만 주입한다.
+  # 시세 제공자(MOCK 또는 LS_SEC). 키는 worker에만, 비밀 파일로 준다.
   MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-MOCK}
   BATCH_SCHEDULER_ENABLED: ${BATCH_SCHEDULER_ENABLED:-true}
 
@@ -159,6 +159,13 @@ services:
     environment:
       <<: [*backend-env, *report-storage-env]
       METRICS_PORT: *metrics-port
+      # 키의 위치만 준다. 값은 환경변수에 넣지 않는다(ARCH 8장).
+      MARKET_DATA_APP_KEY_REF: file:/run/secrets/market_data_app_key
+      MARKET_DATA_APP_SECRET_REF: file:/run/secrets/market_data_app_secret
+      LS_SEC_OVERSEAS_ENABLED: ${LS_SEC_OVERSEAS_ENABLED:-false}
+    secrets:
+      - market_data_app_key
+      - market_data_app_secret
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -195,6 +202,13 @@ services:
       - "127.0.0.1:${OBJECTSTORE_HOST_PORT:-8333}:8333"
     volumes:
       - objectstore-data:/data
+
+# .env의 값을 worker 컨테이너의 /run/secrets 파일로만 연결한다. 비어 있으면 파일이 생기지 않는다(MOCK은 필요 없다).
+secrets:
+  market_data_app_key:
+    environment: LS_SEC_APP_KEY
+  market_data_app_secret:
+    environment: LS_SEC_APP_SECRET
 
 volumes:
   mysql-data:

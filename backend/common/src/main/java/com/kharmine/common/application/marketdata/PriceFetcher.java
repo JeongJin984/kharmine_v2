@@ -53,7 +53,7 @@ public class PriceFetcher {
 
     public static final int MAX_ATTEMPTS = 3;
     private static final Duration INFLIGHT_LIFETIME = Duration.ofSeconds(60);
-    private static final int BATCH_SIZE = 50;
+    private static final int MAX_BATCH_SIZE = 50;
     private static final Currency KRW = Currency.getInstance("KRW");
 
     private final MarketDataAdapter adapter;
@@ -106,25 +106,52 @@ public class PriceFetcher {
                 }
             } else if (honorCache && isFresh(lastFetched.get(instrument.instrumentId()), now, ttl)) {
                 skipped++;
-            } else if (dryRun || store.beginFetch(
-                    instrument.instrumentId(), jobRequestId, now, now.plus(INFLIGHT_LIFETIME))) {
-                toFetch.add(instrument);
             } else {
-                waitingOnOthers.add(instrument.instrumentId());
+                toFetch.add(instrument);
             }
         }
 
+        // 한 묶음은 1초에 부를 수 있는 만큼이다(ARCH 12.1). "받는 중" 표시도 묶음 단위로 해서,
+        // 긴 전체 갱신이 아직 부르지 않은 종목 때문에 화면 요청이 기다리지 않게 한다.
+        int batchSize = Math.min(MAX_BATCH_SIZE, adapter.capabilities().rateLimitPolicy().requestsPerSecond());
         String errorCode = null;
-        try {
-            for (int from = 0; from < toFetch.size() && errorCode == null; from += BATCH_SIZE) {
-                List<InstrumentTarget> batch = toFetch.subList(from, Math.min(from + BATCH_SIZE, toFetch.size()));
+        for (int from = 0; from < toFetch.size(); from += batchSize) {
+            List<InstrumentTarget> planned = toFetch.subList(from, Math.min(from + batchSize, toFetch.size()));
+            if (errorCode != null) {
+                // 앞 묶음에서 제공자 전체가 실패했다. 남은 종목은 부르지 않고 실패로 남긴다.
+                failed += planned.size();
+                if (!dryRun) {
+                    Instant now = clock.instant();
+                    planned.forEach(t -> store.markPriceFailure(t.instrumentId(), now));
+                }
+                continue;
+            }
+            List<InstrumentTarget> batch = new ArrayList<>();
+            try {
+                // 앞 묶음을 받는 사이 다른 작업이 이미 받았을 수 있다.
+                Map<UUID, Instant> latest = honorCache && from > 0
+                        ? store.priceLastFetchedAt(planned.stream().map(InstrumentTarget::instrumentId).toList())
+                        : Map.of();
+                for (InstrumentTarget instrument : planned) {
+                    Instant now = clock.instant();
+                    if (isFresh(latest.get(instrument.instrumentId()), now, ttl)) {
+                        skipped++;
+                    } else if (dryRun || store.beginFetch(
+                            instrument.instrumentId(), jobRequestId, now, now.plus(INFLIGHT_LIFETIME))) {
+                        batch.add(instrument);
+                    } else {
+                        waitingOnOthers.add(instrument.instrumentId());
+                    }
+                }
+                if (batch.isEmpty()) {
+                    continue;
+                }
                 Set<InstrumentRef> refs = batch.stream()
                         .map(t -> new InstrumentRef(t.instrumentId(), t.providerInstrumentId(), t.venueMic(), t.symbol()))
                         .collect(Collectors.toCollection(LinkedHashSet::new));
                 PriceResult result;
                 try {
-                    result = callWithRetry(batch.size(), () -> adapter.getPrices(
-                            refs, clock.instant(), new PricePolicy(PriceType.LAST)));
+                    result = pricesWithRetry(refs);
                 } catch (MarketDataException e) {
                     errorCode = "PROVIDER_" + e.kind().name();
                     failed += batch.size();
@@ -164,10 +191,10 @@ public class PriceFetcher {
                             .filter(missing -> "UNKNOWN_INSTRUMENT".equals(missing.reason()))
                             .forEach(missing -> store.quarantineUnmapped(provider.id(), missing.instrumentId(), fetchedAt));
                 }
-            }
-        } finally {
-            if (!dryRun) {
-                toFetch.forEach(t -> store.endFetch(t.instrumentId(), jobRequestId));
+            } finally {
+                if (!dryRun) {
+                    batch.forEach(t -> store.endFetch(t.instrumentId(), jobRequestId));
+                }
             }
         }
 
@@ -240,6 +267,46 @@ public class PriceFetcher {
             failed += currencies.size();
         }
         return new Outcome(target, success, failed, skipped, errorCode);
+    }
+
+    /** 묶음을 받되, 일시 장애가 난 종목만 골라 다시 부른다. 이미 받은 가격은 버리지 않는다. */
+    private PriceResult pricesWithRetry(Set<InstrumentRef> refs) {
+        List<PriceResult.Item> items = new ArrayList<>();
+        List<PriceResult.Missing> missing = new ArrayList<>();
+        Set<InstrumentRef> remaining = refs;
+        for (int attempt = 1; !remaining.isEmpty(); attempt++) {
+            Set<InstrumentRef> asked = remaining;
+            PriceResult result;
+            try {
+                result = callWithRetry(asked.size(), () -> adapter.getPrices(
+                        asked, clock.instant(), new PricePolicy(PriceType.LAST)));
+            } catch (MarketDataException e) {
+                if (items.isEmpty() || e.kind() == MarketDataException.Kind.AUTH_FAILED) {
+                    throw e;
+                }
+                asked.forEach(ref -> missing.add(
+                        new PriceResult.Missing(ref.instrumentId(), PriceResult.TEMPORARY_FAILURE)));
+                break;
+            }
+            items.addAll(result.items());
+            Set<UUID> temporary = result.missing().stream()
+                    .filter(m -> PriceResult.TEMPORARY_FAILURE.equals(m.reason()))
+                    .map(PriceResult.Missing::instrumentId)
+                    .collect(Collectors.toSet());
+            boolean again = attempt < MAX_ATTEMPTS && !temporary.isEmpty();
+            result.missing().stream()
+                    .filter(m -> !again || !temporary.contains(m.instrumentId()))
+                    .forEach(missing::add);
+            remaining = again
+                    ? asked.stream().filter(ref -> temporary.contains(ref.instrumentId()))
+                            .collect(Collectors.toCollection(LinkedHashSet::new))
+                    : Set.of();
+            if (again) {
+                Telemetry.providerError(PriceResult.TEMPORARY_FAILURE);
+                sleeper.sleep(Duration.ofSeconds(attempt));
+            }
+        }
+        return new PriceResult(items, missing, List.of());
     }
 
     private interface Call<T> {

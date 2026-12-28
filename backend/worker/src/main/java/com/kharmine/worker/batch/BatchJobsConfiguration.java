@@ -83,10 +83,14 @@ public class BatchJobsConfiguration {
 
     @Bean(INSTRUMENT_SYNC_JOB)
     Job instrumentSyncJob(
-            JobRepository jobRepository, RunningTasks running, InstrumentSynchronizer synchronizer, JobQueue queue) {
+            JobRepository jobRepository, RunningTasks running, InstrumentSynchronizer synchronizer, JobQueue queue,
+            Clock clock, WorkerIdentity identity) {
         Tasklet tasklet = (contribution, chunkContext) -> {
             ClaimedTask task = begin(contribution, running, queue);
-            return finish(running, task, synchronizer.sync(task.dryRun()));
+            return finish(running, task, synchronizer.sync(
+                    task.dryRun(),
+                    () -> !running.stopRequested(task.taskId())
+                            && queue.heartbeat(task.taskId(), identity.id(), clock.instant(), LightweightTaskRunner.LEASE)));
         };
         return new JobBuilder(INSTRUMENT_SYNC_JOB, jobRepository)
                 .start(new StepBuilder("syncInstruments", jobRepository)

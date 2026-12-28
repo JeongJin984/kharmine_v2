@@ -62,6 +62,20 @@ class ProductionReadinessGuardTest {
     }
 
     @Test
+    @DisplayName("GATE-02·05 승인 전 실제 시세는 localhost에서만 뜬다")
+    void liveDataStaysOnThisMachineOutsideProduction() {
+        MockEnvironment live = new MockEnvironment()
+                .withProperty("APP_ENV", "local")
+                .withProperty("MARKET_DATA_PROVIDER", "LS_SEC")
+                .withProperty("APP_PUBLIC_ORIGIN", "http://localhost:8088");
+        assertThat(ProductionReadinessGuard.problems(live)).isEmpty();
+        for (String origin : new String[] {"https://kharmine.example", "http://localhost.evil.example", "http://192.168.0.5"}) {
+            assertThat(ProductionReadinessGuard.problems(live.withProperty("APP_PUBLIC_ORIGIN", origin)))
+                    .containsExactly("LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN");
+        }
+    }
+
+    @Test
     void unknownOrMissingEnvironmentIsRefusedAndLocalIsAllowed() {
         assertThat(ProductionReadinessGuard.problems(new MockEnvironment())).containsExactly("APP_ENV_INVALID");
         assertThat(ProductionReadinessGuard.problems(new MockEnvironment().withProperty("APP_ENV", "production")))

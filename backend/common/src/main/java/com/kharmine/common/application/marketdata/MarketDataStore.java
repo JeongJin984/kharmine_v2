@@ -2,6 +2,7 @@ package com.kharmine.common.application.marketdata;
 
 import com.kharmine.common.domain.marketdata.FxResult;
 import com.kharmine.common.domain.marketdata.InstrumentMasterPage;
+import com.kharmine.common.domain.marketdata.MarketDataCapabilities;
 import com.kharmine.common.domain.marketdata.MarketDataMode;
 import com.kharmine.common.domain.marketdata.PriceResult;
 import com.kharmine.common.domain.valuation.AssetValuation.Quote;
@@ -33,6 +34,17 @@ public interface MarketDataStore {
     }
 
     ProviderRef activeProvider();
+
+    /**
+     * 이 제공자를 유일한 활성 제공자로 만든다(없으면 등록). 바뀌었으면 다른 제공자가 준 최신 가격·환율 포인터를 비운다.
+     * 스냅샷은 이력으로 남는다.
+     *
+     * @return 활성 제공자가 바뀌었으면 true
+     */
+    boolean activateProvider(UUID newId, MarketDataCapabilities capabilities);
+
+    /** 활성 제공자의 종목 목록을 한 번이라도 받았는지. */
+    boolean activeProviderHasInstruments();
 
     Settings settings();
 

@@ -41,6 +41,9 @@ fi
 if [ ! -f .env ]; then
     ./scripts/dev-init.sh >/dev/null
     echo ".env가 없어 새로 만들었습니다(비밀값 무작위 생성)."
+else
+    # 새 버전에서 늘어난 항목만 덧붙인다. 있는 값은 바꾸지 않는다.
+    ./scripts/dev-init.sh | grep '덧붙였습니다' || true
 fi
 
 compose=(docker compose --profile dev)
@@ -50,6 +53,12 @@ env_value() {
     value="$(grep -E "^$1=" .env | tail -n 1 | cut -d= -f2- | tr -d '\r')"
     printf '%s' "${value:-$2}"
 }
+
+if [ "$command" = "up" ] && [ "$(env_value MARKET_DATA_PROVIDER MOCK)" = "LS_SEC" ] \
+    && { [ -z "$(env_value LS_SEC_APP_KEY '')" ] || [ -z "$(env_value LS_SEC_APP_SECRET '')" ]; }; then
+    echo "MARKET_DATA_PROVIDER=LS_SEC인데 .env의 LS_SEC_APP_KEY 또는 LS_SEC_APP_SECRET이 비어 있습니다." >&2
+    exit 1
+fi
 
 # 시작이 실패하면 원인을 찾기 쉽게, 한 번 실행하고 끝나는 단계(migrate·seed)의 오류 줄을 보여 준다.
 explain_failure() {

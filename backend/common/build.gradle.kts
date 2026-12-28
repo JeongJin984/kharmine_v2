@@ -43,3 +43,18 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc")
     testImplementation("com.tngtech.archunit:archunit-junit5:${rootProject.extra["archunitVersion"]}")
 }
+
+// 실제 제공자를 부르는 계약 테스트는 평소 검사에서 뺀다(TEST 6장). scripts/live-contract.sh로만 돌린다.
+tasks.test {
+    useJUnitPlatform { excludeTags("live") }
+}
+tasks.register<Test>("liveContractTest") {
+    group = "verification"
+    description = "운영자 키로 실제 시세 제공자와의 계약을 확인한다(외부 네트워크)."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("live") }
+    systemProperty("kharmine.live.env-file", rootProject.file("../.env").absolutePath)
+    outputs.upToDateWhen { false }
+    testLogging { events("passed", "failed") }
+}

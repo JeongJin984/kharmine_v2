@@ -50,6 +50,11 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
         }
         List<String> problems = new ArrayList<>();
         if (!"prod".equals(appEnv)) {
+            // 약관 승인(GATE-02·05) 전의 실제 시세는 이 컴퓨터에서만 본다. 공개 주소로는 띄우지 않는다.
+            if (!"MOCK".equals(env.getProperty("MARKET_DATA_PROVIDER", "MOCK"))
+                    && !isLoopback(env.getProperty("APP_PUBLIC_ORIGIN", "http://localhost"))) {
+                problems.add("LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN");
+            }
             return problems;
         }
         if ("MOCK".equals(env.getProperty("MARKET_DATA_PROVIDER", "MOCK"))
@@ -69,6 +74,7 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
         }
         // 키는 값이 아니라 비밀 저장소 참조로만, S3는 IAM 역할로만 받는다.
         if (present(env, "MARKET_DATA_APP_KEY") || present(env, "MARKET_DATA_APP_SECRET")
+                || present(env, "LS_SEC_APP_KEY") || present(env, "LS_SEC_APP_SECRET")
                 || present(env, "AWS_SECRET_ACCESS_KEY")) {
             problems.add("PLAINTEXT_KEY_CONFIGURED");
         }
@@ -85,6 +91,15 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
             problems.add("RELEASE_GATES_NOT_APPROVED");
         }
         return problems;
+    }
+
+    private static boolean isLoopback(String origin) {
+        try {
+            String host = java.net.URI.create(origin).getHost();
+            return "localhost".equals(host) || "127.0.0.1".equals(host) || "[::1]".equals(host);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static boolean present(Environment env, String name) {

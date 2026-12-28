@@ -5,6 +5,7 @@ import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.id.UuidV7;
 import com.kharmine.common.domain.marketdata.FxResult;
 import com.kharmine.common.domain.marketdata.InstrumentMasterPage;
+import com.kharmine.common.domain.marketdata.MarketDataCapabilities;
 import com.kharmine.common.domain.marketdata.MarketDataMode;
 import com.kharmine.common.domain.marketdata.PriceResult;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -48,6 +50,64 @@ class JdbcMarketDataStore implements MarketDataStore {
                 .query((rs, rowNum) -> new ProviderRef(
                         UuidV7.fromBytes(rs.getBytes("id")), rs.getString("code"),
                         MarketDataMode.valueOf(rs.getString("mode"))))
+                .single();
+    }
+
+    @Override
+    @Transactional
+    public boolean activateProvider(UUID newId, MarketDataCapabilities capabilities) {
+        // 지금 활성 행을 잠가 두 worker가 동시에 떠도 차례로 처리한다.
+        List<String> active = jdbc.sql("SELECT code FROM market_data_provider WHERE active = TRUE ORDER BY code FOR UPDATE")
+                .query(String.class)
+                .list();
+        String markets = String.join(",", new TreeSet<>(capabilities.supportedMarkets()));
+        jdbc.sql("""
+                        INSERT INTO market_data_provider (id, code, mode, capabilities, active)
+                        VALUES (:id, :code, :mode, JSON_OBJECT(
+                            'supportedMarkets', CAST(CONCAT('["', REPLACE(:markets, ',', '","'), '"]') AS JSON),
+                            'supportsFx', CAST(IF(:fx, 'true', 'false') AS JSON), 'requestsPerSecond', :rps), TRUE) AS new
+                        ON DUPLICATE KEY UPDATE capabilities = new.capabilities, active = TRUE
+                        """)
+                .param("id", UuidV7.toBytes(newId))
+                .param("code", capabilities.providerCode())
+                .param("mode", capabilities.mode().name())
+                .param("markets", markets)
+                .param("fx", capabilities.supportsFx())
+                .param("rps", capabilities.rateLimitPolicy().requestsPerSecond())
+                .update();
+        if (active.equals(List.of(capabilities.providerCode()))) {
+            return false;
+        }
+        jdbc.sql("UPDATE market_data_provider SET active = FALSE WHERE code <> ?")
+                .param(capabilities.providerCode())
+                .update();
+        // 이전 제공자의 가격을 최신 값으로 남기지 않는다. 다시 받을 때까지 "가격 없음"이다.
+        jdbc.sql("""
+                        UPDATE price_current c LEFT JOIN price_snapshot s ON s.id = c.price_snapshot_id
+                        SET c.price_snapshot_id = NULL, c.generation = c.generation + 1, c.last_fetched_at = NULL,
+                            c.last_success_at = NULL, c.last_failure_at = NULL
+                        WHERE s.id IS NULL
+                           OR s.provider_id <> (SELECT id FROM market_data_provider WHERE active = TRUE)
+                        """)
+                .update();
+        jdbc.sql("""
+                        UPDATE fx_current c LEFT JOIN fx_snapshot s ON s.id = c.fx_snapshot_id
+                        SET c.fx_snapshot_id = NULL, c.generation = c.generation + 1, c.last_fetched_at = NULL,
+                            c.last_success_at = NULL, c.last_failure_at = NULL
+                        WHERE s.id IS NULL
+                           OR s.provider_id <> (SELECT id FROM market_data_provider WHERE active = TRUE)
+                        """)
+                .update();
+        return true;
+    }
+
+    @Override
+    public boolean activeProviderHasInstruments() {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM provider_instrument_map m
+                                       JOIN market_data_provider p ON p.id = m.provider_id AND p.active = TRUE)
+                        """)
+                .query(Boolean.class)
                 .single();
     }
 

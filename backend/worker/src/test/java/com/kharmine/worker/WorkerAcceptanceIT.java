@@ -47,6 +47,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -521,19 +523,21 @@ class WorkerAcceptanceIT {
         jdbc.sql("UPDATE asset_account SET status = 'ACTIVE'").update();
     }
 
-    @Test
-    void unknownProviderStopsTheWorkerInsteadOfPretendingToWork() {
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource({"KIS, PROVIDER_NOT_IMPLEMENTED", "LS_SEC, SECRET_NOT_FOUND"})
+    void unusableProviderStopsTheWorkerInsteadOfPretendingToWork(String provider, String reason) {
         assertThatThrownBy(() -> new SpringApplicationBuilder(WorkerApplication.class)
                         // 인수로 준다. 셸에 .env가 export돼 있어도 그 값을 집어 쓰지 않게 한다.
                         .run(
                                 "--APP_ENV=test",
-                                "--MARKET_DATA_PROVIDER=LS_SEC",
+                                "--MARKET_DATA_PROVIDER=" + provider,
+                                "--MARKET_DATA_APP_KEY_REF=file:/no/such/key",
                                 "--kharmine.worker.loops-enabled=false",
                                 "--DB_URL=" + KharmineMySql.jdbcUrl(),
                                 "--DB_USERNAME=" + KharmineMySql.username(),
                                 "--DB_PASSWORD=" + KharmineMySql.password()))
                 .hasRootCauseInstanceOf(IllegalStateException.class)
                 .rootCause()
-                .hasMessageContaining("PROVIDER_NOT_IMPLEMENTED");
+                .hasMessageContaining(reason);
     }
 }

@@ -16,7 +16,9 @@ import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.valuation.AssetValuation;
 import com.kharmine.common.persistence.jobs.OperationalGauges;
 import com.kharmine.common.domain.marketdata.MarketDataAdapter;
+import com.kharmine.common.integrations.marketdata.ls.LsSecMarketDataAdapter;
 import com.kharmine.common.integrations.marketdata.mock.MockMarketDataAdapter;
+import com.kharmine.common.integrations.secret.SecretReference;
 import java.time.Clock;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,12 +37,25 @@ public class WorkerConfiguration {
 
     /**
      * 설정으로 고른 제공자 하나. 실연동이 없는 제공자는 가짜로 성공시키지 않고 시작을 막는다(SPEC 13장).
-     * P1에서 LS_SEC 어댑터를 추가한다.
+     * 실제 제공자의 키는 비밀 파일의 위치로만 받고, 없거나 비어 있으면 시작을 막는다.
      */
     @Bean
-    MarketDataAdapter marketDataAdapter(@Value("${MARKET_DATA_PROVIDER:MOCK}") String provider) {
+    MarketDataAdapter marketDataAdapter(
+            @Value("${MARKET_DATA_PROVIDER:MOCK}") String provider,
+            @Value("${MARKET_DATA_APP_KEY_REF:}") String keyReference,
+            @Value("${MARKET_DATA_APP_SECRET_REF:}") String secretReference,
+            @Value("${LS_SEC_OVERSEAS_ENABLED:false}") boolean overseasEnabled,
+            Clock clock,
+            Sleeper sleeper) {
         if ("MOCK".equals(provider)) {
             return new MockMarketDataAdapter();
+        }
+        if (LsSecMarketDataAdapter.PROVIDER_CODE.equals(provider)) {
+            return new LsSecMarketDataAdapter(
+                    LsSecMarketDataAdapter.BASE_URL,
+                    SecretReference.resolve("MARKET_DATA_APP_KEY_REF", keyReference),
+                    SecretReference.resolve("MARKET_DATA_APP_SECRET_REF", secretReference),
+                    overseasEnabled, clock, sleeper);
         }
         throw new IllegalStateException(
                 "PROVIDER_NOT_IMPLEMENTED: market data provider '" + provider + "' has no adapter yet.");

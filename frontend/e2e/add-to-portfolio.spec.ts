@@ -108,5 +108,8 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await menu.getByRole("link", { name: "자산", exact: true }).click();
   await expect(page.getByRole("heading", { name: "통화 (현금)" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "미국 달러" })).toBeVisible();
+  // 종목에는 자산의 평단가와 수익률이 나온다(AT-94).
+  await expect(page.getByRole("columnheader", { name: "평단가" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /가상종목 X/ }).getByRole("cell", { name: "0%", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("assets.png"), fullPage: true });
 });

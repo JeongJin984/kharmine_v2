@@ -1,4 +1,5 @@
 import type { AssetItem, AssetSummary } from "../../api/ledger";
+import { ReturnRate } from "../../shared/Drift";
 import { CALCULATION_LABEL, FRESHNESS_LABEL, formatDateTime, formatDecimal, formatKrw } from "../../shared/format";
 
 /** 자산 한 줄의 이름: 종목이면 "이름 (코드)", 현금이면 "현금 (통화)". */
@@ -67,7 +68,15 @@ export function AssetTable({ items, showAccount }: { items: AssetItem[]; showAcc
   return (
     <>
       {securities.length > 0 && cash.length > 0 && <h3>종목</h3>}
-      {securities.length > 0 && <SecurityTable items={securities} showAccount={showAccount} />}
+      {securities.length > 0 && (
+        <>
+          <SecurityTable items={securities} showAccount={showAccount} />
+          <p className="hint">
+            평단가는 지금 가진 수량의 평균이고, 수익률은 그 단가 대비입니다. 환율 변동, 수수료·세금·배당, 이미 판 손익은 넣지 않습니다.
+            포트폴리오에 담은 단가와는 다를 수 있습니다.
+          </p>
+        </>
+      )}
       {securities.length > 0 && cash.length > 0 && <h3>통화 (현금)</h3>}
       {cash.length > 0 && <CashTable items={cash} showAccount={showAccount} />}
     </>
@@ -126,7 +135,13 @@ function SecurityTable({ items, showAccount }: { items: AssetItem[]; showAccount
               수량
             </th>
             <th scope="col" className="num">
+              평단가
+            </th>
+            <th scope="col" className="num">
               가격
+            </th>
+            <th scope="col" className="num">
+              수익률
             </th>
             <th scope="col">가격 기준시각</th>
             <th scope="col" className="num">
@@ -143,8 +158,12 @@ function SecurityTable({ items, showAccount }: { items: AssetItem[]; showAccount
               {showAccount && <td>{item.accountName}</td>}
               <td>{assetName(item)}</td>
               <td className="num">{formatDecimal(item.quantity)}</td>
+              <td className="num">{item.averageCost === null ? "–" : `${formatDecimal(item.averageCost, 2)} ${item.currency}`}</td>
               <td className="num">
                 {item.price === null ? "–" : `${formatDecimal(item.price)} ${item.currency}`}
+              </td>
+              <td className="num">
+                <ReturnRate value={item.returnPct} />
               </td>
               <td>{formatDateTime(item.priceAsOf)}</td>
               <td className="num"><strong>{formatKrw(item.valueKrw)}</strong></td>

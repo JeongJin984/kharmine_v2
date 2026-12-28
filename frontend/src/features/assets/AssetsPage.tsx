@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router";
 import { type AssetFilter, type Instrument, fetchAssets, listAccounts, searchInstruments } from "../../api/ledger";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
+import { ReturnRate } from "../../shared/Drift";
 import { formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { AssetTable, SummaryLine, assetName, securitiesFirst } from "./AssetTable";
@@ -130,7 +131,12 @@ export function AssetsPage() {
               <details className="group">
                 <summary>
                   {assetName(group)} · 수량 {formatDecimal(group.quantity)} · 평가금액{" "}
-                  {group.valuation.totalValueKrw !== null ? formatKrw(group.valuation.totalValueKrw) : "계산 불가"} ·
+                  {group.valuation.totalValueKrw !== null ? formatKrw(group.valuation.totalValueKrw) : "계산 불가"} ·{" "}
+                  {group.averageCost !== null && (
+                    <>
+                      평단가 {formatDecimal(group.averageCost, 2)} {group.currency} · 수익률 <ReturnRate value={group.returnPct} /> ·{" "}
+                    </>
+                  )}
                   계좌 {group.accounts.length}개
                 </summary>
                 <AssetTable items={group.accounts} showAccount />

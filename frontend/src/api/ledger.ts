@@ -99,7 +99,9 @@ export interface AssetItem {
   market: string | null;
   currency: string;
   quantity: string;
+  /** 이 계좌에 남아 있는 수량의 평균 단가(상장 통화). 현금이거나 모르면 null. */
   averageCost: string | null;
+  returnPct: string | null;
   price: string | null;
   priceAsOf: string | null;
   fxRate: string | null;
@@ -142,6 +144,8 @@ export interface InstrumentGroup {
   market: string | null;
   currency: string;
   quantity: string;
+  averageCost: string | null;
+  returnPct: string | null;
   valuation: AssetSummary;
   accounts: AssetItem[];
 }

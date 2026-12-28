@@ -5,9 +5,9 @@ Account Import,계좌 불러오기,도메인,"사용자가 넣은 증권사 키�
 Instrument,종목,도메인,시장·상장 단위 종목. MIC+코드+통화+자산 종류로 식별. 티커 문자열만으로 식별하지 않음,CORE 4
 MIC,시장 식별 코드,도메인,거래소(시장) 식별 코드. 종목 식별의 일부,CORE 4
 AssetSlot,자산 슬롯,도메인,"배정 단위. SECURITY=계좌+종목, CASH=계좌+현금통화. 슬롯 ID는 불변",CORE 7
-Allocation,배정,도메인,AssetSlot 전체를 포트폴리오에 귀속하는 논리적 배정. 슬롯당 활성 배정 최대 1개,CORE 7
+Allocation,배정,도메인,"AssetSlot의 전량 또는 일부 수량·금액을 포트폴리오에 귀속하는 논리적 배정. 전량은 슬롯당 1개, 일부는 포트폴리오당 1개",CORE 7
 Portfolio,포트폴리오,도메인,계좌와 독립적인 투자 목적별 묶음. 상태 DRAFT/ACTIVE/ARCHIVED,CORE 7
-Unallocated Asset,미배정 자산,도메인,어떤 포트폴리오에도 배정되지 않은 보유 자산,CORE 7
+Unallocated Asset,미배정 자산,도메인,어떤 포트폴리오에도 배정되지 않은 보유 자산(일부만 배정했으면 남은 수량),CORE 7
 Target Key,구성 항목 키,도메인,목표 비중 항목 식별자. SECURITY:{instrumentId} 또는 CASH:{currency},CORE 8
 Target Weight,목표 비중,도메인,"항목별 목표 %. 0~100, 소수 6자리, 발행 시 합계 정확히 100",CORE 8
 Drift,이탈폭,도메인,현재 비중 - 목표 비중. 단위 %p(퍼센트포인트),CORE 9

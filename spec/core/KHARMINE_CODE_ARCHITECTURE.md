@@ -152,7 +152,7 @@ kharmine/
 | M0 저장소 | 구조(backend 모듈 4개 + ArchUnit 의존 규칙)·버전 고정·Compose·Flyway·core/worker/web 골격·ADR·진행표·Decimal/시간/오류/인증 경계 | 빈 DB 마이그레이션, 전 서비스 기동, 단위·통합 테스트 각 1개+ 통과, 외부 키 불필요 |
 | M1 인증·소유권 | 가입·확인·로그인·세션·CSRF, 매 요청 상태 확인, 소유권 공통 정책 (권한 모델은 어드민 A1과 함께) | AT-01~05, 09. 가짜 JWT·프런트 전용 검사 없음, 기본 비밀번호 커밋 없음 |
 | M2 원장·시세 | 기록용 계좌·종목 카탈로그·거래 원장·보유 캐시, 정정 리비전, MockMarketDataAdapter, 큐·lease·Batch, 23:59 PRICE_SYNC·INSTRUMENT_SYNC, 장애 시나리오 | 입력한 데이터 UI 조회, AT-11~14, 30~43, 54~56, 63~67. 가격 실패≠0원, 보유=원장 합계 |
-| M3 포트폴리오 | 전량 배정·이동·보관, 초안·불변 버전, 투자 논리 리포트·추가 리포트(편집·미리보기·전용 뷰어·태그·목록 페이지네이션, 본문 S3), 안전 Markdown·점검, 현재·과거 평가, 품질 표시 | AT-15~29, 45, 58, 68~80 + 속성 테스트, fixture 45/25/20/10 · +5/−5/0/0 |
+| M3 포트폴리오 | 전량·일부 배정·이동·보관, 초안·불변 버전, 투자 논리 리포트·추가 리포트(편집·미리보기·전용 뷰어·태그·목록 페이지네이션, 본문 S3), 안전 Markdown·점검, 현재·과거 평가, 품질 표시 | AT-15~29, 45, 58, 68~80 + 속성 테스트, fixture 45/25/20/10 · +5/−5/0/0 |
 | M4 커뮤니티 | 글·댓글·신고·차단·숨김, 가명 DTO, 동의·라벨(본인 입력 기준), 만료·철회 억제 | AT-25, 46~51, 금융정보 누출 없음 |
 | M5 Admin | 어드민 아키텍처 문서 3장 | |
 | M6 P0 인수 | 전체 E2E, 비밀·의존성·접근 검사, 쿼리 검토, README·OpenAPI·결과 정리 | 필수 AT 통과, README만으로 재현, 미통과 게이트·BLOCKED_EXTERNAL 명시 |
@@ -228,7 +228,8 @@ interface MarketDataAdapter {
 
 ### 12.4 도메인 트랜잭션
 
-- **배정·이동:** 소유 확인 → 슬롯 행 잠금(`SELECT … FOR UPDATE`) → 기존 배정 확인 → 있으면 명시적 이동인지 확인 → 이전 `validTo` + 새 배정 → 같은 트랜잭션에 평가 요청 저장 → 고유 제약 위반은 `409 ALLOCATION_CONFLICT`.
+- **배정·이동:** 소유 확인 → 계좌 → 포트폴리오(ID 순) → 슬롯·배정 행 잠금(`SELECT … FOR UPDATE`) → 기존 배정·남은 수량 확인(전량과 일부는 배타, 일부 합계 ≤ 보유 아니면 `422 ALLOCATION_EXCEEDED`) → 있으면 명시적 이동인지 확인 → 이전 `validTo` + 새 배정 → 같은 트랜잭션에 평가 요청 저장 → 고유 제약 위반은 `409 ALLOCATION_CONFLICT`.
+- **거래와 일부 배정:** 거래 트랜잭션이 보유를 다시 계산한 뒤 `AllocationShares`가 줄어든 슬롯마다 사용자가 고른 만큼 배정을 줄이고(이전 배정 종료 + 남은 수량으로 새 배정) 합계 ≤ 보유를 확인한다. 하나라도 어긋나면 거래까지 되돌린다(ADR 0022).
 - **평가 스냅샷 저장 항목:** `ownerUserId, portfolioId, valuationAt, allocationIds, planVersionId, ledgerRevisionWatermarks(계좌별 ledger_generation), priceSnapshotIds, fxSnapshotIds, calculationVersion, inputHash, generatedAt, priceAsOfMin/Max, 상태`. 작업 시작 시 입력 고정. 최신 포인터 갱신은 원장·가격 generation·계획·배정 버전의 원자적 비교(오래된 작업이 덮어쓰기 금지).
 - 모의 시세는 fixture + 주입 `Clock`으로 결정적.
 

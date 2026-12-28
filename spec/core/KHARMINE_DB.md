@@ -209,7 +209,9 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | asset_slot_id | BINARY(16) | NN | FK(asset_slot_id, owner_user_id)→asset_slot |
 | valid_from | DATETIME(6) | NN | |
 | valid_to | DATETIME(6) | | null이면 활성 |
-| active_slot_id | BINARY(16) | 생성 컬럼 `IF(valid_to IS NULL, asset_slot_id, NULL)` STORED, U | 활성 배정 1개 보장(MySQL은 부분 인덱스가 없음) |
+| quantity | DECIMAL(28,10) | CHECK > 0 | 배정한 수량·금액. null이면 전량 |
+| active_slot_id | BINARY(16) | 생성 컬럼 `IF(valid_to IS NULL, asset_slot_id, NULL)` STORED, U(active_slot_id, portfolio_id) | 포트폴리오마다 활성 배정 1개 |
+| whole_slot_id | BINARY(16) | 생성 컬럼 `IF(valid_to IS NULL AND quantity IS NULL, asset_slot_id, NULL)` STORED, U | 전량 배정은 슬롯당 1개. 일부 합계 ≤ 보유는 애플리케이션이 계좌 잠금으로 보장 |
 | | | CK(valid_to IS NULL OR valid_to >= valid_from), IX(portfolio_id, valid_from, valid_to) | |
 
 ### portfolio_plan_draft
@@ -329,10 +331,14 @@ ALTER TABLE portfolio_allocation
   ADD CONSTRAINT fk_allocation_slot_owner      FOREIGN KEY (asset_slot_id, owner_user_id) REFERENCES asset_slot (id, owner_user_id),
   ADD CONSTRAINT ck_allocation_interval CHECK (valid_to IS NULL OR valid_to >= valid_from);
 
--- MySQL에는 부분 인덱스(WHERE)가 없으므로 생성 컬럼 + UNIQUE로 "활성 배정 1개"를 보장한다.
+-- MySQL에는 부분 인덱스(WHERE)가 없으므로 생성 컬럼 + UNIQUE로 보장한다(V0081).
 ALTER TABLE portfolio_allocation
+  ADD COLUMN quantity DECIMAL(28,10) NULL,
+  ADD CONSTRAINT ck_allocation_quantity CHECK (quantity IS NULL OR quantity > 0),
   ADD COLUMN active_slot_id BINARY(16) AS (IF(valid_to IS NULL, asset_slot_id, NULL)) STORED,
-  ADD CONSTRAINT uq_asset_slot_active_allocation UNIQUE (active_slot_id);
+  ADD COLUMN whole_slot_id BINARY(16) AS (IF(valid_to IS NULL AND quantity IS NULL, asset_slot_id, NULL)) STORED,
+  ADD CONSTRAINT uq_allocation_active_slot_portfolio UNIQUE (active_slot_id, portfolio_id),
+  ADD CONSTRAINT uq_allocation_whole_slot UNIQUE (whole_slot_id);
 ```
 
 asset_slot·ledger_entry와 asset_account의 소유자 일치도 같은 복합 FK 방식으로 강제한다.

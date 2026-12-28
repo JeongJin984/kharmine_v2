@@ -93,7 +93,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 |---|---|---|---|---|
 | Flyway V0047~V0066: portfolio, plan version/target/draft, allocation, review, report_object, snapshot 3종, report·tag 6종, GC 스케줄 | IMPLEMENTED | `common/.../db/migration/V0047`~`V0066` | `EmptyDatabaseMigrationIT`, `UpgradeFromPreviousSchemaIT`, 로컬 DB에서 20개 제자리 업그레이드 | 스냅샷 중복 억제는 생성 컬럼 키(ADR 0011-7) |
 | PF-01 포트폴리오 생성·조회·이름/설명 수정·보관, 20개 한도 | IMPLEMENTED | `application/portfolio/PortfolioService`, `core/api/portfolio/PortfolioController` | `PortfolioAcceptanceIT`(archiving…, portfolioLimit…) | 한도 초과 코드 `PORTFOLIO_LIMIT_EXCEEDED`는 잠정(ADR 0011-1). 복원 없음(P0) |
-| PF-02/03 슬롯 전량 배정·해제·이동, 슬롯당 활성 배정 1개(INV-03) | IMPLEMENTED | `PortfolioService`(allocate/move/end), `persistence/portfolio/JdbcPortfolioStore`, `V0051`(생성 컬럼 UNIQUE + 복합 FK) | AT-15(동시 5회전), AT-16, AT-17 | – |
+| PF-02/03 슬롯 배정·해제·이동(INV-03, 일부 배정은 M7) | IMPLEMENTED | `PortfolioService`(allocate/move/end), `persistence/portfolio/JdbcPortfolioStore`, `V0051`(생성 컬럼 UNIQUE + 복합 FK) | AT-15(동시 5회전), AT-16, AT-17 | – |
 | 계좌 보관 → 배정 종료, 해제해도 자동 복구 안 됨 (AT-35 나머지) | IMPLEMENTED | `ledger/AssetAccountService` | `PortfolioAcceptanceIT.archivingAnAccount…` | – |
 | PF-04/05 목표 비중·현재/목표/이탈/허용, PF-06/07 목표만·보유만 | IMPLEMENTED | `domain/portfolio/{TargetKey,PlanTargets,PortfolioValuation}`, `PortfolioEvaluator` | `PortfolioValuationTest`(14, 속성 2), AT-19, 20, 22 | – |
 | 누락·0·지연·미지원 종목 (SPEC 9장, INV-06·07) | IMPLEMENTED | `PortfolioValuation`, `JdbcSnapshotStore.unsupportedInstruments` | AT-26, 27, 28, 29, 79 | 미지원 표시는 `instrument_mapping_issue.status=UNSUPPORTED`를 읽는다. 그 표시를 만드는 운영자 화면은 M5 |
@@ -232,4 +232,5 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M7 계좌 불러오기(LS증권) | IN_PROGRESS | `application/accountimport/*`, `LsSecAccountReader.java`, `core/api/accountimport/*`, `frontend/.../AccountImport.tsx`, ADR 0020 | `LsSecAccountReaderTest`(가짜 서버), `AccountImportIT`, `AccountImport.test.tsx`, `account-import.spec.ts` | 실제 계좌로는 아직 불러오지 않았다. localhost 전용(GATE-13) |
 | M7 마이너스 현금 거부 | IMPLEMENTED | `LedgerService.java`, `LedgerMath.java`, `TransactionForm.tsx`, ADR 0021 | `LedgerRulesIT`(AT-85), `TransactionForm.test.tsx` | – |
 | M7 거래 입력 현재가 | IMPLEMENTED | `MarketDataRequestService.java`, `MarketDataController.java`, `TransactionForm.tsx`, ADR 0021 | `MarketDataAcceptanceIT`(AT-86), `TransactionForm.test.tsx` | – |
+| M7 일부 배정(여러 포트폴리오에 나누기) | IMPLEMENTED | `AllocationShares.java`, `PortfolioService.java`, `LedgerService.java`, V0081, `AllocationsPage.tsx`, `AllocationReductions.tsx`, ADR 0022 | `PortfolioAcceptanceIT`(AT-87·88), `TransactionForm.test.tsx`, `partial-allocation.spec.ts` | 거래 정정·삭제에서는 배정을 고를 수 없고, 배정을 먼저 줄여야 한다 |
 | 신용·미수 거래 | DEFERRED | – | – | jay 2026-12-28, 나중에. 규칙부터 정해야 한다 |

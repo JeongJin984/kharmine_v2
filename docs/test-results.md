@@ -384,4 +384,12 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 |---|---|
 | `./scripts/live-contract.sh` (실제 LS 계약 테스트) | 운영자 키가 `.env`에 없다 |
 | 휴장일·실제 한도 초과 응답 | 위와 같다 |
-| 관리자 MFA | 규칙 미정 |
+
+### 관리자 MFA (2026-12-28)
+
+- `./gradlew check --parallel --continue`: common 151, core 133, admin 33, worker 23, 합계 340건 통과. 실패·건너뜀 0.
+- `AdminMfaIT`: 비밀번호만으로는 화면·변경 모두 차단, 등록, 코드 재사용 거부, 횟수 제한, 복구 코드 1회, 다시 등록, 다른 관리자의 초기화.
+- Playwright 7건 통과(격리 스택, `ADMIN_MFA_REQUIRED=false`).
+- `ADMIN_MFA_REQUIRED=true`로 다시 띄워 실제 브라우저로 등록·재로그인·복구 코드 사용을 확인했다. 콘솔 오류 0건, 암호화 키가 컨테이너 환경변수·로그에 0건. 이 흐름은 일회용 스크립트로 확인했고 E2E 모음에는 없다.
+- `verify-restore.sh` 통과(테이블 75개), `scan.sh` 0건.
+- 실제 휴대폰 인증 앱으로 QR 코드를 찍는 것은 **미실행**. QR 내용은 `QrCodeTest`가 다시 읽어 확인했다.

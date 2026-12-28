@@ -138,15 +138,14 @@ BOOTSTRAP_ADMIN_NICKNAME=운영자
 BOOTSTRAP_ADMIN_PASSWORD=12자 이상의 비밀번호
 ```
 
-**2단계 인증(선택):** `.env`에서 `ADMIN_MFA_REQUIRED=true`로 바꾸고 `./scripts/run.sh up`을 하면, 어드민 로그인 뒤 인증 앱(Google Authenticator 등) 등록 화면이 나온다. 로컬 기본은 `false`, 운영은 필수다. 이 버전으로 올린 뒤 처음 한 번은 `docker compose` 대신 `run.sh`(또는 `run.bat`)로 띄운다. 암호화 키를 `.env`에 추가해 준다.
-
-
 적은 뒤 `./scripts/run.sh up`을 실행한다.
 
 - 셋 다 비우면 만들지 않는다. **일부만 채우면 `seed`가 실패해 스택이 뜨지 않는다.**
 - 닉네임은 2~20자이고 다른 사용자와 겹치면 안 된다. 비밀번호는 12~128자다.
 - 계정이 이미 있으면 관리자 그룹에 넣기만 한다. **`.env`의 비밀번호를 나중에 바꿔도 기존 계정의 비밀번호는 바뀌지 않는다.**
 - 비밀번호가 `.env`에 평문으로 남는다. 다른 곳에서 쓰는 비밀번호를 적지 않는다.
+
+**2단계 인증(선택):** `.env`에서 `ADMIN_MFA_REQUIRED=true`로 바꾸고 `./scripts/run.sh up`을 하면, 어드민 로그인 뒤 인증 앱(Google Authenticator 등) 등록 화면이 나온다. 로컬 기본은 `false`, 운영은 필수다. 이 버전으로 올린 뒤 처음 한 번은 `docker compose` 대신 `run.sh`(또는 `run.bat`)로 띄운다. 암호화 키를 `.env`에 추가해 준다.
 
 **방법 B. 대화형 스크립트** — 비밀번호를 파일에 남기지 않는다. 스택이 떠 있는 상태에서 터미널로 실행한다.
 

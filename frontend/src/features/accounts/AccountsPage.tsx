@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { type Account, createAccount, listAccounts, updateAccount } from "../../api/ledger";
 import { errorMessage } from "../auth/formHelpers";
+import { AccountImportButton } from "./AccountImport";
 
 const ACCOUNTS_KEY = ["accounts"] as const;
 
@@ -23,8 +24,12 @@ export function AccountsPage() {
     <main>
       <h1>계좌</h1>
       <p className="muted">
-        여기의 계좌는 기록을 묶는 용도이며 실제 증권계좌와 연결되지 않습니다. 계좌번호는 입력하지 마세요.
+        여기의 계좌는 기록을 묶는 용도이며 실제 증권계좌와 자동으로 연동되지 않습니다. 계좌번호는 입력하지 마세요.
       </p>
+      <div className="actions">
+        <AccountImportButton />
+        <span className="hint">증권사 계좌의 보유를 한 번 읽어 와 새 계좌와 포트폴리오로 저장합니다. 자동으로 갱신되지는 않습니다.</span>
+      </div>
       <CreateAccountForm onCreated={refresh} />
 
       <div role="tablist" aria-label="계좌 상태" className="tabs">

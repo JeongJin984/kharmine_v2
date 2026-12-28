@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { createPortfolio, listPortfolios } from "../../api/portfolios";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { CALCULATION_LABEL, PORTFOLIO_STATUS_LABEL, formatDateTime, formatKrw } from "../../shared/format";
+import { AccountImportButton } from "../accounts/AccountImport";
 import { errorMessage } from "../auth/formHelpers";
 
 export const PORTFOLIOS_KEY = [...PRICED_DATA_KEY, "portfolios"] as const;
@@ -20,6 +21,10 @@ export function PortfoliosPage() {
       <p className="muted">
         계좌와 상관없이 목적별로 자산을 묶습니다. 보관하지 않은 포트폴리오는 20개까지 만들 수 있습니다.
       </p>
+      <div className="actions">
+        <AccountImportButton />
+        <span className="hint">증권사 계좌 하나를 통째로 포트폴리오 하나로 만듭니다.</span>
+      </div>
       <CreatePortfolioForm />
 
       <div role="tablist" aria-label="포트폴리오 상태" className="tabs">

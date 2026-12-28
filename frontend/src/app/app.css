@@ -464,3 +464,11 @@ td a { font-weight: 600; }
 /* --- M6: 필터가 여러 개인 도구 모음 --- */
 .toolbar.filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .toolbar.filters > fieldset, .toolbar.filters > .instrument-filter { grid-column: 1 / -1; }
+
+/* S21 계좌 불러오기 모달 */
+.account-import { width: min(680px, 94%); max-height: 90vh; padding: 20px; border: 0; border-radius: 10px; color: var(--text); }
+.account-import::backdrop { background: #10212b66; }
+.account-import h2 { margin: 0 0 12px; }
+.account-import form { display: flex; flex-direction: column; gap: 6px; }
+.account-import p { margin: 4px 0; }
+.masked { -webkit-text-security: disc; }

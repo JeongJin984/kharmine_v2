@@ -162,7 +162,7 @@ interface Page<T> {
 }
 
 /** 같은 요청을 두 번 보내도 한 번만 만들어지도록 요청마다 새 키를 쓴다. */
-function idempotencyKey(): string {
+export function idempotencyKey(): string {
   return crypto.randomUUID();
 }
 

@@ -1480,7 +1480,7 @@ paths:
   /portfolios/{portfolioId}:
     get:
       operationId: Portfolio_detail
-      summary: 상세·현재 평가·계획 상태
+      summary: 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount`
       parameters:
       - name: portfolioId
         in: path
@@ -4612,6 +4612,14 @@ components:
           - UNVERIFIED
           - NOT_CALCULABLE
           - null
+        averageCost:
+          type:
+          - string
+          - 'null'
+        returnPct:
+          type:
+          - string
+          - 'null'
       required:
       - key
       - kind
@@ -4626,6 +4634,8 @@ components:
       - driftPp
       - tolerancePp
       - driftState
+      - averageCost
+      - returnPct
     JobResponse:
       type: object
       properties:
@@ -6713,6 +6723,16 @@ components:
           format: uuid
         recalculationPending:
           type: boolean
+        profitKrw:
+          type:
+          - string
+          - 'null'
+        returnPct:
+          type:
+          - string
+          - 'null'
+        returnExcludedCount:
+          type: integer
       required:
       - valuationAt
       - totalValueKrw
@@ -6727,6 +6747,9 @@ components:
       - outOfBandCount
       - snapshotId
       - recalculationPending
+      - profitKrw
+      - returnPct
+      - returnExcludedCount
     WithdrawalResponse:
       type: object
       properties:

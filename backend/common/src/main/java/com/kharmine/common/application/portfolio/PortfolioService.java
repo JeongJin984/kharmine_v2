@@ -16,6 +16,7 @@ import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
 import com.kharmine.common.domain.portfolio.PlanTargets;
 import com.kharmine.common.domain.portfolio.PortfolioValuation;
+import com.kharmine.common.domain.portfolio.PortfolioReturns;
 import com.kharmine.common.domain.portfolio.TargetKey;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -259,7 +260,10 @@ public class PortfolioService {
             requireAvailable(slot, quantity, existing);
             UUID allocationId = ids.next();
             try {
-                store.insertAllocation(allocationId, ownerUserId, portfolioId, slotId, quantity, now);
+                // 가진 자산은 자산의 평균 단가로 담는다 (ADR 0024).
+                store.insertAllocation(
+                        allocationId, ownerUserId, portfolioId, slotId, quantity,
+                        store.holdingAverageCost(slotId).orElse(null), now);
             } catch (DuplicateKeyException e) {
                 // 고유 제약(슬롯당 전량 배정 1개, 포트폴리오당 1개)이 마지막 방어선이다.
                 throw allocationConflict(slotId, null);
@@ -296,7 +300,13 @@ public class PortfolioService {
             throw versionConflict();
         }
         UUID newId = ids.next();
-        store.insertAllocation(newId, ownerUserId, seen.portfolioId(), slot.id(), quantity, now);
+        // 늘린 만큼만 자산의 평균 단가로 담는다. 줄이면 담은 단가는 그대로다.
+        BigDecimal held = store.lockHoldingQuantity(slot.id());
+        BigDecimal from = seen.quantity() == null ? held : seen.quantity();
+        BigDecimal added = (quantity == null ? held : quantity).subtract(from);
+        BigDecimal averageCost = PortfolioReturns.mixCost(
+                from, seen.averageCost(), added, store.holdingAverageCost(slot.id()).orElse(null));
+        store.insertAllocation(newId, ownerUserId, seen.portfolioId(), slot.id(), quantity, averageCost, now);
         store.bumpStateGeneration(seen.portfolioId());
         recalculations.forPortfolio(seen.portfolioId(), ownerUserId);
         return store.findAllocation(newId, ownerUserId).orElseThrow();
@@ -328,8 +338,11 @@ public class PortfolioService {
 
         Instant now = clock.instant();
         BigDecimal quantity = seen.quantity();
+        // 옮기는 것도 새 배정이다. 옮긴 몫은 자산의 평균 단가로 담는다.
+        BigDecimal averageCost = store.holdingAverageCost(seen.assetSlotId()).orElse(null);
         for (AllocationRow row : store.activeAllocationsOfSlot(seen.assetSlotId())) {
             if (row.portfolioId().equals(targetPortfolioId) && quantity != null) {
+                averageCost = PortfolioReturns.mixCost(row.quantity(), row.averageCost(), quantity, averageCost);
                 quantity = quantity.add(row.quantity());
                 store.endAllocation(row.id(), row.version(), now);
             }
@@ -339,7 +352,7 @@ public class PortfolioService {
         }
         UUID newId = ids.next();
         try {
-            store.insertAllocation(newId, ownerUserId, targetPortfolioId, seen.assetSlotId(), quantity, now);
+            store.insertAllocation(newId, ownerUserId, targetPortfolioId, seen.assetSlotId(), quantity, averageCost, now);
         } catch (DuplicateKeyException e) {
             throw allocationConflict(seen.assetSlotId(), null);
         }

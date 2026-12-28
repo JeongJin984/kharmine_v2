@@ -210,6 +210,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | valid_from | DATETIME(6) | NN | |
 | valid_to | DATETIME(6) | | null이면 활성 |
 | quantity | DECIMAL(28,10) | CHECK > 0 | 배정한 수량·금액. null이면 전량 |
+| average_cost | DECIMAL(28,10) | CHECK ≥ 0 | 이 포트폴리오에 담은 평균 단가(상장 통화). 현금이거나 모르면 null (V0082) |
 | active_slot_id | BINARY(16) | 생성 컬럼 `IF(valid_to IS NULL, asset_slot_id, NULL)` STORED, U(active_slot_id, portfolio_id) | 포트폴리오마다 활성 배정 1개 |
 | whole_slot_id | BINARY(16) | 생성 컬럼 `IF(valid_to IS NULL AND quantity IS NULL, asset_slot_id, NULL)` STORED, U | 전량 배정은 슬롯당 1개. 일부 합계 ≤ 보유는 애플리케이션이 계좌 잠금으로 보장 |
 | | | CK(valid_to IS NULL OR valid_to >= valid_from), IX(portfolio_id, valid_from, valid_to) | |

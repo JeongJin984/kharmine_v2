@@ -8,6 +8,7 @@ import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
 import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
 import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.portfolio.AllocationShares;
+import com.kharmine.common.application.portfolio.AllocationShares.Acquisition;
 import com.kharmine.common.application.portfolio.AllocationShares.Destination;
 import com.kharmine.common.application.portfolio.AllocationShares.Impact;
 import com.kharmine.common.application.portfolio.AllocationShares.Reduction;
@@ -119,20 +120,27 @@ public class LedgerService {
             List<Reduction> reductions, Destination destination) {
         AccountRow account = lockWritableAccount(ownerUserId, input.accountId());
         LedgerLine line = prepare(account, input, null);
+        boolean acquires = acquires(line);
         UUID boughtSlot = null;
-        BigDecimal heldBefore = null;
-        if (destination != null) {
-            if (line.type() != EntryType.BUY && line.type() != EntryType.CASH_IN) {
+        Acquisition acquisition = null;
+        if (acquires || destination != null) {
+            if (destination != null && line.type() != EntryType.BUY && line.type() != EntryType.CASH_IN) {
                 throw new DomainException(
                         ErrorCode.INVALID_REQUEST, "포트폴리오에 바로 담기는 매수와 입금에서만 할 수 있습니다.",
                         Map.of("field", "portfolioId"));
             }
             Map<Slot, UUID> slots = ensureSlots(ownerUserId, account, slotsOf(line));
-            shares.lockForPurchase(ownerUserId, slots.values(), destination.portfolioId());
-            boughtSlot = slots.get(line.type() == EntryType.BUY
+            if (destination != null) {
+                shares.lockForPurchase(ownerUserId, slots.values(), destination.portfolioId());
+            } else {
+                shares.lockPortfolios(ownerUserId, slots.values());
+            }
+            boughtSlot = slots.get(acquires
                     ? new Slot(SlotKind.SECURITY, line.instrumentId(), null)
                     : new Slot(SlotKind.CASH, null, line.currency()));
-            heldBefore = store.cachedQuantity(boughtSlot).orElse(BigDecimal.ZERO);
+            acquisition = new Acquisition(
+                    store.cachedQuantity(boughtSlot).orElse(BigDecimal.ZERO), shares.averageCostOf(boughtSlot),
+                    acquires ? line.quantity() : line.cashAmount(), acquires ? line.unitPrice() : null);
         }
         if (depositShortfall && line.type() == EntryType.BUY && touchesCash(line)) {
             BigDecimal before =
@@ -149,8 +157,9 @@ public class LedgerService {
         }
         TransactionResult result = insert(ownerUserId, account, line, reductions);
         if (destination != null) {
-            shares.addPurchase(ownerUserId, boughtSlot, heldBefore,
-                    line.type() == EntryType.BUY ? line.quantity() : line.cashAmount(), destination);
+            shares.addPurchase(ownerUserId, boughtSlot, acquisition, destination);
+        } else if (acquires) {
+            shares.addCostToWhole(boughtSlot, acquisition);
         }
         return result;
     }
@@ -185,7 +194,38 @@ public class LedgerService {
         }
         Set<Slot> affected = new LinkedHashSet<>(slotsOf(current.line()));
         affected.addAll(slotsOf(line));
-        return finish(ownerUserId, account, entryId, affected, List.of());
+        TransactionResult result = finish(ownerUserId, account, entryId, affected, List.of());
+        if (!sameAcquisition(current.line(), line)) {
+            resetCosts(ownerUserId, account, current.line(), line);
+        }
+        return result;
+    }
+
+    private static boolean acquires(LedgerLine line) {
+        return line.type() == EntryType.BUY || line.type() == EntryType.OPENING_POSITION;
+    }
+
+    /** 산 종목·수량·단가가 그대로인가(날짜·메모·수수료만 고쳤거나 둘 다 매수가 아니면 참). */
+    private static boolean sameAcquisition(LedgerLine before, LedgerLine after) {
+        if (!acquires(before) || !acquires(after)) {
+            return !acquires(before) && !acquires(after);
+        }
+        return before.instrumentId().equals(after.instrumentId())
+                && before.quantity().compareTo(after.quantity()) == 0
+                && (before.unitPrice() == null || after.unitPrice() == null
+                        ? before.unitPrice() == after.unitPrice()
+                        : before.unitPrice().compareTo(after.unitPrice()) == 0);
+    }
+
+    /** 매수·최초 보유가 바뀐 종목의 배정 단가를 자산의 평균 단가로 다시 맞춘다. */
+    private void resetCosts(UUID ownerUserId, AccountRow account, LedgerLine... changed) {
+        Set<Slot> slots = new LinkedHashSet<>();
+        for (LedgerLine line : changed) {
+            if (acquires(line)) {
+                slots.add(new Slot(SlotKind.SECURITY, line.instrumentId(), null));
+            }
+        }
+        ensureSlots(ownerUserId, account, slots).values().forEach(shares::resetCost);
     }
 
     /** 삭제도 리비전으로 남긴다. 합계에서는 빠지고 이력에는 남는다. */
@@ -205,7 +245,9 @@ public class LedgerService {
         if (!store.pointEntry(entryId, revisionId, true, expectedVersion, clock.instant())) {
             throw versionConflict();
         }
-        return finish(ownerUserId, account, entryId, slotsOf(current.line()), List.of());
+        TransactionResult result = finish(ownerUserId, account, entryId, slotsOf(current.line()), List.of());
+        resetCosts(ownerUserId, account, current.line());
+        return result;
     }
 
     /** 저장 전 결과 미리보기. 아무것도 바꾸지 않는다. */

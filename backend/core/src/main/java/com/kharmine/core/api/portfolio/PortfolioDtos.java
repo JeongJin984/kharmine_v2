@@ -3,6 +3,7 @@ package com.kharmine.core.api.portfolio;
 import com.kharmine.common.application.portfolio.PlanService.DraftView;
 import com.kharmine.common.application.portfolio.PlanService.PlanDetail;
 import com.kharmine.common.application.portfolio.PlanService.ReportView;
+import com.kharmine.common.application.portfolio.PortfolioEvaluator;
 import com.kharmine.common.application.portfolio.PortfolioEvaluator.Evaluation;
 import com.kharmine.common.application.portfolio.PortfolioEvaluator.HoldingValue;
 import com.kharmine.common.application.portfolio.PortfolioHistoryService.SnapshotDetail;
@@ -17,6 +18,7 @@ import com.kharmine.common.application.portfolio.PortfolioStore.ReviewRow;
 import com.kharmine.common.application.portfolio.SnapshotStore.SnapshotRow;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
+import com.kharmine.common.domain.portfolio.PortfolioReturns;
 import com.kharmine.common.domain.portfolio.PortfolioValuation.DriftState;
 import com.kharmine.common.domain.portfolio.PortfolioValuation.Item;
 import com.kharmine.common.domain.portfolio.PortfolioValuation.Result;
@@ -94,18 +96,23 @@ final class PortfolioDtos {
             List<UUID> excludedAssetSlotIds,
             int outOfBandCount,
             UUID snapshotId,
-            boolean recalculationPending) {
+            boolean recalculationPending,
+            String profitKrw,
+            String returnPct,
+            int returnExcludedCount) {
 
         static ValuationResponse of(PortfolioView view) {
             Evaluation evaluation = view.evaluation();
             Result result = evaluation.result();
+            PortfolioReturns.Result returns = PortfolioEvaluator.returnsOf(evaluation.holdings());
             int outOfBand = (int) result.items().stream().filter(i -> i.state() == DriftState.OUT_OF_BAND).count();
             return new ValuationResponse(
                     evaluation.valuationAt(), ApiSupport.decimal(result.totalValueKrw()),
                     ApiSupport.decimal(result.knownValueKrw()), result.status(), result.freshness(),
                     result.priceSource(), evaluation.priceAsOfMin(), evaluation.priceAsOfMax(),
                     result.unknownAssetSlotIds(), result.excludedAssetSlotIds(), outOfBand, view.snapshotId(),
-                    view.recalculationPending());
+                    view.recalculationPending(), ApiSupport.decimal(returns.profitKrw()),
+                    ApiSupport.decimal(returns.returnPct()), returns.excludedCount());
         }
     }
 
@@ -147,7 +154,10 @@ final class PortfolioDtos {
         }
     }
 
-    /** 목표·평가 항목 하나. 같은 종목은 계좌 구분 없이 합친 값이다. */
+    /**
+     * 목표·평가 항목 하나. 같은 종목은 계좌 구분 없이 합친 값이다. averageCost는 이 포트폴리오에 담은 단가(상장 통화),
+     * returnPct는 그 단가 대비 수익률이다. 현금이거나 알 수 없으면 null이고, 과거 스냅샷에는 없다.
+     */
     record ItemResponse(
             String key,
             SlotKind kind,
@@ -161,14 +171,18 @@ final class PortfolioDtos {
             String currentWeightPct,
             String driftPp,
             String tolerancePp,
-            DriftState driftState) {
+            DriftState driftState,
+            String averageCost,
+            String returnPct) {
 
-        static ItemResponse of(Item item, ItemLabel label) {
+        static ItemResponse of(Item item, ItemLabel label, PortfolioReturns.ItemReturn itemReturn) {
             return new ItemResponse(
                     item.key().text(), item.key().kind(), item.key().instrumentId(), label.symbol(), label.name(),
                     label.market(), label.currency(), ApiSupport.decimal(item.valueKrw()),
                     ApiSupport.decimal(item.targetWeightPct()), ApiSupport.decimal(item.currentWeightPct()),
-                    ApiSupport.decimal(item.driftPp()), ApiSupport.decimal(item.tolerancePp()), item.state());
+                    ApiSupport.decimal(item.driftPp()), ApiSupport.decimal(item.tolerancePp()), item.state(),
+                    itemReturn == null ? null : ApiSupport.decimal(itemReturn.averageCost()),
+                    itemReturn == null ? null : ApiSupport.decimal(itemReturn.returnPct()));
         }
     }
 
@@ -394,7 +408,7 @@ final class PortfolioDtos {
         static SnapshotDetailResponse of(SnapshotDetail detail) {
             return new SnapshotDetailResponse(
                     SnapshotResponse.of(detail.snapshot()),
-                    detail.items().stream().map(item -> ItemResponse.of(item, detail.labels().get(item.key()))).toList(),
+                    detail.items().stream().map(item -> ItemResponse.of(item, detail.labels().get(item.key()), null)).toList(),
                     detail.inputCounts());
         }
     }

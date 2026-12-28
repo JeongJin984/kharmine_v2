@@ -40,9 +40,12 @@ public interface PortfolioStore {
             UUID id, UUID accountId, boolean accountActive, SlotKind kind, UUID instrumentId, String currency) {
     }
 
-    /** @param quantity 배정한 수량·금액. null이면 전량(보유를 그대로 따라간다) */
+    /**
+     * @param quantity 배정한 수량·금액. null이면 전량(보유를 그대로 따라간다)
+     * @param averageCost 이 포트폴리오에 담은 평균 단가. 현금이거나 모르면 null
+     */
     record AllocationRow(
-            UUID id, UUID portfolioId, UUID assetSlotId, BigDecimal quantity, Instant validFrom, Instant validTo,
+            UUID id, UUID portfolioId, UUID assetSlotId, BigDecimal quantity, BigDecimal averageCost, Instant validFrom, Instant validTo,
             int version) {
     }
 
@@ -134,9 +137,19 @@ public interface PortfolioStore {
     /** 잠금 읽기: 지금 커밋된 보유 수량. 없으면 0. */
     BigDecimal lockHoldingQuantity(UUID assetSlotId);
 
-    /** @param quantity null이면 전량 */
+    /** 지금 자산의 평균 단가. 현금이거나 모르면 비어 있다. */
+    Optional<BigDecimal> holdingAverageCost(UUID assetSlotId);
+
+    /**
+     * @param quantity null이면 전량
+     * @param averageCost 이 포트폴리오에 담은 평균 단가. 모르면 null
+     */
     void insertAllocation(
-            UUID id, UUID ownerUserId, UUID portfolioId, UUID assetSlotId, BigDecimal quantity, Instant now);
+            UUID id, UUID ownerUserId, UUID portfolioId, UUID assetSlotId, BigDecimal quantity,
+            BigDecimal averageCost, Instant now);
+
+    /** 담은 단가만 고친다. 배정 자체는 그대로라 버전은 바뀌지 않는다. */
+    void updateAllocationCost(UUID allocationId, BigDecimal averageCost);
 
     /** 버전이 맞고 아직 활성일 때만 끝낸다. */
     boolean endAllocation(UUID allocationId, int expectedVersion, Instant now);

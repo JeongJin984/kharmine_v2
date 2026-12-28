@@ -169,7 +169,7 @@
 |---|---|---|---|---|
 | POST | `/portfolios` | I | 201 | 생성. 버전 0의 빈 초안도 함께 생성, `ETag` 반환 |
 | GET | `/portfolios` | | 200 | 본인 목록 |
-| GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태 |
+| GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount` |
 | PATCH | `/portfolios/{portfolioId}` | M | 200 | 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요) |
 | GET | `/portfolios/{portfolioId}/allocations` | | 200 | 현재·과거 배정(`?active=true`) |
 | POST | `/portfolios/{portfolioId}/allocations` | I | 201 | 여러 슬롯 배정(원자적). `assetSlotIds`는 전량, `shares: [{assetSlotId, quantity}]`는 그 수량·금액만큼. 전량 배정이 있거나 이 포트폴리오에 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`, 미배정 수량보다 많으면 422 `ALLOCATION_EXCEEDED` |

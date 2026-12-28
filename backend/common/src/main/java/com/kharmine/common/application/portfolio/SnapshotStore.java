@@ -23,6 +23,7 @@ public interface SnapshotStore {
      * {@link #slotsAllocatedAt}의 결과에서는 {@code quantity}가 null이다(원장에서 따로 계산한다).
      *
      * @param allocatedQuantity 나눠 배정한 수량. null이면 전량
+     * @param averageCost 이 포트폴리오에 담은 평균 단가. 현금이거나 모르면 null. 지금 값이며 과거 재계산에는 쓰지 않는다
      * @param quantity 이 포트폴리오의 몫
      */
     record AllocatedHolding(
@@ -34,6 +35,7 @@ public interface SnapshotStore {
             UUID instrumentId,
             String currency,
             BigDecimal allocatedQuantity,
+            BigDecimal averageCost,
             BigDecimal quantity) {
 
         /** 보유 수량에서 이 포트폴리오의 몫을 정한다. */
@@ -44,7 +46,7 @@ public interface SnapshotStore {
         public AllocatedHolding withQuantity(BigDecimal value) {
             return new AllocatedHolding(
                     allocationId, assetSlotId, accountId, accountLedgerGeneration, kind, instrumentId, currency,
-                    allocatedQuantity, value);
+                    allocatedQuantity, averageCost, value);
         }
     }
 

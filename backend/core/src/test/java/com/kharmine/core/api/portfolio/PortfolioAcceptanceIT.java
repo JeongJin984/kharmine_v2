@@ -885,12 +885,99 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
                         "currency", "USD", "cashAmount", "500")).data().path("cashNeededKrw"), "700000");
     }
 
+    private static JsonNode itemOf(ApiClient client, String portfolioId, UUID instrument) {
+        return items(detail(client, portfolioId)).get(key(instrument));
+    }
+
+    private static Map<String, Object> noCash(Map<String, Object> trade) {
+        Map<String, Object> body = new LinkedHashMap<>(trade);
+        body.put("affectsCash", false);
+        return body;
+    }
+
+    @Test
+    void at92_returnsCompareWithTheCostThePortfolioTookTheAssetAt() {
+        ApiClient client = loggedIn(verifiedUser());
+        String account = LedgerFixture.createAccount(client, "계좌");
+        String portfolio = createPortfolio(client, "나눠 담기");
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "10", "40000")));
+        String slotX = slots(client).get(key(LedgerFixture.X));
+
+        // 가진 자산은 자산의 평균 단가로 담는다. 시세가 없으면 수익률도 없다.
+        assertThat(allocatePart(client, portfolio, slotX, "4").status()).isEqualTo(201);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "40000");
+        assertThat(itemOf(client, portfolio, LedgerFixture.X).path("returnPct").isNull()).isTrue();
+        refreshPrices(client, portfolio);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("returnPct"), "25");
+
+        // 12주로 맞춘다: 남아 있던 6주는 평균 단가 40,000, 모자라 산 2주는 산 단가 50,000.
+        Map<String, Object> buy =
+                into(noCash(LedgerFixture.buy(account, LedgerFixture.X, "2", "50000")), portfolio, null);
+        buy.put("portfolioQuantity", "12");
+        assertThat(record(client, buy).status()).isEqualTo(201);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "41666.6666666667");
+        JsonNode valuation = detail(client, portfolio).path("portfolio").path("valuation");
+        assertDecimal(valuation.path("returnPct"), "20");
+        assertThat(new BigDecimal(valuation.path("profitKrw").asString()).setScale(2, java.math.RoundingMode.HALF_UP))
+                .isEqualByComparingTo("100000");
+
+        // 줄여도 담은 단가는 그대로다.
+        assertThat(changeAllocation(client, activeAllocation(client, List.of(portfolio), slotX), Map.of("quantity", "3"))
+                .status()).isEqualTo(200);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "41666.6666666667");
+
+        // 달러 종목은 달러 기준이고, 전체는 매입과 평가를 같은 환율로 바꾼다. 단가를 모르는 종목은 빼고 알린다.
+        LedgerFixture.recordOk(client, into(
+                noCash(LedgerFixture.buy(account, LedgerFixture.US, "10", "80")), portfolio, null));
+        LedgerFixture.recordOk(client, LedgerFixture.entry(account, "OPENING_POSITION", Map.of(
+                "instrumentId", LedgerFixture.Y.toString(), "currency", "KRW", "quantity", "1")));
+        allocateOk(client, portfolio, List.of(slots(client).get(key(LedgerFixture.Y))));
+        refreshPrices(client, portfolio);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.US).path("returnPct"), "25");
+        valuation = detail(client, portfolio).path("portfolio").path("valuation");
+        // 매입 125,000 + 1,120,000, 손익 25,000 + 280,000
+        assertThat(new BigDecimal(valuation.path("returnPct").asString()).setScale(2, java.math.RoundingMode.HALF_UP))
+                .isEqualByComparingTo("24.50");
+        assertThat(valuation.path("returnExcludedCount").asInt()).isEqualTo(1);
+        assertThat(itemOf(client, portfolio, LedgerFixture.Y).path("returnPct").isNull()).isTrue();
+    }
+
+    @Test
+    void at92_aWholeAllocationFollowsPurchasesAndCorrections() {
+        ApiClient client = loggedIn(verifiedUser());
+        String account = LedgerFixture.createAccount(client, "계좌");
+        String portfolio = createPortfolio(client, "전량");
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "10", "25000")));
+        allocateOk(client, portfolio, List.of(slots(client).get(key(LedgerFixture.X))));
+        refreshPrices(client, portfolio);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("returnPct"), "100");
+
+        // 더 사면 산 단가가 섞이고, 팔아도 담은 단가는 그대로다.
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "10", "75000")));
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "50000");
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.sell(account, LedgerFixture.X, "20", "50000")));
+
+        // 다 판 뒤 다시 사면 예전 단가가 섞이지 않는다.
+        ApiClient.Response rebuy = LedgerFixture.recordOk(
+                client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "5", "40000")));
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "40000");
+
+        // 산 단가를 정정하면 자산의 평균 단가로 다시 맞춘다: (25,000×10 + 75,000×10 + 50,000×5) / 25
+        Map<String, Object> corrected = noCash(LedgerFixture.buy(account, LedgerFixture.X, "5", "50000"));
+        String path = "/transactions/" + rebuy.data().path("transaction").path("entryId").asString();
+        ApiClient.Response response =
+                client.send("PATCH", path, corrected, Map.of("If-Match", rebuy.etag()));
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "50000");
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("returnPct"), "0");
+    }
+
     @Test
     void at90_anotherPortfoliosWholeAllocationIsFixedOnlyWithConsent() {
         Fixture f = fixture();
         String slotX = f.slotByKey().get(key(LedgerFixture.X));
         String other = createPortfolio(f.client(), "새 목적");
-        Map<String, Object> buy = LedgerFixture.buy(f.account1(), LedgerFixture.X, "10", "50000");
+        Map<String, Object> buy = LedgerFixture.buy(f.account1(), LedgerFixture.X, "10", "60000");
         buy = new LinkedHashMap<>(buy);
         buy.put("affectsCash", false);
 
@@ -906,6 +993,9 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         assertDecimal(holdingOf(f.client(), f.portfolioId(), slotX).path("quantity"), "90");
         assertDecimal(holdingOf(f.client(), other, slotX).path("quantity"), "10");
         assertDecimal(asset(f.client(), slotX).path("unallocatedQuantity"), "0");
+        // 고정된 쪽은 원래 단가를 지키고, 새로 담은 쪽은 산 단가다(AT-92).
+        assertDecimal(items(detail(f.client(), f.portfolioId())).get(key(LedgerFixture.X)).path("averageCost"), "50000");
+        assertDecimal(items(detail(f.client(), other)).get(key(LedgerFixture.X)).path("averageCost"), "60000");
 
         // 담을 포트폴리오에 전량 배정돼 있으면 전량 그대로 둔다.
         String slotY = f.slotByKey().get(key(LedgerFixture.Y));

@@ -32,7 +32,8 @@ class JdbcPortfolioStore implements PortfolioStore {
             state_generation, version, created_at
             """;
 
-    private static final String ALLOCATION_COLUMNS = "id, portfolio_id, asset_slot_id, quantity, valid_from, valid_to, version";
+    private static final String ALLOCATION_COLUMNS = "id, portfolio_id, asset_slot_id, quantity, average_cost, "
+            + "valid_from, valid_to, version";
 
     private static final String DRAFT_COLUMNS = """
             portfolio_id, base_plan_version_id, CAST(targets_json AS CHAR) AS targets_json, report_title,
@@ -224,15 +225,31 @@ class JdbcPortfolioStore implements PortfolioStore {
     }
 
     @Override
+    public Optional<BigDecimal> holdingAverageCost(UUID assetSlotId) {
+        return jdbc.sql("SELECT average_cost FROM holding_current WHERE asset_slot_id = ? AND average_cost IS NOT NULL")
+                .param(bytes(assetSlotId))
+                .query(BigDecimal.class)
+                .optional();
+    }
+
+    @Override
+    public void updateAllocationCost(UUID allocationId, BigDecimal averageCost) {
+        jdbc.sql("UPDATE portfolio_allocation SET average_cost = ? WHERE id = ?")
+                .params(averageCost, bytes(allocationId))
+                .update();
+    }
+
+    @Override
     public void insertAllocation(
-            UUID id, UUID ownerUserId, UUID portfolioId, UUID assetSlotId, BigDecimal quantity, Instant now) {
+            UUID id, UUID ownerUserId, UUID portfolioId, UUID assetSlotId, BigDecimal quantity,
+            BigDecimal averageCost, Instant now) {
         jdbc.sql("""
                         INSERT INTO portfolio_allocation (id, created_at, updated_at, version, owner_user_id,
-                            portfolio_id, asset_slot_id, quantity, valid_from, valid_to)
-                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, NULL)
+                            portfolio_id, asset_slot_id, quantity, average_cost, valid_from, valid_to)
+                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, NULL)
                         """)
                 .params(bytes(id), utc(now), utc(now), bytes(ownerUserId), bytes(portfolioId), bytes(assetSlotId),
-                        quantity, utc(now))
+                        quantity, averageCost, utc(now))
                 .update();
     }
 
@@ -582,6 +599,7 @@ class JdbcPortfolioStore implements PortfolioStore {
                 uuid(rs, "portfolio_id"),
                 uuid(rs, "asset_slot_id"),
                 rs.getBigDecimal("quantity"),
+                rs.getBigDecimal("average_cost"),
                 instant(rs, "valid_from"),
                 instant(rs, "valid_to"),
                 rs.getInt("version"));

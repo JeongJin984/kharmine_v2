@@ -15,6 +15,7 @@ import com.kharmine.common.domain.ledger.LedgerLine;
 import com.kharmine.common.domain.ledger.LedgerMath;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
+import com.kharmine.common.domain.portfolio.PortfolioReturns;
 import com.kharmine.common.domain.portfolio.PortfolioValuation;
 import com.kharmine.common.domain.portfolio.PortfolioValuation.Holding;
 import com.kharmine.common.domain.portfolio.PortfolioValuation.Result;
@@ -57,6 +58,20 @@ public class PortfolioEvaluator {
 
     /** 배정된 슬롯 하나의 평가. */
     public record HoldingValue(AllocatedHolding holding, Quote price, Quote fx, ValuedPosition valuation, boolean excluded) {
+    }
+
+    /** 담은 단가 대비 수익률. 보여 줄 때만 계산하고 스냅샷에는 저장하지 않는다 (ADR 0024). */
+    public static PortfolioReturns.Result returnsOf(List<HoldingValue> holdings) {
+        return PortfolioReturns.evaluate(holdings.stream()
+                .filter(value -> value.holding().kind() == SlotKind.SECURITY)
+                .map(value -> new PortfolioReturns.Lot(
+                        TargetKey.security(value.holding().instrumentId()), value.holding().quantity(),
+                        value.holding().averageCost(), value.price() == null ? null : value.price().value(),
+                        AssetValuation.BASE_CURRENCY.equals(value.holding().currency())
+                                ? BigDecimal.ONE
+                                : value.fx() == null ? null : value.fx().value(),
+                        value.excluded()))
+                .toList());
     }
 
     public record Evaluation(

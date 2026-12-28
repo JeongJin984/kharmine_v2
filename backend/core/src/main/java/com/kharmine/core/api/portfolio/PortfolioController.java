@@ -11,6 +11,7 @@ import com.kharmine.common.application.portfolio.PortfolioHistoryService.ReviewI
 import com.kharmine.common.application.portfolio.PortfolioService;
 import com.kharmine.common.application.portfolio.PortfolioService.PortfolioView;
 import com.kharmine.common.application.portfolio.PortfolioService.SlotShare;
+import com.kharmine.common.application.portfolio.PortfolioEvaluator;
 import com.kharmine.common.application.portfolio.PortfolioStore.AllocationRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PlanVersionRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioRow;
@@ -18,6 +19,7 @@ import com.kharmine.common.application.support.Idempotency;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
+import com.kharmine.common.domain.portfolio.PortfolioReturns;
 import com.kharmine.common.domain.portfolio.TargetKey;
 import com.kharmine.common.security.AuthenticatedUser;
 import com.kharmine.core.api.ApiResponse;
@@ -138,9 +140,10 @@ class PortfolioController {
                 .map(HoldingResponse::of)
                 .toList();
         Set<String> shownKeys = holdings.stream().map(HoldingResponse::key).collect(Collectors.toSet());
+        PortfolioReturns.Result returns = PortfolioEvaluator.returnsOf(view.evaluation().holdings());
         List<ItemResponse> items = view.evaluation().result().items().stream()
                 .filter(item -> account == null || shownKeys.contains(item.key().text()))
-                .map(item -> ItemResponse.of(item, view.labels().get(item.key())))
+                .map(item -> ItemResponse.of(item, view.labels().get(item.key()), returns.items().get(item.key())))
                 .toList();
         boolean partial = account != null && holdings.size() < view.evaluation().holdings().size();
         DraftView draft = plans.draft(user.userId(), portfolioId);

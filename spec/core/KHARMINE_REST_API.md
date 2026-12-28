@@ -143,16 +143,17 @@
 | POST | `/account-imports/preview` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own` | 200 | 계좌 불러오기 1단계 `{broker, appKey, appSecret}`. 증권사 잔고를 한 번 읽어 보여 주고 저장하지 않는다. 키는 응답과 함께 버린다. 사용자당 분당 5회. `no-store` |
 | POST | `/account-imports` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own`, I | 201 | 계좌 불러오기 2단계 `{broker, name, holdings[{instrumentId, quantity, averageCost?}], cash[{currency, amount}]}`. 계좌 하나와 그 계좌 전체가 배정된 포트폴리오 하나를 원자적으로 만든다. 키는 받지 않는다 |
 | GET | `/transactions` | `transaction:read:own` | 200 | 최신 리비전 목록(keyset). 종목 거래는 symbol·instrumentName 포함. 필터 accountId·instrumentId·entryType·기간 |
-| POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING` |
-| POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함) |
+| POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션) |
+| POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함). `tradeAmount` = 수량 × 단가, 현금이 모자라면 `cashShortfall` |
 | PATCH | `/transactions/{entryId}` | `transaction:write:own`, M | 200 | 정정(새 리비전) |
 | DELETE | `/transactions/{entryId}` | `transaction:write:own`, M | 204 | 삭제(삭제 리비전) |
 | GET | `/transactions/{entryId}/revisions` | `transaction:read:own` | 200 | 정정·삭제 이력 |
 | GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다 |
 | GET | `/asset-slots` | `account:read:own` | 200 | 배정 가능한 슬롯 목록 |
 | GET | `/instruments` | 로그인 | 200 | 종목 카탈로그 검색(시장·코드·이름) |
+| GET | `/instruments/{instrumentId}/quote` | 로그인 | 200 | 종목의 저장된 마지막 가격·기준시각·최신성(받은 적 없으면 null·MISSING). 제공자를 부르지 않는다 |
 | GET | `/market-data/status` | 로그인 | 200 | 시세 구분(MOCK/LIVE)·마지막 갱신 시각·최신성, `pastFxRateDate`(내 외화 자산의 환율이 오늘 고시가 아니면 그 고시일, 아니면 null)(제공자 이름·키 미포함) |
-| POST | `/market-data/refreshes` | 로그인 | 202 | 시세 갱신 요청 `{"scope":"DASHBOARD"\|"ASSETS"\|"ACCOUNT"\|"PORTFOLIO","targetId"?,"trigger":"PAGE_OPEN"\|"BUTTON"}`. 서버가 범위에서 종목을 정한다. 60초 안에 받은 종목은 건너뜀. 버튼은 사용자당 30초 1회(초과 429) |
+| POST | `/market-data/refreshes` | 로그인 | 202 | 시세 갱신 요청 `{"scope":"DASHBOARD"\|"ASSETS"\|"ACCOUNT"\|"PORTFOLIO"\|"INSTRUMENT","targetId"?,"trigger":"PAGE_OPEN"\|"BUTTON"}`. 서버가 범위에서 종목을 정한다. `INSTRUMENT`는 고른 종목 하나(보유하지 않아도 됨, 사용자당 분당 20회). 60초 안에 받은 종목은 건너뜀. 버튼은 사용자당 30초 1회(초과 429) |
 | GET | `/market-data/refreshes/{refreshId}` | 로그인 | 200 | 진행 상태 `QUEUED/RUNNING/DONE/PARTIAL/FAILED`, 갱신된 종목 수, 재계산 작업 ID. `refreshId` = PRICE_REFRESH `job_request` ID(본인 것만). 상태 매핑: QUEUED→QUEUED, RUNNING·STOP_REQUESTED→RUNNING, SUCCEEDED→DONE, PARTIAL_FAILED→PARTIAL, 그 밖→FAILED |
 | GET | `/me/jobs/{jobRequestId}` | 로그인 | 200 | 본인에게 귀속된 재계산 작업 상태 |
 
@@ -262,6 +263,7 @@
 | `UNSUPPORTED_ASSET_BASIS` | 422 | 미지원 평가 기준 |
 | `HISTORICAL_INPUT_UNAVAILABLE` | 422 | 과거 재계산 자료 부족 |
 | `NEGATIVE_HOLDING` | 422 | 결과 보유 수량이 음수 |
+| `NEGATIVE_CASH` | 422 | 현금을 0 아래로 더 줄임. details `shortfall`·`currency` |
 | `ACCOUNT_LIMIT_EXCEEDED` | 422 | 활성 계좌 20개 초과 |
 | `BROKER_CREDENTIALS_REJECTED` | 422 | 계좌 불러오기: 증권사가 키를 거부 |
 | `REPORT_INVALID` | 422 | 리포트 제목·요약·본문 길이 위반(발행 시 제목 필수) |

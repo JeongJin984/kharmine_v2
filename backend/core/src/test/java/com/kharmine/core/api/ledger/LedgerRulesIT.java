@@ -11,6 +11,7 @@ import static com.kharmine.core.support.LedgerFixture.record;
 import static com.kharmine.core.support.LedgerFixture.recordOk;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kharmine.common.domain.id.UuidV7;
 import com.kharmine.core.support.ApiClient;
 import com.kharmine.core.support.ApiIntegrationTest;
 import com.kharmine.core.support.LedgerFixture;
@@ -21,7 +22,9 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -92,13 +95,80 @@ class LedgerRulesIT extends ApiIntegrationTest {
     }
 
     @Test
-    void negativeCashIsStoredRatherThanRejected() {
+    @DisplayName("AT-85 현금을 0 아래로 줄이는 입력·정정·삭제는 422이고 아무것도 남지 않는다")
+    void at85_negativeCashIsRejected() {
         ApiClient alice = loggedIn(verifiedUser());
         String account = createAccount(alice, "마이너스 현금");
+        ApiClient.Response deposit = recordOk(alice, cashIn(account, "1500"));
 
-        recordOk(alice, buy(account, X, "2", "1000"));
+        ApiClient.Response refused = record(alice, buy(account, X, "2", "1000"));
+        assertThat(refused.status()).isEqualTo(422);
+        assertThat(refused.errorCode()).isEqualTo("NEGATIVE_CASH");
+        assertThat(refused.body().path("error").path("details").path("shortfall").asString())
+                .isEqualTo("500.0000000000");
+        assertThat(refused.body().path("error").path("details").path("currency").asString()).isEqualTo("KRW");
+        assertThat(record(alice, entry(account, "CASH_OUT", Map.of("currency", "KRW", "cashAmount", "1501")))
+                .errorCode()).isEqualTo("NEGATIVE_CASH");
+        // 통화는 따로 본다. 원화가 있어도 달러로는 못 산다.
+        assertThat(record(alice, buy(account, US, "1", "1")).errorCode()).isEqualTo("NEGATIVE_CASH");
+        assertThat(alice.get("/transactions?accountId=" + account).data().path("items")).hasSize(1);
 
-        assertThat(quantityOf(alice, account, "KRW")).isEqualTo("-2000.0000000000");
+        ApiClient.Response preview =
+                alice.send("POST", "/transactions/previews", buy(account, X, "2", "1000"), Map.of());
+        assertThat(preview.data().path("tradeAmount").asString()).isEqualTo("2000.0000000000");
+        assertThat(preview.data().path("cashShortfall").asString()).isEqualTo("500.0000000000");
+
+        // 딱 0원이 되는 매수는 된다. 그 뒤에 이미 쓴 입금은 지우거나 줄일 수 없다.
+        recordOk(alice, buy(account, X, "1", "1500"));
+        String entryId = deposit.data().path("transaction").path("entryId").asString();
+        assertThat(alice.send("DELETE", "/transactions/" + entryId, null, Map.of("If-Match", deposit.etag()))
+                .errorCode()).isEqualTo("NEGATIVE_CASH");
+        assertThat(alice.send("PATCH", "/transactions/" + entryId, cashIn(account, "1499"),
+                Map.of("If-Match", deposit.etag())).errorCode()).isEqualTo("NEGATIVE_CASH");
+        assertThat(quantityOf(alice, account, "KRW")).isEqualTo("0.0000000000");
+    }
+
+    @Test
+    @DisplayName("AT-85 모자란 만큼 입금을 함께 기록하는 매수: 둘 다 저장되고 현금은 0")
+    void at85_shortfallCanBeDepositedTogether() {
+        ApiClient alice = loggedIn(verifiedUser());
+        String account = createAccount(alice, "부족분 입금");
+        recordOk(alice, cashIn(account, "300"));
+        Map<String, Object> purchase = new LinkedHashMap<>(buy(account, X, "2", "1000"));
+        purchase.put("feeAmount", "10");
+        purchase.put("depositShortfall", true);
+        recordOk(alice, purchase);
+
+        assertThat(quantityOf(alice, account, "KRW")).isEqualTo("0.0000000000");
+        var items = alice.get("/transactions?accountId=" + account).data().path("items");
+        assertThat(items).hasSize(3);
+        assertThat(items.toString()).contains("\"cashAmount\":\"1710.0000000000\"");
+
+        // 현금이 충분하면 입금을 만들지 않는다.
+        recordOk(alice, cashIn(account, "5000"));
+        recordOk(alice, purchase);
+        assertThat(alice.get("/transactions?accountId=" + account).data().path("items")).hasSize(5);
+    }
+
+    @Test
+    @DisplayName("AT-85 예전에 저장된 음수 현금은 늘릴 수 있고, 더 줄일 수는 없다")
+    void at85_existingNegativeCashCanBeRepaired() {
+        ApiClient alice = loggedIn(verifiedUser());
+        String account = createAccount(alice, "예전 기록");
+        ApiClient.Response in = recordOk(alice, cashIn(account, "1000"));
+        recordOk(alice, buy(account, X, "1", "1000"));
+        // 막기 전의 기록을 흉내 낸다: 원장의 입금액과 보유를 직접 줄인다.
+        byte[] entryId = UuidV7.toBytes(UUID.fromString(
+                in.data().path("transaction").path("entryId").asString()));
+        jdbc.sql("UPDATE ledger_entry_revision SET cash_amount = 400 WHERE entry_id = ?").param(entryId).update();
+        jdbc.sql("UPDATE holding_current h JOIN asset_slot s ON s.id = h.asset_slot_id SET h.quantity = -600 "
+                        + "WHERE s.kind = 'CASH' AND s.account_id = ?")
+                .param(UuidV7.toBytes(UUID.fromString(account))).update();
+
+        assertThat(record(alice, entry(account, "FEE", Map.of("currency", "KRW", "cashAmount", "1"))).errorCode())
+                .isEqualTo("NEGATIVE_CASH");
+        recordOk(alice, cashIn(account, "100"));
+        assertThat(quantityOf(alice, account, "KRW")).isEqualTo("-500.0000000000");
     }
 
     @Test
@@ -164,9 +234,10 @@ class LedgerRulesIT extends ApiIntegrationTest {
         assertThat(alice.get("/transactions?accountId=" + account).data().path("items")).isEmpty();
 
         // 소수 수량을 허용하는 종목(USD ETF)은 소수로 살 수 있다.
+        recordOk(alice, entry(account, "CASH_IN", Map.of("currency", "USD", "cashAmount", "80")));
         recordOk(alice, buy(account, US, "0.5", "100"));
         assertThat(quantityOf(alice, account, US.toString())).isEqualTo("0.5000000000");
-        assertThat(quantityOf(alice, account, "USD")).isEqualTo("-50.0000000000");
+        assertThat(quantityOf(alice, account, "USD")).isEqualTo("30.0000000000");
     }
 
     @Test

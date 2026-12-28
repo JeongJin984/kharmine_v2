@@ -13,6 +13,7 @@ import com.kharmine.common.application.marketdata.AssetQueryService.Filter;
 import com.kharmine.common.application.marketdata.AssetQueryService.InstrumentGroup;
 import com.kharmine.common.application.marketdata.MarketDataRequestService;
 import com.kharmine.common.application.marketdata.MarketDataRequestService.Accepted;
+import com.kharmine.common.application.marketdata.MarketDataRequestService.InstrumentQuote;
 import com.kharmine.common.application.marketdata.MarketDataRequestService.Scope;
 import com.kharmine.common.application.marketdata.MarketDataStore.MarketStatus;
 import com.kharmine.common.domain.ledger.SlotKind;
@@ -20,6 +21,7 @@ import com.kharmine.common.domain.marketdata.MarketDataMode;
 import com.kharmine.common.domain.valuation.AssetValuation.CalculationStatus;
 import com.kharmine.common.domain.valuation.AssetValuation.Freshness;
 import com.kharmine.common.domain.valuation.AssetValuation.PriceSource;
+import com.kharmine.common.domain.valuation.AssetValuation.Quote;
 import com.kharmine.common.domain.valuation.AssetValuation.Summary;
 import com.kharmine.common.security.AuthenticatedUser;
 import com.kharmine.core.api.ApiResponse;
@@ -65,6 +67,12 @@ class MarketDataController {
     }
 
     record JobResponse(UUID jobRequestId, JobType jobType, JobStatus status, Instant createdAt, Instant updatedAt) {
+    }
+
+    /** 저장된 마지막 가격. 받은 적이 없으면 price·priceAsOf·priceSource가 null이고 freshness는 MISSING. */
+    record QuoteResponse(
+            UUID instrumentId, String currency, String price, Instant priceAsOf, Freshness freshness,
+            PriceSource priceSource) {
     }
 
     /** priceSource는 시세 구분(MOCK이면 화면에 데모 표시). freshness는 전체 요약. pastFxRateDate는 오늘 고시가 아닌 환율을 쓸 때만. */
@@ -191,6 +199,19 @@ class MarketDataController {
                                 : List.of(),
                         SummaryResponse.of(result.filteredSubtotal()),
                         SummaryResponse.of(result.unfilteredSummary())),
+                request);
+    }
+
+    @GetMapping("/instruments/{instrumentId}/quote")
+    ApiResponse<QuoteResponse> quote(@PathVariable UUID instrumentId, HttpServletRequest request) {
+        InstrumentQuote found = marketData.quote(instrumentId);
+        Quote quote = found.quote();
+        return ApiResponses.of(
+                new QuoteResponse(
+                        found.instrument().id(), found.instrument().currency(),
+                        quote == null ? null : ApiSupport.decimal(quote.value()),
+                        quote == null ? null : quote.asOf(), found.freshness(),
+                        quote == null ? null : quote.source()),
                 request);
     }
 

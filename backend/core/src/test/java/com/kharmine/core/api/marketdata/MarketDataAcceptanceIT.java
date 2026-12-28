@@ -122,6 +122,37 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("AT-86 보유하지 않은 종목의 현재가: 요청은 접수만, 조회는 저장된 값만, 1분 20회")
+    void at86_quoteOfAnInstrumentThatIsNotHeld() {
+        ApiClient alice = loggedIn(verifiedUser());
+        ApiClient.Response before = alice.get("/instruments/" + X + "/quote");
+        assertThat(before.status()).isEqualTo(200);
+        assertThat(before.data().path("price").isNull()).isTrue();
+        assertThat(before.data().path("freshness").asString()).isEqualTo("MISSING");
+
+        Map<String, Object> body = Map.of("scope", "INSTRUMENT", "targetId", X.toString(), "trigger", "PAGE_OPEN");
+        assertThat(alice.post("/market-data/refreshes", body).status()).isEqualTo(202);
+        worker.drain();
+        JsonNode quote = alice.get("/instruments/" + X + "/quote").data();
+        assertDecimal(quote.path("price"), "50000");
+        assertThat(quote.path("currency").asString()).isEqualTo("KRW");
+        assertThat(quote.path("freshness").asString()).isEqualTo("FRESH");
+        assertThat(quote.path("priceSource").asString()).isEqualTo("MOCK");
+
+        String unknown = UUID.randomUUID().toString();
+        assertThat(alice.get("/instruments/" + unknown + "/quote").status()).isEqualTo(404);
+        assertThat(alice.post("/market-data/refreshes",
+                Map.of("scope", "INSTRUMENT", "targetId", unknown, "trigger", "PAGE_OPEN")).status()).isEqualTo(404);
+        assertThat(alice.post("/market-data/refreshes",
+                Map.of("scope", "INSTRUMENT", "trigger", "PAGE_OPEN")).status()).isEqualTo(400);
+        assertThat(browser().get("/instruments/" + X + "/quote").status()).isEqualTo(401);
+        for (int i = 1; i < 20; i++) {
+            assertThat(alice.post("/market-data/refreshes", body).status()).isEqualTo(202);
+        }
+        assertThat(alice.post("/market-data/refreshes", body).status()).isEqualTo(429);
+    }
+
+    @Test
     @DisplayName("다 판 종목은 시세가 없어도 합계를 계산 불가로 만들지 않고, 항목은 API에 남는다")
     void soldOutInstrumentDoesNotAffectTheTotal() {
         ApiClient alice = loggedIn(verifiedUser());
@@ -220,11 +251,17 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("AT-56 음수 현금은 UNSUPPORTED")
+    @DisplayName("AT-56 예전에 저장된 음수 현금은 UNSUPPORTED")
     void at56_negativeCashIsUnsupported() {
         ApiClient alice = loggedIn(verifiedUser());
         String account = createAccount(alice, "마이너스");
+        recordOk(alice, cashIn(account, "100000"));
         recordOk(alice, buy(account, X, "2", "50000"));
+        // 이제는 저장할 수 없으므로(ADR 0021) 막기 전의 보유를 흉내 낸다.
+        jdbc.sql("UPDATE holding_current h JOIN asset_slot s ON s.id = h.asset_slot_id SET h.quantity = -100000 "
+                        + "WHERE s.kind = 'CASH' AND s.account_id = ?")
+                .param(com.kharmine.common.domain.id.UuidV7.toBytes(UUID.fromString(account)))
+                .update();
         refresh(alice, "PAGE_OPEN");
         worker.drain();
 
@@ -566,6 +603,9 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
         ApiClient alice = loggedIn(email);
         String[] accounts = LedgerFixture.userALedger(alice);
         String account3 = createAccount(alice, "달러 계좌");
+        Map<String, Object> dollars = new LinkedHashMap<>(cashIn(account3, "1000"));
+        dollars.put("currency", "USD");
+        recordOk(alice, dollars);
         recordOk(alice, buy(account3, US, "10", "100"));
         String userId = alice.get("/me").data().path("id").asString();
         String refreshId = refresh(alice, "PAGE_OPEN");
@@ -598,7 +638,7 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
                 .single();
         assertThat(parameters).doesNotContain(userId).doesNotContain(accounts[0]).doesNotContain("quantity")
                 .doesNotContain(email);
-        // USD 10주 × 100 × 1,400 = 1,400,000 KRW (현금은 −1,000 USD라 그 슬롯은 평가하지 않는다).
+        // USD 10주 × 100 × 1,400 = 1,400,000 KRW.
         assertDecimal(assetsByKey(alice, "").get(US.toString()).path("valueKrw"), "1400000");
         assertDecimal(assetsByKey(alice, "").get(US.toString()).path("fxRate"), "1400");
     }

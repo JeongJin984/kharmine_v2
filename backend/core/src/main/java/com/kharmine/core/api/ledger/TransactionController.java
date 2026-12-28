@@ -103,7 +103,8 @@ class TransactionController {
         TransactionResult[] fresh = new TransactionResult[1];
         Idempotency.Outcome outcome = idempotency.once(
                 user.userId(), "POST", CREATE_ROUTE, idempotencyKey, hash, () -> {
-                    fresh[0] = ledger.record(user.userId(), body.toInput());
+                    fresh[0] = ledger.record(
+                            user.userId(), body.toInput(), Boolean.TRUE.equals(body.depositShortfall()));
                     return fresh[0].entry().entryId();
                 });
         EntryRow entry = fresh[0] != null ? fresh[0].entry() : ledger.get(user.userId(), outcome.resourceId());
@@ -127,7 +128,9 @@ class TransactionController {
                 new PreviewResponse(
                         ApiSupport.decimal(preview.resultingQuantity()),
                         ApiSupport.decimal(preview.resultingCash()),
-                        preview.cashCurrency()),
+                        preview.cashCurrency(),
+                        ApiSupport.decimal(preview.tradeAmount()),
+                        ApiSupport.decimal(preview.cashShortfall())),
                 request);
     }
 

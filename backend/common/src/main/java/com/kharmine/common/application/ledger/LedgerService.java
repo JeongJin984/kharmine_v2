@@ -20,6 +20,7 @@ import com.kharmine.common.domain.ledger.LedgerMath.SecurityHolding;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -37,13 +38,15 @@ import org.springframework.transaction.annotation.Transactional;
  * 최신 리비전만 합산한다(INV-05·08).
  *
  * <p>변경 한 건의 순서: 계좌 행 잠금 → 새 리비전 저장 → 영향받은 슬롯의 보유를 원장에서 다시 계산 →
- * 결과 수량이 음수면 전체 롤백(422) → 계좌 {@code ledger_generation} 증가. 모두 한 트랜잭션이다.
+ * 결과 수량·현금이 음수면 전체 롤백(422) → 계좌 {@code ledger_generation} 증가. 모두 한 트랜잭션이다.
  */
 @Service
 public class LedgerService {
 
     /** 서비스 날짜 기준(미래 날짜 판정). */
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
+
+    private static final String SHORTFALL_NOTE = "매수에 모자란 금액을 입금으로 기록";
 
     /**
      * 거래 입력. ADJUSTMENT는 {@code line.adjustmentTarget()}만 채워 보낸다(차이는 서버가 계산).
@@ -55,8 +58,15 @@ public class LedgerService {
     public record TransactionResult(EntryRow entry, List<HoldingRow> changedHoldings) {
     }
 
-    /** 저장하지 않고 계산한 결과 보유. 해당 없으면 null. */
-    public record Preview(BigDecimal resultingQuantity, BigDecimal resultingCash, String cashCurrency) {
+    /**
+     * 저장하지 않고 계산한 결과 보유. 해당 없으면 null.
+     *
+     * @param tradeAmount 수량 × 단가(수수료·세금 제외)
+     * @param cashShortfall 현금이 모자라 저장할 수 없으면 모자란 금액
+     */
+    public record Preview(
+            BigDecimal resultingQuantity, BigDecimal resultingCash, String cashCurrency, BigDecimal tradeAmount,
+            BigDecimal cashShortfall) {
     }
 
     private record Slot(SlotKind kind, UUID instrumentId, String currency) {
@@ -79,9 +89,31 @@ public class LedgerService {
 
     @Transactional
     public TransactionResult record(UUID ownerUserId, TransactionInput input) {
+        return record(ownerUserId, input, false);
+    }
+
+    /**
+     * @param depositShortfall 매수에 현금이 모자라면 모자란 만큼 같은 날짜의 입금을 먼저 기록한다. 둘은 한 트랜잭션이다.
+     */
+    @Transactional
+    public TransactionResult record(UUID ownerUserId, TransactionInput input, boolean depositShortfall) {
         AccountRow account = lockWritableAccount(ownerUserId, input.accountId());
         LedgerLine line = prepare(account, input, null);
+        if (depositShortfall && line.type() == EntryType.BUY && touchesCash(line)) {
+            BigDecimal before =
+                    LedgerMath.foldCash(store.currentCashLines(account.id(), line.currency())).amount();
+            BigDecimal shortfall = LedgerMath.cashShortfall(before, before.add(LedgerMath.cashDelta(line)));
+            if (shortfall != null) {
+                insert(ownerUserId, account, new LedgerLine(
+                        EntryType.CASH_IN, line.tradeDate(), null, line.currency(), null, null, null, null,
+                        shortfall.setScale(DecimalPolicy.AMOUNT_SCALE, RoundingMode.CEILING), false, null,
+                        SHORTFALL_NOTE));
+            }
+        }
+        return insert(ownerUserId, account, line);
+    }
 
+    private TransactionResult insert(UUID ownerUserId, AccountRow account, LedgerLine line) {
         UUID entryId = ids.next();
         UUID revisionId = ids.next();
         store.insertEntry(entryId, ownerUserId, account.id(), clock.instant());
@@ -142,6 +174,7 @@ public class LedgerService {
         LedgerLine line = prepare(account, input, null);
         BigDecimal quantity = null;
         BigDecimal cash = null;
+        BigDecimal shortfall = null;
         if (touchesSecurity(line)) {
             quantity = DecimalPolicy.toAmountScale(LedgerMath.foldSecurity(
                             store.currentSecurityLines(account.id(), line.instrumentId()))
@@ -150,11 +183,13 @@ public class LedgerService {
             LedgerMath.requireNonNegativeQuantity(quantity);
         }
         if (touchesCash(line)) {
-            cash = DecimalPolicy.toAmountScale(LedgerMath.foldCash(store.currentCashLines(account.id(), line.currency()))
-                    .amount()
-                    .add(LedgerMath.cashDelta(line)));
+            BigDecimal before =
+                    LedgerMath.foldCash(store.currentCashLines(account.id(), line.currency())).amount();
+            cash = DecimalPolicy.toAmountScale(before.add(LedgerMath.cashDelta(line)));
+            shortfall = LedgerMath.cashShortfall(before, cash);
         }
-        return new Preview(quantity, cash, cash == null ? null : line.currency());
+        return new Preview(
+                quantity, cash, cash == null ? null : line.currency(), LedgerMath.tradeAmount(line), shortfall);
     }
 
     @Transactional(readOnly = true)
@@ -338,8 +373,9 @@ public class LedgerService {
                 store.upsertHolding(
                         slotId, holding.quantity(), holding.averageCost(), generation, holding.lastEntryDate());
             } else {
-                // 현금은 음수여도 저장한다. 평가에서 UNSUPPORTED로 표시한다 (SPEC 6장).
                 CashHolding holding = LedgerMath.foldCash(store.currentCashLines(account.id(), slot.currency()));
+                LedgerMath.requireNoCashShortfall(
+                        store.cachedQuantity(slotId).orElse(BigDecimal.ZERO), holding.amount(), slot.currency());
                 store.upsertHolding(slotId, holding.amount(), null, generation, holding.lastEntryDate());
             }
             slotIds.add(slotId);

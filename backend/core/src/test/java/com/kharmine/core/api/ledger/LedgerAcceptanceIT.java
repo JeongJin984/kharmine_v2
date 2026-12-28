@@ -258,6 +258,7 @@ class LedgerAcceptanceIT extends ApiIntegrationTest {
     void at33_negativeHoldingIsRejected() {
         ApiClient alice = loggedIn(verifiedUser());
         String account = createAccount(alice, "음수 계좌");
+        recordOk(alice, cashIn(account, "10000"));
         ApiClient.Response bought = recordOk(alice, buy(account, X, "10", "1000"));
 
         ApiClient.Response oversell = record(alice, sell(account, X, "11", "1000"));
@@ -274,7 +275,7 @@ class LedgerAcceptanceIT extends ApiIntegrationTest {
 
         // 거부된 요청은 아무것도 남기지 않는다(전체 롤백).
         assertQuantity(holdings(alice, account), X, "10");
-        assertThat(alice.get("/transactions?accountId=" + account).data().path("items")).hasSize(1);
+        assertThat(alice.get("/transactions?accountId=" + account).data().path("items")).hasSize(2);
 
         // 전량 매도는 된다. 그 뒤 매수 거래를 지우면 음수가 되므로 거부된다.
         recordOk(alice, sell(account, X, "10", "1000"));

@@ -8,12 +8,15 @@ import com.kharmine.common.application.jobs.JobQueue.NewTask;
 import com.kharmine.common.application.jobs.JobQueue.RequestView;
 import com.kharmine.common.application.jobs.JobQueue.TriggerSource;
 import com.kharmine.common.application.ledger.LedgerStore;
+import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
 import com.kharmine.common.application.marketdata.MarketDataStore.MarketStatus;
 import com.kharmine.common.application.portfolio.PortfolioStore;
 import com.kharmine.common.application.portfolio.SnapshotStore;
 import com.kharmine.common.application.portfolio.SnapshotStore.AllocatedHolding;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.valuation.AssetValuation;
+import com.kharmine.common.domain.valuation.AssetValuation.Freshness;
+import com.kharmine.common.domain.valuation.AssetValuation.Quote;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import java.time.Clock;
@@ -21,6 +24,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,11 +50,20 @@ public class MarketDataRequestService {
         DASHBOARD,
         ASSETS,
         ACCOUNT,
-        PORTFOLIO
+        PORTFOLIO,
+        /** 거래 입력에서 고른 종목 하나. 보유하지 않아도 된다 (ADR 0021). */
+        INSTRUMENT
     }
 
     /** 같은 범위·같은 자산의 화면 열기 요청은 이 시간 안이면 하나로 합친다. */
     private static final Duration PAGE_OPEN_MERGE_WINDOW = Duration.ofSeconds(10);
+
+    /** 종목 하나 갱신은 아무 종목이나 고를 수 있으므로 사용자당 횟수를 제한한다. api는 한 프로세스다. */
+    private static final int INSTRUMENT_REQUESTS_PER_MINUTE = 20;
+
+    /** 저장된 마지막 가격. 받은 적이 없으면 {@code quote}가 null이다. */
+    public record InstrumentQuote(InstrumentRow instrument, Quote quote, Freshness freshness) {
+    }
 
     public record Accepted(RequestView request, boolean merged) {
     }
@@ -60,6 +75,7 @@ public class MarketDataRequestService {
     private final SnapshotStore snapshots;
     private final Ids ids;
     private final Clock clock;
+    private final Map<UUID, Deque<Instant>> instrumentRequests = new HashMap<>();
 
     public MarketDataRequestService(
             JobQueue queue, MarketDataStore store, LedgerStore ledger, PortfolioStore portfolios,
@@ -109,6 +125,13 @@ public class MarketDataRequestService {
                                 ErrorCode.RESOURCE_NOT_FOUND, "요청한 항목을 찾을 수 없습니다."));
                 portfolioId = targetId;
             }
+            case INSTRUMENT -> {
+                if (targetId == null) {
+                    throw invalid("targetId", "종목을 지정해 주세요.");
+                }
+                requireInstrument(targetId);
+                countInstrumentRequest(userId);
+            }
         }
         Instant now = clock.instant();
         String scopeKey = scope.name() + (targetId == null ? "" : ":" + targetId);
@@ -130,7 +153,9 @@ public class MarketDataRequestService {
         // 종목·통화만 담는다. 사용자·계좌·수량은 작업 파라미터에 넣지 않는다(제공자에게 갈 정보가 아니다).
         Set<UUID> instruments = new TreeSet<>();
         Set<String> currencies = new TreeSet<>();
-        if (portfolioId != null) {
+        if (scope == Scope.INSTRUMENT) {
+            instruments.add(targetId);
+        } else if (portfolioId != null) {
             // 그 포트폴리오에 배정된 자산과, 현재 계획의 목표 종목(보유하지 않아도 가격을 보여 준다).
             for (AllocatedHolding holding : snapshots.currentHoldings(portfolioId)) {
                 if (holding.instrumentId() != null) {
@@ -166,6 +191,36 @@ public class MarketDataRequestService {
                 List.of(new NewTask(ids.next(), "INSTRUMENT_BATCH", scopeKey, parameters)),
                 now);
         return new Accepted(queue.findRequest(requestId, userId).orElseThrow(), false);
+    }
+
+    /** 저장된 마지막 가격만 읽는다. 제공자를 부르지 않는다. */
+    @Transactional(readOnly = true)
+    public InstrumentQuote quote(UUID instrumentId) {
+        InstrumentRow instrument = requireInstrument(instrumentId);
+        Quote quote = store.priceQuotes(List.of(instrumentId)).get(instrumentId);
+        return new InstrumentQuote(instrument, quote, AssetValuation.freshness(quote, clock.instant()));
+    }
+
+    private InstrumentRow requireInstrument(UUID instrumentId) {
+        return ledger.findInstrument(instrumentId)
+                .orElseThrow(() -> new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "요청한 항목을 찾을 수 없습니다."));
+    }
+
+    private void countInstrumentRequest(UUID userId) {
+        Instant now = clock.instant();
+        Duration window = Duration.ofMinutes(1);
+        synchronized (instrumentRequests) {
+            instrumentRequests.values().forEach(times -> times.removeIf(at -> !at.plus(window).isAfter(now)));
+            instrumentRequests.values().removeIf(Deque::isEmpty);
+            Deque<Instant> recent = instrumentRequests.computeIfAbsent(userId, id -> new ArrayDeque<>());
+            if (recent.size() >= INSTRUMENT_REQUESTS_PER_MINUTE) {
+                long seconds = Duration.between(now, recent.peekFirst().plus(window)).toSeconds() + 1;
+                throw new DomainException(
+                        ErrorCode.RATE_LIMITED, "현재가 조회가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+                        Map.of("retryAfterSeconds", Long.toString(seconds)));
+            }
+            recent.addLast(now);
+        }
     }
 
     /** 본인의 갱신 요청만 볼 수 있다. 남의 것·전역 스케줄 작업은 404. */

@@ -27,6 +27,8 @@ public enum ErrorCode {
     /** 계좌 불러오기: 증권사 응답이 없거나 읽을 수 없다 (ADR 0020). */
     BROKER_UNAVAILABLE,
     NEGATIVE_HOLDING,
+    /** 결과 현금이 음수 (ADR 0021). */
+    NEGATIVE_CASH,
     IDEMPOTENCY_KEY_REUSED,
     NO_ELIGIBLE_TARGETS,
     JOB_ALREADY_RUNNING,

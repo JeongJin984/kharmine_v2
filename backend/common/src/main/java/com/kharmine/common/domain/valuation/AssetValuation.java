@@ -158,7 +158,7 @@ public final class AssetValuation {
                 valuationAt);
     }
 
-    static Freshness freshness(Quote quote, Instant valuationAt) {
+    public static Freshness freshness(Quote quote, Instant valuationAt) {
         if (quote == null) {
             return Freshness.MISSING;
         }

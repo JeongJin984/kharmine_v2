@@ -152,6 +152,29 @@ public final class LedgerMath {
         }
     }
 
+    /**
+     * 현금을 0 아래로 더 줄이는 변경이면 모자란 금액, 아니면 null (SPEC 6장, ADR 0021).
+     * 예전에 저장된 음수 현금은 늘리는 입력이면 아직 음수여도 받는다.
+     */
+    public static BigDecimal cashShortfall(BigDecimal before, BigDecimal after) {
+        return after.signum() < 0 && after.compareTo(before) < 0 ? after.negate() : null;
+    }
+
+    public static void requireNoCashShortfall(BigDecimal before, BigDecimal after, String currency) {
+        BigDecimal shortfall = cashShortfall(before, after);
+        if (shortfall != null) {
+            throw new DomainException(
+                    ErrorCode.NEGATIVE_CASH,
+                    "현금이 부족해 저장할 수 없습니다. 입금을 먼저 기록해 주세요.",
+                    Map.of("shortfall", shortfall.toPlainString(), "currency", currency));
+        }
+    }
+
+    /** 수량 × 단가. 단가가 없으면 null. */
+    public static BigDecimal tradeAmount(LedgerLine line) {
+        return line.quantity() == null || line.unitPrice() == null ? null : DecimalPolicy.toAmountScale(gross(line));
+    }
+
     private static BigDecimal gross(LedgerLine line) {
         return nz(line.quantity()).multiply(nz(line.unitPrice()));
     }

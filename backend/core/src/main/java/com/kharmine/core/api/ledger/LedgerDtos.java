@@ -81,7 +81,7 @@ final class LedgerDtos {
         }
     }
 
-    /** 거래 입력·정정·미리보기 요청. 숫자는 Decimal 문자열. */
+    /** 거래 입력·정정·미리보기 요청. 숫자는 Decimal 문자열. depositShortfall은 새 매수에만 쓴다. */
     record TransactionRequest(
             String accountId,
             String entryType,
@@ -94,6 +94,7 @@ final class LedgerDtos {
             String taxAmount,
             String cashAmount,
             Boolean affectsCash,
+            Boolean depositShortfall,
             String adjustmentTarget,
             String note) {
 
@@ -158,6 +159,8 @@ final class LedgerDtos {
             TransactionResponse transaction, List<HoldingResponse> changedHoldings, UUID recalculationJobId) {
     }
 
-    record PreviewResponse(String resultingQuantity, String resultingCash, String cashCurrency) {
+    record PreviewResponse(
+            String resultingQuantity, String resultingCash, String cashCurrency, String tradeAmount,
+            String cashShortfall) {
     }
 }

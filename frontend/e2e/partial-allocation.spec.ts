@@ -1,0 +1,59 @@
+import { expect, test } from "@playwright/test";
+import { buy, signUpAndLogIn } from "./helpers";
+
+// 한 종목을 두 포트폴리오에 나눠 배정하고, 매도할 때 어느 몫에서 줄일지 고른다 (S08·S14, AT-87·88).
+test("split one holding across two portfolios and choose which share a sale reduces", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await signUpAndLogIn(page, request);
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "계좌", exact: true }).click();
+  await page.getByLabel("이름 (1~40자)").fill("나눌 계좌");
+  await page.getByRole("button", { name: "계좌 만들기" }).click();
+  await page.getByRole("link", { name: "나눌 계좌" }).click();
+  await page.getByLabel("유형").selectOption("CASH_IN");
+  await page.getByLabel("금액").fill("10000000");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "현금 (KRW)" })).toBeVisible();
+  await buy(page, "KHX", "가상종목 X", "100", "50000");
+
+  for (const [name, quantity] of [["장기", "60"], ["단기", "30"]] as const) {
+    await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "포트폴리오", exact: true }).click();
+    await expect(page.getByRole("button", { name: "새 포트폴리오" })).toBeVisible();
+    await page.getByLabel("이름", { exact: true }).fill(name);
+    await page.getByRole("button", { name: "새 포트폴리오" }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await page.getByRole("link", { name: "배정", exact: true }).click();
+    await page.getByRole("checkbox", { name: /가상종목 X/ }).check();
+    await page.getByLabel(/가상종목 X.*배정할 수량/).fill(quantity);
+    await page.getByRole("button", { name: "선택 슬롯 배정 (1)" }).click();
+    await expect(page.getByRole("region", { name: "이 포트폴리오의 배정" })).toContainText(`${quantity} / 100`);
+  }
+  const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
+  await expect(mine).toContainText("1,500,000원", { timeout: 30_000 });
+
+  // 남은 수량보다 많이 바꿀 수 없다. 40까지는 된다.
+  await mine.getByRole("button", { name: "수량 변경" }).click();
+  await mine.getByLabel(/새 배정 수량/).fill("41");
+  await mine.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("alert")).toContainText("남은 수량보다 많이 배정할 수 없습니다");
+  await mine.getByLabel(/새 배정 수량/).fill("40");
+  await mine.getByRole("button", { name: "저장" }).click();
+  await expect(mine).toContainText("40 / 100");
+  await page.screenshot({ path: test.info().outputPath("allocations.png"), fullPage: true });
+
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "계좌", exact: true }).click();
+  await page.getByRole("link", { name: "나눌 계좌" }).click();
+  await expect(page.getByRole("row", { name: /가상종목 X \(KHX\)/ }).first()).toContainText("단기 40, 장기 60");
+  await page.getByLabel("유형").selectOption("SELL");
+  if (await page.getByLabel("종목 (코드나 이름으로 검색)").isVisible()) {
+    await page.getByLabel("종목 (코드나 이름으로 검색)").fill("KHX");
+    await page.getByRole("button", { name: /가상종목 X/ }).click();
+  }
+  await page.getByLabel("수량", { exact: true }).fill("25");
+  await page.getByLabel("단가").fill("50000");
+  await expect(page.getByText("25만큼 더 골라야 저장할 수 있습니다.")).toBeVisible();
+  await page.getByLabel("단기 (배정 40)").fill("25");
+  await expect(page.getByText(/더 골라야/)).toBeHidden();
+  await page.screenshot({ path: test.info().outputPath("sell.png"), fullPage: true });
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByRole("row", { name: /가상종목 X \(KHX\)/ }).first()).toContainText("단기 15, 장기 60");
+});

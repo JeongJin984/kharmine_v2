@@ -29,7 +29,7 @@ test("allocate assets, publish a plan and see drift against targets, then publis
 
   // 슬롯 4개를 전량 배정한다.
   await page.getByRole("link", { name: "배정", exact: true }).click();
-  await expect(page.getByText("현재 전체 수량")).toBeVisible();
+  await expect(page.getByText("여러 포트폴리오에 나눌 수 있습니다")).toBeVisible();
   const available = page.getByRole("region", { name: "배정 가능한 슬롯" });
   await expect(available.getByRole("checkbox")).toHaveCount(4);
   for (const box of await available.getByRole("checkbox").all()) {

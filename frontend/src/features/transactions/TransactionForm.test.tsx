@@ -3,21 +3,21 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearCsrfToken } from "../../api/client";
-import type { Transaction } from "../../api/ledger";
+import type { AllocationImpact, Transaction } from "../../api/ledger";
 import { type RecordedCall, json, ok, stubApi } from "../../test/fakeApi";
 import { TransactionForm } from "./TransactionForm";
 
 const INSTRUMENT = { id: "i-x", market: "XKRX", symbol: "KHX", name: "가상종목 X", currency: "KRW", assetType: "STOCK", fractionalAllowed: false };
 const QUOTE = { instrumentId: "i-x", currency: "KRW", price: "50000.0000000000", priceAsOf: "2026-12-28T01:00:00Z", freshness: "FRESH", priceSource: "LIVE" };
-const PREVIEW = { resultingQuantity: "10", resultingCash: "500000", cashCurrency: "KRW", tradeAmount: "500000.0000000000", cashShortfall: null as string | null };
+const PREVIEW = { resultingQuantity: "10", resultingCash: "500000", cashCurrency: "KRW", tradeAmount: "500000.0000000000", cashShortfall: null as string | null, allocationImpacts: [] as AllocationImpact[] };
 
 function show({ quote = QUOTE as object, preview = PREVIEW, save = () => ok({}, 201), editing }: {
-  quote?: object; preview?: typeof PREVIEW; save?: () => Response; editing?: Transaction } = {}) {
+  quote?: object; preview?: typeof PREVIEW | ((call: RecordedCall) => typeof PREVIEW); save?: () => Response; editing?: Transaction } = {}) {
   const api = stubApi((call: RecordedCall) => {
     if (call.path.startsWith("/instruments?")) return ok({ items: [INSTRUMENT], nextCursor: null });
     if (call.path === "/market-data/refreshes") return ok({ refreshId: "r", status: "DONE", targetCount: 1, updatedCount: 1, failedCount: 0, skippedCount: 0 }, 202);
     if (call.path === "/instruments/i-x/quote") return ok(quote);
-    if (call.path === "/transactions/previews") return ok(preview);
+    if (call.path === "/transactions/previews") return ok(typeof preview === "function" ? preview(call) : preview);
     if (call.path.startsWith("/transactions")) return save();
     return undefined;
   });
@@ -102,5 +102,39 @@ describe("현금 부족 (AT-85)", () => {
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("현금이 1 KRW 부족해");
     expect(screen.queryByRole("button", { name: /입금으로 기록하고/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("나눠 배정한 자산 줄이기 (AT-88)", () => {
+  const impact = (remainingReduction: string): AllocationImpact => ({
+    assetSlotId: "s-1", kind: "SECURITY", unallocatedQuantity: "10", decrease: "40", remainingReduction,
+    allocations: [
+      { allocationId: "al-a", portfolioId: "p-a", portfolioName: "장기", quantity: "60" },
+      { allocationId: "al-b", portfolioId: "p-b", portfolioName: "단기", quantity: "30" },
+    ],
+  });
+
+  it("매도하면 어느 포트폴리오에서 줄일지 고르고, 고른 수량을 함께 저장한다", async () => {
+    const { calls } = show({
+      preview: (call) => ({ ...PREVIEW, allocationImpacts: [impact((call.body as { allocationReductions?: unknown }).allocationReductions ? "0.0000000000" : "30")] }),
+    });
+    fireEvent.change(screen.getByLabelText("유형"), { target: { value: "SELL" } });
+    await pick();
+    fireEvent.change(screen.getByLabelText("수량"), { target: { value: "40" } });
+    expect(await screen.findByText("30만큼 더 골라야 저장할 수 있습니다.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("장기 (배정 60)"), { target: { value: "30" } });
+    await waitFor(() => expect(screen.queryByText(/더 골라야/)).not.toBeInTheDocument());
+    expect(screen.getByLabelText("장기 (배정 60)")).toHaveValue("30");
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(calls.find((call) => call.path === "/transactions")?.body).toMatchObject({
+      entryType: "SELL", quantity: "40", allocationReductions: [{ allocationId: "al-a", quantity: "30" }],
+    }));
+  });
+
+  it("출금도 배정한 현금을 넘으면 고르게 한다", async () => {
+    show({ preview: { ...PREVIEW, allocationImpacts: [{ ...impact("5"), kind: "CASH" }] } });
+    fireEvent.change(screen.getByLabelText("유형"), { target: { value: "CASH_OUT" } });
+    fireEvent.change(screen.getByLabelText("금액"), { target: { value: "40" } });
+    expect(await screen.findByText("현금 (KRW): 어느 포트폴리오에서 줄일까요?")).toBeInTheDocument();
   });
 });

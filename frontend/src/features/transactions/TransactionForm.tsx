@@ -15,6 +15,7 @@ import {
 import { ApiError } from "../../api/client";
 import { ENTRY_TYPE_LABEL, formatDateTime, formatDecimal } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
+import { AllocationReductions, isZero } from "./AllocationReductions";
 
 const TYPES: EntryType[] = [
   "BUY",
@@ -101,6 +102,7 @@ export function TransactionForm({
   const [adjustmentTarget, setAdjustmentTarget] = useState(plain(editing?.adjustmentTarget));
   const [adjustCash, setAdjustCash] = useState(editing?.entryType === "ADJUSTMENT" && editing.instrumentId === null);
   const [note, setNote] = useState(editing?.note ?? "");
+  const [reductions, setReductions] = useState<Record<string, string>>({});
 
   const needsInstrument = NEEDS_INSTRUMENT.includes(entryType) || (entryType === "ADJUSTMENT" && !adjustCash);
   const instruments = useQuery({
@@ -169,15 +171,34 @@ export function TransactionForm({
     return body;
   }
 
-  const preview = useMutation({ mutationFn: () => previewTransaction(input()) });
-  // 수량과 단가가 있으면 금액과 모자란 현금을 서버가 계산한다. 정정은 미리보기를 지원하지 않는다.
-  const estimateInput = useSettled(
-    !editing && needsPrice && instrument !== null && quantity.trim() !== "" && unitPrice.trim() !== ""
-      ? JSON.stringify(input()) : "",
-  );
+  function withReductions(body: TransactionInput): TransactionInput {
+    const chosen = Object.entries(reductions)
+      .filter(([, value]) => value.trim() !== "" && !isZero(value))
+      .map(([allocationId, value]) => ({ allocationId, quantity: value.trim() }));
+    // 현금을 반영하지 않는 매수는 줄어드는 자산이 없다.
+    const nothingDecreases = body.entryType === "BUY" && body.affectsCash === false;
+    return editing || chosen.length === 0 || nothingDecreases ? body : { ...body, allocationReductions: chosen };
+  }
+
+  const preview = useMutation({ mutationFn: () => previewTransaction(withReductions(input())) });
+  // 필요한 값이 다 있으면 거래 대금, 모자란 현금, 줄여야 할 배정을 서버가 계산한다. 정정은 미리보기를 지원하지 않는다.
+  const complete = needsPrice
+    ? instrument !== null && quantity.trim() !== "" && unitPrice.trim() !== ""
+    : entryType === "ADJUSTMENT"
+      ? adjustmentTarget.trim() !== "" && note.trim() !== "" && (adjustCash || instrument !== null)
+      : cashAmount.trim() !== "" && (!needsInstrument || instrument !== null);
+  const base = JSON.stringify(input());
+  const estimateInput = useSettled(!editing && complete ? JSON.stringify([base, withReductions(input())]) : "");
   const estimate = useQuery({
     queryKey: ["transaction-estimate", estimateInput],
-    queryFn: () => previewTransaction(JSON.parse(estimateInput) as TransactionInput),
+    queryFn: () => previewTransaction((JSON.parse(estimateInput) as [string, TransactionInput])[1]),
+    // 줄일 수량만 바뀌면 새 답이 올 때까지 고르는 표를 그대로 둔다.
+    placeholderData: (previous, query) => {
+      const before = query?.queryKey[1];
+      const sameBase = typeof before === "string" && before !== "" && estimateInput !== ""
+        && (JSON.parse(before) as [string])[0] === (JSON.parse(estimateInput) as [string])[0];
+      return sameBase ? previous : undefined;
+    },
     enabled: estimateInput !== "",
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -185,7 +206,7 @@ export function TransactionForm({
   });
   const save = useMutation({
     mutationFn: (mode: SaveMode) =>
-      editing ? correctTransaction(editing, input(mode)) : recordTransaction(input(mode)),
+      editing ? correctTransaction(editing, input(mode)) : recordTransaction(withReductions(input(mode))),
     onSuccess: () => {
       setQuantity("");
       setTypedPrice(editing ? "" : null);
@@ -194,6 +215,7 @@ export function TransactionForm({
       setCashAmount("");
       setAdjustmentTarget("");
       setNote("");
+      setReductions({});
       preview.reset();
       void onSaved();
     },
@@ -206,6 +228,7 @@ export function TransactionForm({
 
   function changeType(next: EntryType) {
     setEntryType(next);
+    setReductions({});
     preview.reset();
     save.reset();
   }
@@ -214,6 +237,7 @@ export function TransactionForm({
   const error = save.isError ? save.error : preview.isError ? preview.error : null;
   const refusedForCash = save.error instanceof ApiError && save.error.code === "NEGATIVE_CASH" ? save.error : null;
   const shortfall = estimate.data ? estimate.data.cashShortfall : (refusedForCash?.details.shortfall ?? null);
+  const impacts = estimate.data?.allocationImpacts ?? [];
   const shortfallCurrency = estimate.data?.cashCurrency ?? refusedForCash?.details.currency ?? "";
 
   return (
@@ -254,6 +278,7 @@ export function TransactionForm({
                 <button type="button" className="link" onClick={() => {
                     setInstrument(null);
                     setTypedPrice(null);
+                    setReductions({});
                   }}>
                   바꾸기
                 </button>
@@ -368,6 +393,15 @@ export function TransactionForm({
             `현금 ${formatDecimal(preview.data.resultingCash)} ${preview.data.cashCurrency ?? ""}`}
         </p>
       )}
+      {impacts.map((impact) => (
+        <AllocationReductions
+          key={impact.assetSlotId}
+          impact={impact}
+          assetLabel={impact.kind === "CASH" ? `현금 (${estimate.data?.cashCurrency ?? ""})` : (instrument?.name ?? "종목")}
+          values={reductions}
+          onChange={(allocationId, value) => setReductions((current) => ({ ...current, [allocationId]: value }))}
+        />
+      ))}
       {shortfall !== null && (
         <div className="form-error" role="alert">
           <p>현금이 {formatDecimal(shortfall)} {shortfallCurrency} 부족해 저장할 수 없습니다.</p>

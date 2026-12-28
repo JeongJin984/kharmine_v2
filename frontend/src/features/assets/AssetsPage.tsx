@@ -88,6 +88,7 @@ export function AssetsPage() {
           >
             <option value="">전체</option>
             <option value="ALLOCATED">배정됨</option>
+            <option value="PARTIAL">일부만 배정</option>
             <option value="UNALLOCATED">미배정</option>
           </select>
         </div>

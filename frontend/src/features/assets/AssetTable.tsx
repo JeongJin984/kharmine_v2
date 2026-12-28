@@ -6,6 +6,19 @@ export function assetName(item: Pick<AssetItem, "kind" | "instrumentName" | "sym
   return item.kind === "CASH" ? `현금 (${item.currency})` : `${item.instrumentName ?? ""} (${item.symbol ?? ""})`;
 }
 
+/** 배정: 전량이면 포트폴리오 이름만, 나눴으면 몫과 남은 미배정 수량까지. */
+export function allocationText(item: Pick<AssetItem, "allocations" | "allocationStatus" | "unallocatedQuantity">): string {
+  if (item.allocations.length === 0) {
+    return "미배정";
+  }
+  const parts = item.allocations.map((allocation) =>
+    allocation.quantity === null ? allocation.portfolioName : `${allocation.portfolioName} ${formatDecimal(allocation.quantity)}`);
+  if (item.allocationStatus === "PARTIAL") {
+    parts.push(`미배정 ${formatDecimal(item.unallocatedQuantity)}`);
+  }
+  return parts.join(", ");
+}
+
 /** 평가 요약. 총액이 없으면 0이 아니라 "계산 불가"와 아는 금액만 보여 준다(INV-06·07). */
 export function SummaryLine({ label, summary }: { label: string; summary: AssetSummary }) {
   return (
@@ -68,7 +81,7 @@ export function AssetTable({ items, showAccount }: { items: AssetItem[]; showAcc
                 {item.kind === "SECURITY" && ` · ${FRESHNESS_LABEL[item.freshness]}`}
                 {item.priceSource === "MOCK" && " · 데모"}
               </td>
-              <td>{item.portfolioName ?? "미배정"}</td>
+              <td>{allocationText(item)}</td>
               <td>{item.lastEntryDate ?? "–"}</td>
             </tr>
           ))}

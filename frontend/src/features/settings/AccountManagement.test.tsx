@@ -43,7 +43,7 @@ function base(call: RecordedCall): Response | undefined {
     return ok({ items: [ACCOUNT], nextCursor: null });
   }
   if (call.path.startsWith("/assets")) {
-    const item = { assetSlotId: "s-1", accountId: "a-1", accountName: "계좌1", institutionLabel: "가상증권", kind: "SECURITY", instrumentId: "i-u", symbol: "KHUS", instrumentName: "가상종목 US", market: "XNAS", currency: "USD", quantity: "1", averageCost: null, price: null, priceAsOf: null, fxRate: null, valueKrw: null, calculationStatus: "INCOMPLETE", freshness: "MISSING", priceSource: null, lastEntryDate: null, allocationId: null, portfolioId: null, portfolioName: null };
+    const item = { assetSlotId: "s-1", accountId: "a-1", accountName: "계좌1", institutionLabel: "가상증권", kind: "SECURITY", instrumentId: "i-u", symbol: "KHUS", instrumentName: "가상종목 US", market: "XNAS", currency: "USD", quantity: "1", averageCost: null, price: null, priceAsOf: null, fxRate: null, valueKrw: null, calculationStatus: "INCOMPLETE", freshness: "MISSING", priceSource: null, lastEntryDate: null, allocationStatus: "UNALLOCATED", unallocatedQuantity: "1", allocations: [] };
     return ok({ view: "ACCOUNT", valuedAt: "2026-12-10T01:00:00Z", items: [item], instruments: [], filteredSubtotal: SUMMARY, unfilteredSummary: SUMMARY });
   }
   if (call.path.startsWith("/transactions?")) {
@@ -62,7 +62,7 @@ afterEach(() => {
 
 describe("계좌 상세 보유 (S14)", () => {
   it("수량이 0인 자산은 보이지 않고, 마이너스 현금은 보인다", async () => {
-    const item = { assetSlotId: "s-1", accountId: "a-1", accountName: "계좌1", institutionLabel: null, kind: "SECURITY", instrumentId: "i-1", symbol: "KHX", instrumentName: "보유종목", market: "XKRX", currency: "KRW", quantity: "0.5000000000", averageCost: null, price: null, priceAsOf: null, fxRate: null, valueKrw: null, calculationStatus: "INCOMPLETE", freshness: "MISSING", priceSource: null, lastEntryDate: null, allocationId: null, portfolioId: null, portfolioName: null };
+    const item = { assetSlotId: "s-1", accountId: "a-1", accountName: "계좌1", institutionLabel: null, kind: "SECURITY", instrumentId: "i-1", symbol: "KHX", instrumentName: "보유종목", market: "XKRX", currency: "KRW", quantity: "0.5000000000", averageCost: null, price: null, priceAsOf: null, fxRate: null, valueKrw: null, calculationStatus: "INCOMPLETE", freshness: "MISSING", priceSource: null, lastEntryDate: null, allocationStatus: "UNALLOCATED", unallocatedQuantity: "1", allocations: [] };
     const items = [
       item,
       { ...item, assetSlotId: "s-2", instrumentName: "다판종목", quantity: "0.0000000000" },

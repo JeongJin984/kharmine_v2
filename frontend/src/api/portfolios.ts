@@ -99,6 +99,8 @@ export interface Allocation {
   symbol: string | null;
   name: string | null;
   currency: string | null;
+  /** null이면 전량 배정. */
+  quantity: string | null;
   validFrom: string;
   validTo: string | null;
   version: number;
@@ -250,18 +252,20 @@ export async function listAllocations(portfolioId: string, activeOnly: boolean):
   return (await apiFetch<Page<Allocation>>(`/portfolios/${portfolioId}/allocations?active=${activeOnly}`)).items;
 }
 
-export async function allocateSlots(portfolioId: string, assetSlotIds: string[]): Promise<Allocation[]> {
-  const page = await apiSend<Page<Allocation>>("POST", `/portfolios/${portfolioId}/allocations`, { assetSlotIds }, {
+/** quantity가 없으면 전량. */
+export async function allocateSlots(portfolioId: string, shares: { assetSlotId: string; quantity?: string }[]): Promise<Allocation[]> {
+  const page = await apiSend<Page<Allocation>>("POST", `/portfolios/${portfolioId}/allocations`, { shares }, {
     "Idempotency-Key": idempotencyKey(),
   });
   return page.items;
 }
 
-export function moveAllocation(
+/** 셋 중 하나: 다른 포트폴리오로 이동, 수량 변경, 전량으로 변경. */
+export function changeAllocation(
   allocation: { allocationId: string; version: number },
-  portfolioId: string,
+  change: { portfolioId: string } | { quantity: string } | { whole: true },
 ): Promise<Allocation> {
-  return apiSend("PATCH", `/allocations/${allocation.allocationId}`, { portfolioId }, {
+  return apiSend("PATCH", `/allocations/${allocation.allocationId}`, change, {
     "Content-Type": MERGE_PATCH,
     "If-Match": `"v${allocation.version}"`,
     "Idempotency-Key": idempotencyKey(),

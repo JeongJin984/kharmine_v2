@@ -48,6 +48,8 @@ export interface TransactionInput {
   affectsCash?: boolean;
   /** 새 매수에서 현금이 모자라면 모자란 만큼 입금을 함께 기록한다. */
   depositShortfall?: boolean;
+  /** 나눠 배정한 자산이 줄 때 어느 배정에서 얼마를 줄일지. */
+  allocationReductions?: { allocationId: string; quantity: string }[];
   adjustmentTarget?: string;
   note?: string;
 }
@@ -101,10 +103,21 @@ export interface AssetItem {
   freshness: Freshness;
   priceSource: PriceSource | null;
   lastEntryDate: string | null;
-  /** 활성 배정. 미배정이면 모두 null. */
-  allocationId: string | null;
-  portfolioId: string | null;
-  portfolioName: string | null;
+  allocationStatus: AllocationStatus;
+  /** 어느 포트폴리오에도 배정하지 않은 수량·금액. */
+  unallocatedQuantity: string;
+  /** 활성 배정. 미배정이면 비어 있다. */
+  allocations: AssetAllocation[];
+}
+
+export type AllocationStatus = "ALLOCATED" | "PARTIAL" | "UNALLOCATED";
+
+export interface AssetAllocation {
+  allocationId: string;
+  portfolioId: string;
+  portfolioName: string;
+  /** null이면 전량 배정. */
+  quantity: string | null;
 }
 
 export interface AssetSummary {
@@ -164,6 +177,17 @@ export interface TransactionPreview {
   cashCurrency: string | null;
   tradeAmount: string | null;
   cashShortfall: string | null;
+  allocationImpacts: AllocationImpact[];
+}
+
+/** 거래로 줄어드는, 나눠 배정된 자산. remainingReduction이 0이어야 저장할 수 있다. */
+export interface AllocationImpact {
+  assetSlotId: string;
+  kind: "SECURITY" | "CASH";
+  unallocatedQuantity: string;
+  decrease: string;
+  remainingReduction: string;
+  allocations: (AssetAllocation & { quantity: string })[];
 }
 
 export interface Refresh {
@@ -222,7 +246,7 @@ export interface AssetFilter {
   market?: string;
   currency?: string;
   instrumentId?: string;
-  allocationStatus?: "ALLOCATED" | "UNALLOCATED";
+  allocationStatus?: AllocationStatus;
 }
 
 export function fetchAssets(params: { view?: "ACCOUNT" | "INSTRUMENT" } & AssetFilter = {}): Promise<Assets> {

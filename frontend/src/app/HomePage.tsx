@@ -152,7 +152,8 @@ function canCheck(p: Portfolio) {
 
 function Metrics({ assets, portfolios, count }: { assets: Assets; portfolios?: Portfolio[]; count?: number }) {
   const { items, unfilteredSummary: summary } = assets;
-  const assigned = items.filter((item) => item.portfolioId).length;
+  const assigned = items.filter((item) => item.allocationStatus === "ALLOCATED").length;
+  const partial = items.filter((item) => item.allocationStatus === "PARTIAL").length;
   const securities = items.filter((item) => item.kind === "SECURITY");
   const fresh = securities.filter((item) => item.freshness === "FRESH").length;
   const checked = portfolios?.filter(canCheck);
@@ -169,7 +170,7 @@ function Metrics({ assets, portfolios, count }: { assets: Assets; portfolios?: P
       <div className="metric">
         배정 자산
         <strong>{assigned} <small>/ {items.length}개</small></strong>
-        <span>미배정 {items.length - assigned}개</span>
+        <span>미배정 {items.length - assigned - partial}개{partial > 0 && ` · 일부 배정 ${partial}개`}</span>
         {items.length > 0 && <progress aria-label="자산 배정" value={assigned} max={items.length} />}
       </div>
       <div className="metric">

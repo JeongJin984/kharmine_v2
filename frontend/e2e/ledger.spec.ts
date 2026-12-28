@@ -27,8 +27,15 @@ test("record trades in an account and see them valued with demo prices", async (
   await page.getByLabel("유형").selectOption("BUY");
   await page.getByLabel("종목 (코드나 이름으로 검색)").fill("KHX");
   await page.getByRole("button", { name: /가상종목 X/ }).click();
+  // 단가는 워커가 받은 현재가로 채워지고, 수량을 넣으면 거래 대금이 나온다.
+  await expect(page.getByLabel("단가")).toHaveValue("50000", { timeout: 15_000 });
+  await page.getByLabel("수량").fill("30");
+  await expect(page.getByText("현금이 500,000 KRW 부족해")).toBeVisible();
+  await expect(page.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("shortfall.png"), fullPage: true });
   await page.getByLabel("수량").fill("10");
-  await page.getByLabel("단가").fill("50000");
+  await expect(page.getByText("현금이 500,000 KRW 부족해")).toBeHidden();
+  await expect(page.getByText("500,000 KRW", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "결과 미리보기" }).click();
   await expect(page.getByText("저장하면: 보유 수량 10, 현금 500,000 KRW")).toBeVisible();
   await page.getByRole("button", { name: "저장", exact: true }).click();

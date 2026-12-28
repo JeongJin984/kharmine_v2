@@ -46,6 +46,8 @@ export interface TransactionInput {
   taxAmount?: string;
   cashAmount?: string;
   affectsCash?: boolean;
+  /** 새 매수에서 현금이 모자라면 모자란 만큼 입금을 함께 기록한다. */
+  depositShortfall?: boolean;
   adjustmentTarget?: string;
   note?: string;
 }
@@ -145,7 +147,24 @@ export interface MarketStatus {
   refreshButtonCooldownSeconds: number;
 }
 
-export type RefreshScope = "DASHBOARD" | "ASSETS" | "ACCOUNT" | "PORTFOLIO";
+export type RefreshScope = "DASHBOARD" | "ASSETS" | "ACCOUNT" | "PORTFOLIO" | "INSTRUMENT";
+
+export interface InstrumentQuote {
+  instrumentId: string;
+  currency: string;
+  price: string | null;
+  priceAsOf: string | null;
+  freshness: Freshness;
+  priceSource: PriceSource | null;
+}
+
+export interface TransactionPreview {
+  resultingQuantity: string | null;
+  resultingCash: string | null;
+  cashCurrency: string | null;
+  tradeAmount: string | null;
+  cashShortfall: string | null;
+}
 
 export interface Refresh {
   refreshId: string;
@@ -234,9 +253,7 @@ export function fetchTransactions(params: TransactionFilter & { cursor?: string 
   return apiFetch<Page<Transaction>>(`/transactions?${query.toString()}`);
 }
 
-export function previewTransaction(
-  input: TransactionInput,
-): Promise<{ resultingQuantity: string | null; resultingCash: string | null; cashCurrency: string | null }> {
+export function previewTransaction(input: TransactionInput): Promise<TransactionPreview> {
   return apiSend("POST", "/transactions/previews", input);
 }
 
@@ -273,4 +290,25 @@ export function requestRefresh(scope: RefreshScope, trigger: "PAGE_OPEN" | "BUTT
 
 export function fetchRefresh(refreshId: string): Promise<Refresh> {
   return apiFetch<Refresh>(`/market-data/refreshes/${refreshId}`);
+}
+
+const QUOTE_POLL_MS = 700;
+const QUOTE_WAIT_MS = 10_000;
+
+/**
+ * 고른 종목 하나의 현재가. 갱신을 요청하고(워커가 받는다) 끝나면 저장된 가격을 읽는다.
+ * 갱신이 안 되거나 늦어도 저장된 마지막 가격은 돌려준다.
+ */
+export async function fetchCurrentPrice(instrumentId: string): Promise<InstrumentQuote> {
+  try {
+    let refresh = await requestRefresh("INSTRUMENT", "PAGE_OPEN", instrumentId);
+    const deadline = Date.now() + QUOTE_WAIT_MS;
+    while ((refresh.status === "QUEUED" || refresh.status === "RUNNING") && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, QUOTE_POLL_MS));
+      refresh = await fetchRefresh(refresh.refreshId);
+    }
+  } catch {
+    // 갱신 요청이 거부되거나 실패해도 아래에서 마지막 가격을 읽는다.
+  }
+  return apiFetch<InstrumentQuote>(`/instruments/${instrumentId}/quote`);
 }

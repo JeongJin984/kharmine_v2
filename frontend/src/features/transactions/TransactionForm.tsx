@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import {
   type EntryType,
@@ -7,11 +7,13 @@ import {
   type Transaction,
   type TransactionInput,
   correctTransaction,
+  fetchCurrentPrice,
   previewTransaction,
   recordTransaction,
   searchInstruments,
 } from "../../api/ledger";
-import { ENTRY_TYPE_LABEL, formatDecimal } from "../../shared/format";
+import { ApiError } from "../../api/client";
+import { ENTRY_TYPE_LABEL, formatDateTime, formatDecimal } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 
 const TYPES: EntryType[] = [
@@ -53,6 +55,19 @@ function today(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 }
 
+/** 입력을 멈춘 뒤의 값. 글자마다 서버에 묻지 않게 한다. */
+function useSettled(value: string): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), 400);
+    return () => window.clearTimeout(timer);
+  }, [value]);
+  return settled;
+}
+
+/** 저장 방식: 그대로 / 모자란 현금을 입금으로 함께 기록 / 현금 반영 없이. */
+type SaveMode = "AS_IS" | "DEPOSIT" | "NO_CASH";
+
 /**
  * S14 거래 입력: 유형 선택 → 유형별 입력란 → 결과 미리보기 → 저장.
  * 미리보기와 검증은 서버가 한다. 숫자는 글자 그대로 보낸다.
@@ -78,7 +93,8 @@ export function TransactionForm({
   const [instrument, setInstrument] = useState<PickedInstrument | null>(editing ? pickedFrom(editing) : null);
   const [currency, setCurrency] = useState(editing?.currency ?? "KRW");
   const [quantity, setQuantity] = useState(plain(editing?.quantity));
-  const [unitPrice, setUnitPrice] = useState(plain(editing?.unitPrice));
+  // null이면 사용자가 아직 손대지 않은 것이다. 그때만 현재가를 자동으로 채운다.
+  const [typedPrice, setTypedPrice] = useState<string | null>(editing ? plain(editing.unitPrice) : null);
   const [feeAmount, setFeeAmount] = useState(plain(editing?.feeAmount));
   const [taxAmount, setTaxAmount] = useState(plain(editing?.taxAmount));
   const [cashAmount, setCashAmount] = useState(plain(editing?.cashAmount));
@@ -93,7 +109,22 @@ export function TransactionForm({
     enabled: needsInstrument && instrument === null && instrumentQuery.trim().length >= 1,
   });
 
-  function input(): TransactionInput {
+  const needsPrice = NEEDS_QUANTITY.includes(entryType);
+  const quote = useQuery({
+    queryKey: ["quote", instrument?.id],
+    queryFn: () => fetchCurrentPrice(instrument?.id ?? ""),
+    enabled: needsPrice && instrument !== null,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const currentPrice = quote.data?.price ?? null;
+  // 오늘 한 매수·매도에만 자동으로 채운다. 지난 거래의 체결가나 평균 단가는 현재가와 다르다.
+  const autoFills =
+    (entryType === "BUY" || entryType === "SELL") && tradeDate === today() && quote.data?.freshness === "FRESH";
+  const unitPrice = typedPrice ?? (autoFills ? plain(currentPrice) : "");
+
+  function input(mode: SaveMode = "AS_IS"): TransactionInput {
     const body: TransactionInput = {
       accountId,
       entryType,
@@ -120,6 +151,11 @@ export function TransactionForm({
         // 정정할 때 현금 반영 여부는 원래 거래를 따른다(계좌 기본값이 그 뒤에 바뀌었을 수 있다).
         body.affectsCash = editing.affectsCash;
       }
+      if (mode === "NO_CASH") {
+        body.affectsCash = false;
+      } else if (mode === "DEPOSIT") {
+        body.depositShortfall = true;
+      }
     }
     if (NEEDS_CASH_AMOUNT.includes(entryType)) {
       body.cashAmount = cashAmount.trim();
@@ -134,11 +170,25 @@ export function TransactionForm({
   }
 
   const preview = useMutation({ mutationFn: () => previewTransaction(input()) });
+  // 수량과 단가가 있으면 금액과 모자란 현금을 서버가 계산한다. 정정은 미리보기를 지원하지 않는다.
+  const estimateInput = useSettled(
+    !editing && needsPrice && instrument !== null && quantity.trim() !== "" && unitPrice.trim() !== ""
+      ? JSON.stringify(input()) : "",
+  );
+  const estimate = useQuery({
+    queryKey: ["transaction-estimate", estimateInput],
+    queryFn: () => previewTransaction(JSON.parse(estimateInput) as TransactionInput),
+    enabled: estimateInput !== "",
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
   const save = useMutation({
-    mutationFn: () => (editing ? correctTransaction(editing, input()) : recordTransaction(input())),
+    mutationFn: (mode: SaveMode) =>
+      editing ? correctTransaction(editing, input(mode)) : recordTransaction(input(mode)),
     onSuccess: () => {
       setQuantity("");
-      setUnitPrice("");
+      setTypedPrice(editing ? "" : null);
       setFeeAmount("");
       setTaxAmount("");
       setCashAmount("");
@@ -151,7 +201,7 @@ export function TransactionForm({
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    save.mutate();
+    save.mutate("AS_IS");
   }
 
   function changeType(next: EntryType) {
@@ -162,6 +212,9 @@ export function TransactionForm({
 
   const missingInstrument = needsInstrument && instrument === null;
   const error = save.isError ? save.error : preview.isError ? preview.error : null;
+  const refusedForCash = save.error instanceof ApiError && save.error.code === "NEGATIVE_CASH" ? save.error : null;
+  const shortfall = estimate.data ? estimate.data.cashShortfall : (refusedForCash?.details.shortfall ?? null);
+  const shortfallCurrency = estimate.data?.cashCurrency ?? refusedForCash?.details.currency ?? "";
 
   return (
     <form onSubmit={onSubmit} noValidate className="card" aria-label={editing ? "거래 정정" : "거래 입력"}>
@@ -198,7 +251,10 @@ export function TransactionForm({
             {instrument ? (
               <p className="picked">
                 {instrument.name} ({[instrument.symbol, instrument.market, instrument.currency].filter(Boolean).join(", ")}){" "}
-                <button type="button" className="link" onClick={() => setInstrument(null)}>
+                <button type="button" className="link" onClick={() => {
+                    setInstrument(null);
+                    setTypedPrice(null);
+                  }}>
                   바꾸기
                 </button>
               </p>
@@ -244,7 +300,21 @@ export function TransactionForm({
             </div>
             <div>
               <label htmlFor={`${id}-price`}>{entryType === "OPENING_POSITION" ? "평균 단가 (선택)" : "단가"}</label>
-              <input id={`${id}-price`} inputMode="decimal" value={unitPrice} onChange={(event) => setUnitPrice(event.target.value)} />
+              <input id={`${id}-price`} inputMode="decimal" value={unitPrice} onChange={(event) => setTypedPrice(event.target.value)} />
+              {instrument && (
+                <p className="hint">
+                  {quote.isPending ? "현재가를 받는 중…" : currentPrice === null ? "현재가를 받지 못했습니다. 직접 입력해 주세요." : (
+                    <>
+                      현재가 {formatDecimal(currentPrice)} {quote.data?.currency}
+                      {quote.data?.priceSource === "MOCK" && " · 데모"}
+                      {quote.data?.freshness === "STALE" && " · 오래된 시세"} ({formatDateTime(quote.data?.priceAsOf)}){" "}
+                      <button type="button" className="link" onClick={() => setTypedPrice(plain(currentPrice))}>
+                        현재가로 채우기
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
           </>
         )}
@@ -283,6 +353,12 @@ export function TransactionForm({
         </div>
       </div>
 
+      {estimateInput !== "" && estimate.data?.tradeAmount && instrument && (
+        <p className="summary-line">
+          거래 대금 <strong>{formatDecimal(estimate.data.tradeAmount)} {instrument.currency}</strong>{" "}
+          <span className="muted">수량 × 단가{(entryType === "BUY" || entryType === "SELL") && ", 수수료·세금 제외"}</span>
+        </p>
+      )}
       {preview.data && (
         <p className="form-info" role="status">
           저장하면:{" "}
@@ -292,7 +368,26 @@ export function TransactionForm({
             `현금 ${formatDecimal(preview.data.resultingCash)} ${preview.data.cashCurrency ?? ""}`}
         </p>
       )}
-      {error !== null && (
+      {shortfall !== null && (
+        <div className="form-error" role="alert">
+          <p>현금이 {formatDecimal(shortfall)} {shortfallCurrency} 부족해 저장할 수 없습니다.</p>
+          {entryType === "BUY" ? (
+            <div className="actions">
+              {!editing && (
+                <button type="button" className="secondary" disabled={save.isPending} onClick={() => save.mutate("DEPOSIT")}>
+                  부족한 만큼 입금으로 기록하고 저장
+                </button>
+              )}
+              <button type="button" className="secondary" disabled={save.isPending} onClick={() => save.mutate("NO_CASH")}>
+                현금 반영 없이 저장
+              </button>
+            </div>
+          ) : (
+            <p>빠진 입금이 있으면 먼저 기록해 주세요.</p>
+          )}
+        </div>
+      )}
+      {error !== null && !(refusedForCash && shortfall !== null) && (
         <p className="form-error" role="alert">
           {errorMessage(error)}
         </p>

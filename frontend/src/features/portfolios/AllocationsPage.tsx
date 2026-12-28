@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { type AssetAllocation, type AssetItem, fetchAssets } from "../../api/ledger";
@@ -7,7 +7,9 @@ import { type Allocation, type PortfolioDetail, allocateSlots, changeAllocation,
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { CALCULATION_LABEL, formatDateTime, formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
-import { allocationText } from "../assets/AssetTable";
+import { KindRow, allocationText, securitiesFirst } from "../assets/AssetTable";
+import { AddInstrument } from "./AddInstrument";
+import { type ShareTarget, type Shortage, ShortageDialog, setShare, shortageFrom } from "./ShortageDialog";
 import { PortfolioShell } from "./PortfolioShell";
 
 function slotLabel(asset: AssetItem): string {
@@ -16,6 +18,18 @@ function slotLabel(asset: AssetItem): string {
 
 function assetValue(asset: AssetItem): string {
   return asset.valueKrw === null ? CALCULATION_LABEL[asset.calculationStatus] : formatKrw(asset.valueKrw);
+}
+
+function shareTarget(asset: AssetItem): ShareTarget {
+  return {
+    accountId: asset.accountId,
+    accountName: asset.accountName,
+    instrument: asset.instrumentId === null
+      ? null
+      : { id: asset.instrumentId, name: asset.instrumentName ?? "종목", symbol: asset.symbol, currency: asset.currency },
+    currency: asset.currency,
+    assetSlotId: asset.assetSlotId,
+  };
 }
 
 /** 이 포트폴리오 몫의 평가액(서버가 계산한 값). */
@@ -44,6 +58,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [moving, setMoving] = useState<{ asset: AssetItem; allocation: AssetAllocation } | null>(null);
   const [resizing, setResizing] = useState<{ allocationId: string; quantity: string } | null>(null);
+  const [shortage, setShortage] = useState<Shortage | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
   const assets = useQuery({ queryKey: [...PRICED_DATA_KEY, "assets", "allocation"], queryFn: () => fetchAssets({ view: "ACCOUNT" }) });
@@ -68,12 +83,29 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
       })),
     onSuccess: refresh,
     // 입력한 수량은 남겨 두고 목록만 새로 읽는다.
-    onError: () => queryClient.invalidateQueries({ queryKey: PRICED_DATA_KEY }),
+    onError: (error) => {
+      // 보유가 모자란 자산이면 매수·입금으로 채울지 묻는다. 나머지 선택은 남겨 둔다.
+      const asset = items.find((item) => error instanceof ApiError && item.assetSlotId === error.details.assetSlotId);
+      setShortage(asset ? shortageFrom(error, shareTarget(asset), quantities[asset.assetSlotId]?.trim() ?? "") : null);
+      return queryClient.invalidateQueries({ queryKey: PRICED_DATA_KEY });
+    },
   });
   const resize = useMutation({
-    mutationFn: ({ allocation, change }: { allocation: Allocation; change: { quantity: string } | { whole: true } }) =>
-      changeAllocation(allocation, change),
-    onSuccess: refresh,
+    mutationFn: async ({ asset, allocation, change }: {
+      asset: AssetItem; allocation: Allocation; change: { quantity: string } | { whole: true } }) => {
+      if ("quantity" in change) {
+        return setShare(portfolioId, shareTarget(asset), change.quantity);
+      }
+      await changeAllocation(allocation, change);
+      return null;
+    },
+    onSuccess: async (missing) => {
+      if (missing) {
+        setShortage(missing);
+      } else {
+        await refresh();
+      }
+    },
   });
   const release = useMutation({ mutationFn: endAllocation, onSuccess: refresh });
   const move = useMutation({
@@ -90,7 +122,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
     onSuccess: refresh,
   });
 
-  const items = assets.data?.items ?? [];
+  const items = securitiesFirst(assets.data?.items ?? []);
   const isHere = (allocation: AssetAllocation) => allocation.portfolioId === portfolioId;
   const mine = items.filter((asset) => asset.allocations.some(isHere));
   const others = items.filter((asset) => !asset.allocations.some(isHere));
@@ -110,7 +142,8 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
     <>
       <p className="form-info">
         자산을 <strong>전량</strong> 배정하거나 <strong>수량·금액을 정해</strong> 여러 포트폴리오에 나눌 수 있습니다. 전량 배정은 더 산 수량도
-        자동으로 포함하고, 나눠 배정한 자산을 더 사면 그만큼 미배정으로 남습니다. 배정은 거래 기록을 바꾸지 않습니다.
+        자동으로 포함하고, 나눠 배정한 자산을 더 사면 그만큼 미배정으로 남습니다. 보유보다 많이 넣으면 모자란 만큼 매수나 입금으로 기록할지
+        묻고, 동의할 때만 거래 기록이 생깁니다.
       </p>
       {assets.isPending && <p role="status">불러오는 중…</p>}
       {assets.isError && (
@@ -123,7 +156,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
       )}
       {[allocate, release, move, resize].map(
         (mutation, index) =>
-          mutation.isError && (
+          mutation.isError && shortage === null && (
             <p key={index} className="form-error" role="alert">
               {errorMessage(mutation.error)}
             </p>
@@ -153,8 +186,10 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                   </tr>
                 </thead>
                 <tbody>
-                  {others.map((asset) => (
-                    <tr key={asset.assetSlotId}>
+                  {others.map((asset, index) => (
+                    <Fragment key={asset.assetSlotId}>
+                    <KindRow items={others} index={index} columns={6} />
+                    <tr>
                       <td>
                         {asset.allocationStatus !== "ALLOCATED" && (
                           <input
@@ -191,6 +226,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                         )}
                       </td>
                     </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -203,6 +239,25 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
             <span className="hint">수량을 비워 두면 전량을 배정합니다.</span>
           </div>
         </section>
+      )}
+
+      {!readOnly && <AddInstrument detail={detail} />}
+
+      {shortage && (
+        <ShortageDialog
+          shortage={shortage}
+          portfolio={{ id: portfolioId, name: detail.portfolio.name }}
+          onSaved={async () => {
+            const rest = selected.filter((slotId) => slotId !== shortage.target.assetSlotId);
+            const kept = quantities;
+            setShortage(null);
+            allocate.reset();
+            await refresh();
+            setSelected(rest);
+            setQuantities(kept);
+          }}
+          onClose={() => setShortage(null)}
+        />
       )}
 
       {moving && (
@@ -245,10 +300,12 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                 </tr>
               </thead>
               <tbody>
-                {mine.map((asset) => {
+                {mine.map((asset, index) => {
                   const allocation = mineBySlot.get(asset.assetSlotId);
                   return (
-                    <tr key={asset.assetSlotId}>
+                    <Fragment key={asset.assetSlotId}>
+                    <KindRow items={mine} index={index} columns={5} />
+                    <tr>
                       <td>{slotLabel(asset)}</td>
                       <td>{asset.accountName}</td>
                       <td className="num">
@@ -261,7 +318,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                             className="actions"
                             onSubmit={(event) => {
                               event.preventDefault();
-                              resize.mutate({ allocation, change: { quantity: resizing.quantity.trim() } });
+                              resize.mutate({ asset, allocation, change: { quantity: resizing.quantity.trim() } });
                             }}
                           >
                             <input
@@ -279,7 +336,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                                 type="button"
                                 className="secondary"
                                 disabled={resize.isPending}
-                                onClick={() => resize.mutate({ allocation, change: { whole: true } })}
+                                onClick={() => resize.mutate({ asset, allocation, change: { whole: true } })}
                               >
                                 전량으로
                               </button>
@@ -311,6 +368,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                         )}
                       </td>
                     </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>

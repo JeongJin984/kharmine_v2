@@ -30,11 +30,13 @@ test("split one holding across two portfolios and choose which share a sale redu
   const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
   await expect(mine).toContainText("1,500,000원", { timeout: 30_000 });
 
-  // 남은 수량보다 많이 바꿀 수 없다. 40까지는 된다.
+  // 남은 수량보다 많으면 모자란 만큼 살지 묻는다. 취소하면 그대로고, 40까지는 그냥 된다.
   await mine.getByRole("button", { name: "수량 변경" }).click();
   await mine.getByLabel(/새 배정 수량/).fill("41");
   await mine.getByRole("button", { name: "저장" }).click();
-  await expect(page.getByRole("alert")).toContainText("남은 수량보다 많이 배정할 수 없습니다");
+  await expect(page.getByRole("dialog")).toContainText("1주가 부족합니다");
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+  await expect(mine).toContainText("30 / 100");
   await mine.getByLabel(/새 배정 수량/).fill("40");
   await mine.getByRole("button", { name: "저장" }).click();
   await expect(mine).toContainText("40 / 100");

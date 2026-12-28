@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, Fragment, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { listAccounts } from "../../api/ledger";
 import {
@@ -22,6 +22,8 @@ import {
   formatPct,
 } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
+import { KindRow, securitiesFirst } from "../assets/AssetTable";
+import { AddInstrument } from "./AddInstrument";
 import { PortfolioShell, usePortfolio } from "./PortfolioShell";
 
 /** 항목 이름: 종목이면 "이름 (심볼)", 현금이면 "현금 (통화)". 서버가 주는 목표 항목 이름과 같은 모양이다. */
@@ -48,6 +50,7 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
   const filtered = usePortfolio(portfolioId, accountId || undefined);
   // 계좌 필터는 목록만 바꾼다. 총액·비중은 필터와 무관하게 전체 기준이다.
   const shown = accountId && filtered.data ? filtered.data : detail;
+  const rows = securitiesFirst(shown.items);
   const { portfolio } = detail;
   const valuation = portfolio.valuation;
   const accountIds = new Set(detail.holdings.map((holding) => holding.accountId));
@@ -116,6 +119,8 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
         {shown.partialView && <span className="hint">일부 구성 자산만 표시 중 (비중은 전체 기준)</span>}
       </div>
 
+      {portfolio.status !== "ARCHIVED" && <AddInstrument detail={detail} />}
+
       {shown.items.length === 0 ? (
         <p className="empty">
           배정된 자산이 없습니다. <Link to={`/portfolios/${portfolioId}/allocations`}>자산 배정하기</Link>
@@ -146,8 +151,10 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
               </tr>
             </thead>
             <tbody>
-              {shown.items.map((item) => (
-                <tr key={item.key}>
+              {rows.map((item, index) => (
+                <Fragment key={item.key}>
+                <KindRow items={rows} index={index} columns={7} />
+                <tr>
                   <th scope="row">{itemLabel(item)}</th>
                   <td className="num">{formatKrw(item.valueKrw)}</td>
                   <td className="num">{formatPct(item.targetWeightPct)}</td>
@@ -158,6 +165,7 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
                   <td className="num">{item.tolerancePp === null ? "–" : `±${formatPct(item.tolerancePp)}%p`}</td>
                   <td>{portfolio.currentPlan ? DRIFT_LABEL[item.driftState] : "계획 없음"}</td>
                 </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

@@ -50,6 +50,11 @@ export interface TransactionInput {
   depositShortfall?: boolean;
   /** 나눠 배정한 자산이 줄 때 어느 배정에서 얼마를 줄일지. */
   allocationReductions?: { allocationId: string; quantity: string }[];
+  /** 매수·입금한 만큼을 바로 담을 포트폴리오. portfolioQuantity를 주면 몫을 그 수량으로 맞춘다. */
+  portfolioId?: string;
+  portfolioQuantity?: string;
+  /** 다른 포트폴리오의 전량 배정을 지금 수량으로 고정하는 데 동의했는지. */
+  fixWholeAllocation?: boolean;
   adjustmentTarget?: string;
   note?: string;
 }
@@ -177,6 +182,10 @@ export interface TransactionPreview {
   cashCurrency: string | null;
   tradeAmount: string | null;
   cashShortfall: string | null;
+  /** 외화가 필요할 때만. 환율을 아직 받지 못했으면 null. */
+  cashNeededKrw: string | null;
+  fxRate: string | null;
+  fxRateAsOf: string | null;
   allocationImpacts: AllocationImpact[];
 }
 

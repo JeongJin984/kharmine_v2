@@ -480,3 +480,6 @@ td a { font-weight: 600; }
 .spinner { width: 32px; height: 32px; border: 3px solid var(--line); border-top-color: var(--accent, #0b7a6f); border-radius: 50%; animation: import-spin 0.9s linear infinite; }
 @keyframes import-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+/* 종목과 통화(현금)를 나누는 줄 */
+.kind-row th { background: #f2f4f6; font-size: 13px; text-align: left; }

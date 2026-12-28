@@ -1,0 +1,93 @@
+import { expect, test } from "@playwright/test";
+import { signUpAndLogIn } from "./helpers";
+
+// 포트폴리오에서 종목을 추가하고, 모자란 만큼 매수·입금으로 기록할지 확인한 뒤 담는다 (S07·S08, AT-89~91).
+test("add instruments from the portfolio, agreeing to record the missing purchase and deposit", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await signUpAndLogIn(page, request);
+  const menu = page.getByRole("navigation", { name: "주 메뉴" });
+  await menu.getByRole("link", { name: "계좌", exact: true }).click();
+  await page.getByLabel("이름 (1~40자)").fill("담을 계좌");
+  await page.getByRole("button", { name: "계좌 만들기" }).click();
+  await expect(page.getByRole("link", { name: "담을 계좌" })).toBeVisible();
+  await menu.getByRole("link", { name: "포트폴리오", exact: true }).click();
+  await expect(page.getByRole("button", { name: "새 포트폴리오" })).toBeVisible();
+  await page.getByLabel("이름", { exact: true }).fill("먼저 구성");
+  await page.getByRole("button", { name: "새 포트폴리오" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "먼저 구성" })).toBeVisible();
+
+  const add = page.getByRole("form", { name: "종목 추가" });
+  const pick = async (symbol: string, name: RegExp) => {
+    await page.getByRole("button", { name: "종목 추가" }).click();
+    await add.getByLabel(/추가할 종목/).fill(symbol);
+    await add.getByRole("button", { name }).click();
+  };
+
+  // 수량 없이 추가하면 자산은 바뀌지 않는다.
+  await pick("KHX", /가상종목 X/);
+  await add.getByRole("button", { name: "수량은 나중에" }).click();
+  const planned = page.getByRole("list", { name: "아직 보유하지 않은 종목" });
+  await expect(planned).toContainText("가상종목 X (KHX)");
+
+  // 모자란 100주를 매수로 기록할지 묻는다. 취소하면 아무것도 바뀌지 않는다.
+  await planned.getByRole("button", { name: "수량 담기" }).click();
+  await add.getByLabel("이 포트폴리오에 담을 수량").fill("100");
+  await add.getByRole("button", { name: "담기", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "자산에 추가하시겠습니까? (매수)" })).toBeVisible();
+  await expect(dialog).toContainText("100주가 부족합니다");
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(planned).toContainText("가상종목 X (KHX)");
+
+  // 단가는 현재가로 채워진다. 현금이 없으므로 입금할지 묻는다.
+  await add.getByRole("button", { name: "담기", exact: true }).click();
+  await expect(dialog.getByLabel("단가")).toHaveValue("50000", { timeout: 15_000 });
+  await expect(dialog).toContainText("현금이 5,000,000 KRW 부족합니다. 입금하시겠습니까?");
+  // 스크롤하지 않아도 입금 버튼이 보여야 한다.
+  await expect(dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" })).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath("buy.png") });
+  await dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "담았습니다" })).toBeVisible();
+  await expect(planned).toBeHidden();
+  await expect(page.getByRole("row", { name: /가상종목 X \(KHX\)/ })).toContainText("5,000,000원", { timeout: 30_000 });
+
+  // 미국 종목은 USD로 묻고 환율을 보여 준다.
+  await pick("KHUS", /Virtual US ETF/);
+  await add.getByLabel("이 포트폴리오에 담을 수량").fill("10");
+  await add.getByRole("button", { name: "담기", exact: true }).click();
+  await expect(dialog).toContainText(/현금이 [\d,.]+ USD 부족합니다/, { timeout: 15_000 });
+  await expect(dialog).toContainText(/환율 1 USD = [\d,.]+ KRW .* 약 [\d,]+원/);
+  await page.screenshot({ path: test.info().outputPath("buy-usd.png") });
+  await dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }).click();
+  await expect(page.getByRole("row", { name: /Virtual US ETF \(KHUS\)/ })).toBeVisible();
+
+  // 배정 화면에서 보유보다 많게 바꾸면 모자란 20주만 묻는다.
+  await page.getByRole("link", { name: "배정", exact: true }).click();
+  const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
+  const rowX = mine.getByRole("row", { name: /가상종목 X/ });
+  await rowX.getByRole("button", { name: "수량 변경" }).click();
+  await mine.getByLabel(/새 배정 수량/).fill("120");
+  await mine.getByRole("button", { name: "저장" }).click();
+  await expect(dialog).toContainText("20주가 부족합니다");
+  await expect(dialog.getByLabel("단가")).toHaveValue("50000", { timeout: 15_000 });
+  await dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }).click();
+  await expect(rowX).toContainText("120 / 120");
+
+  // 현금도 모자란 만큼 입금할지 묻는다.
+  await page.getByRole("checkbox", { name: /현금 \(USD\)/ }).check();
+  await page.getByLabel(/현금 \(USD\).*배정할 수량/).fill("500");
+  await page.getByRole("button", { name: "선택 슬롯 배정 (1)" }).click();
+  await expect(dialog.getByRole("heading", { name: "입금하시겠습니까?" })).toBeVisible();
+  await expect(dialog).toContainText("500 USD 부족합니다");
+  await expect(dialog).toContainText("환율 1 USD =");
+  await dialog.getByRole("button", { name: "동의하고 입금" }).click();
+  await expect(mine.getByRole("row", { name: /현금 \(USD\)/ })).toContainText("500 / 500");
+  await expect(mine.getByRole("row", { name: "통화 (현금)" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("allocations.png"), fullPage: true });
+
+  // 자산 화면은 종목과 통화를 나눠 보여 준다.
+  await menu.getByRole("link", { name: "자산", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "통화 (현금)" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "미국 달러" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("assets.png"), fullPage: true });
+});

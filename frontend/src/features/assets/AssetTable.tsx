@@ -19,6 +19,24 @@ export function allocationText(item: Pick<AssetItem, "allocations" | "allocation
   return parts.join(", ");
 }
 
+/** "USD" → "미국 달러". */
+export function currencyName(currency: string): string {
+  return new Intl.DisplayNames("ko", { type: "currency" }).of(currency) ?? currency;
+}
+
+/** 종목과 통화(현금)가 섞인 표에서 묶음이 바뀌는 자리의 제목 줄. 종목이 먼저 오게 정렬해 넘긴다. */
+export function KindRow({ items, index, columns }: { items: { kind: "SECURITY" | "CASH" }[]; index: number; columns: number }) {
+  return index > 0 && items[index - 1]?.kind === items[index]?.kind ? null : (
+    <tr className="kind-row">
+      <th scope="colgroup" colSpan={columns}>{items[index]?.kind === "CASH" ? "통화 (현금)" : "종목"}</th>
+    </tr>
+  );
+}
+
+export function securitiesFirst<T extends { kind: "SECURITY" | "CASH" }>(items: T[]): T[] {
+  return [...items.filter((item) => item.kind === "SECURITY"), ...items.filter((item) => item.kind === "CASH")];
+}
+
 /** 평가 요약. 총액이 없으면 0이 아니라 "계산 불가"와 아는 금액만 보여 준다(INV-06·07). */
 export function SummaryLine({ label, summary }: { label: string; summary: AssetSummary }) {
   return (
@@ -39,10 +57,64 @@ export function SummaryLine({ label, summary }: { label: string; summary: AssetS
   );
 }
 
+/** 종목과 통화(현금)를 나눠 보여 준다. */
 export function AssetTable({ items, showAccount }: { items: AssetItem[]; showAccount: boolean }) {
   if (items.length === 0) {
     return <p className="empty">보유 자산이 없습니다. 계좌에서 거래를 입력하면 여기에 나타납니다.</p>;
   }
+  const securities = items.filter((item) => item.kind === "SECURITY");
+  const cash = items.filter((item) => item.kind === "CASH").sort((a, b) => a.currency.localeCompare(b.currency));
+  return (
+    <>
+      {securities.length > 0 && cash.length > 0 && <h3>종목</h3>}
+      {securities.length > 0 && <SecurityTable items={securities} showAccount={showAccount} />}
+      {securities.length > 0 && cash.length > 0 && <h3>통화 (현금)</h3>}
+      {cash.length > 0 && <CashTable items={cash} showAccount={showAccount} />}
+    </>
+  );
+}
+
+function CashTable({ items, showAccount }: { items: AssetItem[]; showAccount: boolean }) {
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            {showAccount && <th scope="col">계좌</th>}
+            <th scope="col">자산</th>
+            <th scope="col">통화</th>
+            <th scope="col" className="num">금액</th>
+            <th scope="col" className="num">환율</th>
+            <th scope="col" className="num">평가금액(KRW)</th>
+            <th scope="col">상태</th>
+            <th scope="col">배정</th>
+            <th scope="col">마지막 입력일</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.assetSlotId}>
+              {showAccount && <td>{item.accountName}</td>}
+              <td>{assetName(item)}</td>
+              <td>{currencyName(item.currency)}</td>
+              <td className="num">{formatDecimal(item.quantity)}</td>
+              <td className="num">{item.fxRate === null ? "–" : formatDecimal(item.fxRate)}</td>
+              <td className="num"><strong>{formatKrw(item.valueKrw)}</strong></td>
+              <td>
+                {CALCULATION_LABEL[item.calculationStatus]}
+                {item.priceSource === "MOCK" && " · 데모"}
+              </td>
+              <td>{allocationText(item)}</td>
+              <td>{item.lastEntryDate ?? "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SecurityTable({ items, showAccount }: { items: AssetItem[]; showAccount: boolean }) {
   return (
     <div className="table-scroll">
       <table>
@@ -72,13 +144,13 @@ export function AssetTable({ items, showAccount }: { items: AssetItem[]; showAcc
               <td>{assetName(item)}</td>
               <td className="num">{formatDecimal(item.quantity)}</td>
               <td className="num">
-                {item.kind === "CASH" ? "–" : item.price === null ? "–" : `${formatDecimal(item.price)} ${item.currency}`}
+                {item.price === null ? "–" : `${formatDecimal(item.price)} ${item.currency}`}
               </td>
               <td>{formatDateTime(item.priceAsOf)}</td>
               <td className="num"><strong>{formatKrw(item.valueKrw)}</strong></td>
               <td>
                 {CALCULATION_LABEL[item.calculationStatus]}
-                {item.kind === "SECURITY" && ` · ${FRESHNESS_LABEL[item.freshness]}`}
+                {` · ${FRESHNESS_LABEL[item.freshness]}`}
                 {item.priceSource === "MOCK" && " · 데모"}
               </td>
               <td>{allocationText(item)}</td>

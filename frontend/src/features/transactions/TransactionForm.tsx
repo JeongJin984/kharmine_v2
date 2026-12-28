@@ -15,6 +15,8 @@ import {
 import { ApiError } from "../../api/client";
 import { ENTRY_TYPE_LABEL, formatDateTime, formatDecimal } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
+import { listPortfolios } from "../../api/portfolios";
+import { FxNote } from "./FxNote";
 import { AllocationReductions, isZero } from "./AllocationReductions";
 
 const TYPES: EntryType[] = [
@@ -51,7 +53,7 @@ function plain(value: string | null | undefined): string {
   return value === null || value === undefined ? "" : formatDecimal(value).replaceAll(",", "");
 }
 
-function today(): string {
+export function today(): string {
   // 서비스 날짜(Asia/Seoul) 기준 오늘. 서버가 미래 날짜를 거부한다.
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 }
@@ -78,22 +80,27 @@ export function TransactionForm({
   accountId,
   onSaved,
   editing,
+  purchase,
   onCancel,
 }: {
   accountId: string;
   onSaved: () => unknown;
   editing?: Transaction;
+  /** 포트폴리오에서 모자란 만큼 사는 매수. 종목과 수량이 정해져 있고, 저장하면 그 포트폴리오에 담긴다. */
+  purchase?: { instrument: PickedInstrument; quantity: string; portfolioId: string; portfolioQuantity: string };
   onCancel?: () => void;
 }) {
   const { hash } = useLocation();
   // 입력 폼과 정정 폼이 한 화면에 함께 있을 수 있다.
-  const id = editing ? "tx-edit" : "tx";
+  const id = editing ? "tx-edit" : purchase ? "tx-buy" : "tx";
   const [entryType, setEntryType] = useState<EntryType>(editing?.entryType ?? "BUY");
   const [tradeDate, setTradeDate] = useState(editing?.tradeDate ?? today);
   const [instrumentQuery, setInstrumentQuery] = useState("");
-  const [instrument, setInstrument] = useState<PickedInstrument | null>(editing ? pickedFrom(editing) : null);
+  const [instrument, setInstrument] = useState<PickedInstrument | null>(
+    editing ? pickedFrom(editing) : (purchase?.instrument ?? null));
   const [currency, setCurrency] = useState(editing?.currency ?? "KRW");
-  const [quantity, setQuantity] = useState(plain(editing?.quantity));
+  const [quantity, setQuantity] = useState(plain(editing?.quantity ?? purchase?.quantity));
+  const [portfolioId, setPortfolioId] = useState("");
   // null이면 사용자가 아직 손대지 않은 것이다. 그때만 현재가를 자동으로 채운다.
   const [typedPrice, setTypedPrice] = useState<string | null>(editing ? plain(editing.unitPrice) : null);
   const [feeAmount, setFeeAmount] = useState(plain(editing?.feeAmount));
@@ -110,6 +117,9 @@ export function TransactionForm({
     queryFn: () => searchInstruments(instrumentQuery),
     enabled: needsInstrument && instrument === null && instrumentQuery.trim().length >= 1,
   });
+
+  const choosesPortfolio = entryType === "BUY" && !editing && !purchase;
+  const portfolios = useQuery({ queryKey: ["portfolios", "choices"], queryFn: listPortfolios, enabled: choosesPortfolio });
 
   const needsPrice = NEEDS_QUANTITY.includes(entryType);
   const quote = useQuery({
@@ -180,6 +190,14 @@ export function TransactionForm({
     return editing || chosen.length === 0 || nothingDecreases ? body : { ...body, allocationReductions: chosen };
   }
 
+  /** 산 수량을 바로 담을 포트폴리오. */
+  function intoPortfolio(fixWhole: boolean): Partial<TransactionInput> {
+    const destination = purchase
+      ? { portfolioId: purchase.portfolioId, portfolioQuantity: purchase.portfolioQuantity }
+      : choosesPortfolio && portfolioId !== "" ? { portfolioId } : {};
+    return fixWhole ? { ...destination, fixWholeAllocation: true } : destination;
+  }
+
   const preview = useMutation({ mutationFn: () => previewTransaction(withReductions(input())) });
   // 필요한 값이 다 있으면 거래 대금, 모자란 현금, 줄여야 할 배정을 서버가 계산한다. 정정은 미리보기를 지원하지 않는다.
   const complete = needsPrice
@@ -205,8 +223,10 @@ export function TransactionForm({
     retry: false,
   });
   const save = useMutation({
-    mutationFn: (mode: SaveMode) =>
-      editing ? correctTransaction(editing, input(mode)) : recordTransaction(withReductions(input(mode))),
+    mutationFn: ({ mode, fixWhole = false }: { mode: SaveMode; fixWhole?: boolean }) =>
+      editing
+        ? correctTransaction(editing, input(mode))
+        : recordTransaction({ ...withReductions(input(mode)), ...intoPortfolio(fixWhole) }),
     onSuccess: () => {
       setQuantity("");
       setTypedPrice(editing ? "" : null);
@@ -223,7 +243,7 @@ export function TransactionForm({
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    save.mutate("AS_IS");
+    save.mutate({ mode: "AS_IS" });
   }
 
   function changeType(next: EntryType) {
@@ -236,16 +256,17 @@ export function TransactionForm({
   const missingInstrument = needsInstrument && instrument === null;
   const error = save.isError ? save.error : preview.isError ? preview.error : null;
   const refusedForCash = save.error instanceof ApiError && save.error.code === "NEGATIVE_CASH" ? save.error : null;
+  const refusedForWhole = save.error instanceof ApiError && save.error.code === "ALLOCATION_CONFLICT" ? save.error : null;
   const shortfall = estimate.data ? estimate.data.cashShortfall : (refusedForCash?.details.shortfall ?? null);
   const impacts = estimate.data?.allocationImpacts ?? [];
   const shortfallCurrency = estimate.data?.cashCurrency ?? refusedForCash?.details.currency ?? "";
 
   return (
-    <form onSubmit={onSubmit} noValidate className="card" aria-label={editing ? "거래 정정" : "거래 입력"}>
-      <h2>{editing ? "거래 정정" : "거래 입력"}</h2>
+    <form onSubmit={onSubmit} noValidate className="card" aria-label={editing ? "거래 정정" : purchase ? "매수 기록" : "거래 입력"}>
+      {!purchase && <h2>{editing ? "거래 정정" : "거래 입력"}</h2>}
       {editing && <p className="muted">정정 전 내용은 이력에 남습니다.</p>}
       <div className="form-grid">
-        <div>
+        {!purchase && <div>
           <label htmlFor={`${id}-type`}>유형</label>
           <select id={`${id}-type`} autoFocus={editing !== undefined || hash === "#transaction"} value={entryType} onChange={(event) => changeType(event.target.value as EntryType)}>
             {TYPES.map((type) => (
@@ -254,7 +275,7 @@ export function TransactionForm({
               </option>
             ))}
           </select>
-        </div>
+        </div>}
         <div>
           <label htmlFor={`${id}-date`}>날짜</label>
           <input id={`${id}-date`} type="date" value={tradeDate} max={today()} onChange={(event) => setTradeDate(event.target.value)} />
@@ -269,7 +290,7 @@ export function TransactionForm({
           </div>
         )}
 
-        {needsInstrument && (
+        {needsInstrument && !purchase && (
           <div className="wide">
             <label htmlFor={`${id}-instrument`}>종목 (코드나 이름으로 검색)</label>
             {instrument ? (
@@ -321,7 +342,7 @@ export function TransactionForm({
           <>
             <div>
               <label htmlFor={`${id}-quantity`}>수량</label>
-              <input id={`${id}-quantity`} inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+              <input id={`${id}-quantity`} inputMode="decimal" readOnly={purchase !== undefined} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
             </div>
             <div>
               <label htmlFor={`${id}-price`}>{entryType === "OPENING_POSITION" ? "평균 단가 (선택)" : "단가"}</label>
@@ -355,6 +376,17 @@ export function TransactionForm({
             </div>
           </>
         )}
+        {choosesPortfolio && (portfolios.data ?? []).length > 0 && (
+          <div>
+            <label htmlFor={`${id}-portfolio`}>담을 포트폴리오 (선택)</label>
+            <select id={`${id}-portfolio`} value={portfolioId} onChange={(event) => setPortfolioId(event.target.value)}>
+              <option value="">미배정으로 두기</option>
+              {portfolios.data?.filter((portfolio) => portfolio.status !== "ARCHIVED").map((portfolio) => (
+                <option key={portfolio.portfolioId} value={portfolio.portfolioId}>{portfolio.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
         {NEEDS_CASH_AMOUNT.includes(entryType) && (
           <div>
             <label htmlFor={`${id}-cash`}>금액</label>
@@ -372,10 +404,10 @@ export function TransactionForm({
             />
           </div>
         )}
-        <div className="wide">
+        {!purchase && <div className="wide">
           <label htmlFor={`${id}-note`}>{entryType === "ADJUSTMENT" ? "사유" : "메모 (선택)"}</label>
           <input id={`${id}-note`} value={note} maxLength={200} onChange={(event) => setNote(event.target.value)} />
-        </div>
+        </div>}
       </div>
 
       {estimateInput !== "" && estimate.data?.tradeAmount && instrument && (
@@ -404,15 +436,18 @@ export function TransactionForm({
       ))}
       {shortfall !== null && (
         <div className="form-error" role="alert">
-          <p>현금이 {formatDecimal(shortfall)} {shortfallCurrency} 부족해 저장할 수 없습니다.</p>
+          <p>
+            현금이 {formatDecimal(shortfall)} {shortfallCurrency} {entryType === "BUY" && !editing ? "부족합니다. 입금하시겠습니까?" : "부족해 저장할 수 없습니다."}
+          </p>
+          {estimate.data && <FxNote preview={estimate.data} currency={shortfallCurrency} />}
           {entryType === "BUY" ? (
             <div className="actions">
               {!editing && (
-                <button type="button" className="secondary" disabled={save.isPending} onClick={() => save.mutate("DEPOSIT")}>
+                <button type="button" className="secondary" disabled={save.isPending} onClick={() => save.mutate({ mode: "DEPOSIT" })}>
                   부족한 만큼 입금으로 기록하고 저장
                 </button>
               )}
-              <button type="button" className="secondary" disabled={save.isPending} onClick={() => save.mutate("NO_CASH")}>
+              <button type="button" className="secondary" disabled={save.isPending} onClick={() => save.mutate({ mode: "NO_CASH" })}>
                 현금 반영 없이 저장
               </button>
             </div>
@@ -421,7 +456,18 @@ export function TransactionForm({
           )}
         </div>
       )}
-      {error !== null && !(refusedForCash && shortfall !== null) && (
+      {refusedForWhole && !editing && (
+        <div className="form-error" role="alert">
+          <p>{errorMessage(refusedForWhole)}</p>
+          <div className="actions">
+            <button type="button" className="secondary" disabled={save.isPending}
+              onClick={() => save.mutate({ mode: save.variables?.mode ?? "AS_IS", fixWhole: true })}>
+              그 배정을 고정하고 저장
+            </button>
+          </div>
+        </div>
+      )}
+      {error !== null && !(refusedForCash && shortfall !== null) && !(refusedForWhole && !editing) && (
         <p className="form-error" role="alert">
           {errorMessage(error)}
         </p>
@@ -432,7 +478,7 @@ export function TransactionForm({
         </p>
       )}
       <div className="actions">
-        {editing ? (
+        {editing || purchase ? (
           <button type="button" className="secondary" onClick={onCancel}>
             취소
           </button>
@@ -442,7 +488,7 @@ export function TransactionForm({
           </button>
         )}
         <button type="submit" disabled={save.isPending || missingInstrument}>
-          {save.isPending ? "저장 중…" : editing ? "정정 저장" : "저장"}
+          {save.isPending ? "저장 중…" : editing ? "정정 저장" : purchase ? "동의하고 추가" : "저장"}
         </button>
       </div>
     </form>

@@ -9,7 +9,7 @@ import { TransactionForm } from "./TransactionForm";
 
 const INSTRUMENT = { id: "i-x", market: "XKRX", symbol: "KHX", name: "가상종목 X", currency: "KRW", assetType: "STOCK", fractionalAllowed: false };
 const QUOTE = { instrumentId: "i-x", currency: "KRW", price: "50000.0000000000", priceAsOf: "2026-12-28T01:00:00Z", freshness: "FRESH", priceSource: "LIVE" };
-const PREVIEW = { resultingQuantity: "10", resultingCash: "500000", cashCurrency: "KRW", tradeAmount: "500000.0000000000", cashShortfall: null as string | null, allocationImpacts: [] as AllocationImpact[] };
+const PREVIEW = { resultingQuantity: "10", resultingCash: "500000", cashCurrency: "KRW", tradeAmount: "500000.0000000000", cashShortfall: null as string | null, cashNeededKrw: null as string | null, fxRate: null as string | null, fxRateAsOf: null as string | null, allocationImpacts: [] as AllocationImpact[] };
 
 function show({ quote = QUOTE as object, preview = PREVIEW, save = () => ok({}, 201), editing }: {
   quote?: object; preview?: typeof PREVIEW | ((call: RecordedCall) => typeof PREVIEW); save?: () => Response; editing?: Transaction } = {}) {
@@ -17,6 +17,7 @@ function show({ quote = QUOTE as object, preview = PREVIEW, save = () => ok({}, 
     if (call.path.startsWith("/instruments?")) return ok({ items: [INSTRUMENT], nextCursor: null });
     if (call.path === "/market-data/refreshes") return ok({ refreshId: "r", status: "DONE", targetCount: 1, updatedCount: 1, failedCount: 0, skippedCount: 0 }, 202);
     if (call.path === "/instruments/i-x/quote") return ok(quote);
+    if (call.path === "/portfolios") return ok({ items: [], nextCursor: null });
     if (call.path === "/transactions/previews") return ok(typeof preview === "function" ? preview(call) : preview);
     if (call.path.startsWith("/transactions")) return save();
     return undefined;
@@ -81,7 +82,7 @@ describe("현금 부족 (AT-85)", () => {
     const { calls } = show({ preview: { ...PREVIEW, resultingCash: "-300000", cashShortfall: "300000.0000000000" } });
     await pick();
     fireEvent.change(screen.getByLabelText("수량"), { target: { value: "10" } });
-    expect(await screen.findByText(/현금이 300,000 KRW 부족해/)).toBeInTheDocument();
+    expect(await screen.findByText(/현금이 300,000 KRW 부족합니다. 입금하시겠습니까/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }));
     const saves = () => calls.filter((call) => call.path === "/transactions");
     await waitFor(() => expect(saves()).toHaveLength(1));

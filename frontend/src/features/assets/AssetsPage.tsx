@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router";
 import { type AssetFilter, type Instrument, fetchAssets, listAccounts, searchInstruments } from "../../api/ledger";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
-import { AssetTable, SummaryLine, assetName } from "./AssetTable";
+import { AssetTable, SummaryLine, assetName, securitiesFirst } from "./AssetTable";
 
 /**
  * S04 자산: 계좌별 / 종목별 보기, 계좌·기관명·시장·통화·배정·종목 필터. 필터를 걸어도 전체 합계는 그대로 보여 준다(AT-13).
@@ -124,8 +124,10 @@ export function AssetsPage() {
           ) : assets.data.instruments.length === 0 ? (
             <p className="empty">보유 자산이 없습니다.</p>
           ) : (
-            assets.data.instruments.map((group) => (
-              <details key={`${group.kind}:${group.instrumentId ?? group.currency}`} className="group">
+            securitiesFirst(assets.data.instruments).map((group, index, groups) => (
+              <Fragment key={`${group.kind}:${group.instrumentId ?? group.currency}`}>
+              {group.kind !== groups[index - 1]?.kind && <h2>{group.kind === "CASH" ? "통화 (현금)" : "종목"}</h2>}
+              <details className="group">
                 <summary>
                   {assetName(group)} · 수량 {formatDecimal(group.quantity)} · 평가금액{" "}
                   {group.valuation.totalValueKrw !== null ? formatKrw(group.valuation.totalValueKrw) : "계산 불가"} ·
@@ -133,6 +135,7 @@ export function AssetsPage() {
                 </summary>
                 <AssetTable items={group.accounts} showAccount />
               </details>
+              </Fragment>
             ))
           )}
         </>

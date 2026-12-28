@@ -12,6 +12,8 @@ Target Key,구성 항목 키,도메인,목표 비중 항목 식별자. SECURITY:
 Target Weight,목표 비중,도메인,"항목별 목표 %. 0~100, 소수 6자리, 발행 시 합계 정확히 100",CORE 8
 Drift,이탈폭,도메인,현재 비중 - 목표 비중. 단위 %p(퍼센트포인트),CORE 9
 Tolerance,허용 이탈폭,도메인,이탈폭 허용 범위. 기본 ±3%p. abs(이탈폭) > 허용폭이면 범위 밖,CORE 8
+AverageCost,담은 단가,도메인,배정마다 두는 평균 매입 단가(상장 통화). 자산의 평균 단가와 다를 수 있음,CORE 7
+Return,수익률,도메인,담은 단가 대비 비율(%). 현금·환율 변동·수수료·배당·실현손익 제외,CORE 9
 driftState,이탈 상태,상태값,IN_BAND / OUT_OF_BAND / UNVERIFIED / NOT_CALCULABLE,CORE 9
 Plan Draft,계획 초안,도메인,포트폴리오당 1개인 공유 초안. 목표·Markdown·변경 사유. 발행 전 저장 가능,CORE 8
 PlanVersion,계획 버전,도메인,목표 비중·허용 이탈폭·Markdown 투자 논리를 묶은 불변 발행본,CORE 8

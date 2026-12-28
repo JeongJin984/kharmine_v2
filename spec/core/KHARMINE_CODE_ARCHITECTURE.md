@@ -231,6 +231,7 @@ interface MarketDataAdapter {
 - **배정·이동:** 소유 확인 → 계좌 → 포트폴리오(ID 순) → 슬롯·배정 행 잠금(`SELECT … FOR UPDATE`) → 기존 배정·남은 수량 확인(전량과 일부는 배타, 일부 합계 ≤ 보유 아니면 `422 ALLOCATION_EXCEEDED`) → 있으면 명시적 이동인지 확인 → 이전 `validTo` + 새 배정 → 같은 트랜잭션에 평가 요청 저장 → 고유 제약 위반은 `409 ALLOCATION_CONFLICT`.
 - **거래와 일부 배정:** 거래 트랜잭션이 보유를 다시 계산한 뒤 `AllocationShares`가 줄어든 슬롯마다 사용자가 고른 만큼 배정을 줄이고(이전 배정 종료 + 남은 수량으로 새 배정) 합계 ≤ 보유를 확인한다. 하나라도 어긋나면 거래까지 되돌린다(ADR 0022).
 - **매수·입금을 바로 담기:** `LedgerService.record`가 계좌 → 관련 포트폴리오(ID 순)를 먼저 잠그고, 거래를 기록한 뒤 같은 트랜잭션에서 `AllocationShares.addPurchase`로 몫을 맞춘다(ADR 0023).
+- **수익률:** 담은 단가는 `portfolio_allocation.average_cost`에 두고, 거래와 배정이 바뀌는 트랜잭션에서 맞춘다. 수익률은 `PortfolioReturns`가 읽을 때 계산하며 스냅샷·입력 해시에는 넣지 않는다(ADR 0024).
 - **평가 스냅샷 저장 항목:** `ownerUserId, portfolioId, valuationAt, allocationIds, planVersionId, ledgerRevisionWatermarks(계좌별 ledger_generation), priceSnapshotIds, fxSnapshotIds, calculationVersion, inputHash, generatedAt, priceAsOfMin/Max, 상태`. 작업 시작 시 입력 고정. 최신 포인터 갱신은 원장·가격 generation·계획·배정 버전의 원자적 비교(오래된 작업이 덮어쓰기 금지).
 - 모의 시세는 fixture + 주입 `Clock`으로 결정적.
 

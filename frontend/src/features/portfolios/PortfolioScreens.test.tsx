@@ -98,7 +98,7 @@ function common(call: RecordedCall): Response | undefined {
     return ok({ id: "u-1", email: "jay@example.com", nickname: "제이", accountStatus: "ACTIVE", permissions: [], version: 1 });
   }
   if (call.path === "/market-data/status") {
-    return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "FRESH", refreshButtonCooldownSeconds: 30 });
+    return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "FRESH", pastFxRateDate: null, refreshButtonCooldownSeconds: 30 });
   }
   if (call.method === "POST" && call.path === "/market-data/refreshes") {
     return ok({ refreshId: "r-1", status: "DONE", targetCount: 0, updatedCount: 0, failedCount: 0, skippedCount: 0 }, 202);

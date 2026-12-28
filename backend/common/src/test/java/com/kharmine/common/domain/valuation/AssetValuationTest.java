@@ -120,6 +120,27 @@ class AssetValuationTest {
     }
 
     @Test
+    void aRateFromBeforeAHolidayStaysFreshWhileTheProviderKeepsConfirmingIt() {
+        Instant threeDaysAgo = VALUATION_AT.minus(Duration.ofDays(3));
+        Instant justNow = VALUATION_AT.minusSeconds(60);
+        Quote confirmed = new Quote(new BigDecimal("1400"), threeDaysAgo, PriceSource.LIVE, justNow, null);
+        Quote notConfirmed = new Quote(
+                new BigDecimal("1400"), threeDaysAgo, PriceSource.LIVE, VALUATION_AT.minus(Duration.ofHours(37)), null);
+        Quote failed = new Quote(
+                new BigDecimal("1400"), threeDaysAgo, PriceSource.LIVE, justNow, VALUATION_AT.minusSeconds(1));
+        Quote frozen = new Quote(
+                new BigDecimal("1400"), VALUATION_AT.minus(Duration.ofDays(11)), PriceSource.LIVE, justNow, null);
+        assertThat(AssetValuation.fxFreshness(confirmed, VALUATION_AT)).isEqualTo(Freshness.FRESH);
+        for (Quote stale : List.of(notConfirmed, failed, frozen)) {
+            assertThat(AssetValuation.fxFreshness(stale, VALUATION_AT)).isEqualTo(Freshness.STALE);
+        }
+        assertThat(AssetValuation.fxFreshness(null, VALUATION_AT)).isEqualTo(Freshness.MISSING);
+        // 가격에는 적용하지 않는다.
+        assertThat(AssetValuation.value(security("2", "KRW", confirmed, null), VALUATION_AT).freshness())
+                .isEqualTo(Freshness.STALE);
+    }
+
+    @Test
     void stalePriceIsStillUsedButMarkedStale() {
         Quote old = new Quote(new BigDecimal("50000"), VALUATION_AT.minus(Duration.ofHours(37)), PriceSource.MOCK,
                 VALUATION_AT.minus(Duration.ofHours(37)), null);

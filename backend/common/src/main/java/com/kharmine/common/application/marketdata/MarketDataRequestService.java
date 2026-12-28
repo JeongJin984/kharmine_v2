@@ -19,6 +19,8 @@ import com.kharmine.common.domain.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class MarketDataRequestService {
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     public enum Scope {
         DASHBOARD,
@@ -181,6 +185,15 @@ public class MarketDataRequestService {
     @Transactional(readOnly = true)
     public MarketStatus status() {
         return store.status(clock.instant());
+    }
+
+    /** 이 사용자의 외화 자산에 쓰는 환율이 오늘 고시된 것이 아니면 그 고시일(KST). 문구로 알려 주기 위한 값이다. */
+    @Transactional(readOnly = true)
+    public Optional<LocalDate> pastFxRateDate(UUID userId) {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), KST);
+        return store.oldestLiveFxAsOf(store.heldForeignCurrencies(userId, null))
+                .map(asOf -> LocalDate.ofInstant(asOf, KST))
+                .filter(date -> date.isBefore(today));
     }
 
     @Transactional(readOnly = true)

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { type Refresh, type RefreshScope, fetchMarketStatus, fetchRefresh, requestRefresh } from "../api/ledger";
-import { FRESHNESS_LABEL, formatDateTime } from "./format";
+import { FRESHNESS_LABEL, formatDate, formatDateTime } from "./format";
 
 export const MARKET_STATUS_KEY = ["market-data", "status"] as const;
 /** 시세가 들어간 화면 데이터의 쿼리 키 앞부분. 갱신이 끝나면 이 키로 시작하는 쿼리를 다시 불러온다. */
@@ -110,6 +110,9 @@ export function MarketBar({ scope, targetId }: { scope: RefreshScope; targetId?:
       <strong>시세: {status.data ? FRESHNESS_LABEL[status.data.freshness] : status.isError ? "확인 실패" : "확인 중"}</strong>
       {status.data?.priceSource === "MOCK" && <span className="badge warning">모의 시세</span>}
       <span>마지막 갱신 {formatDateTime(status.data?.lastUpdatedAt)}</span>
+      {status.data?.pastFxRateDate && (
+        <span>환율은 {formatDate(status.data.pastFxRateDate)} 고시 기준 (휴장일에는 마지막 고시 환율을 씁니다)</span>
+      )}
       <button
         type="button"
         className="secondary"

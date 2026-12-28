@@ -149,7 +149,7 @@
 | GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분 |
 | GET | `/asset-slots` | `account:read:own` | 200 | 배정 가능한 슬롯 목록 |
 | GET | `/instruments` | 로그인 | 200 | 종목 카탈로그 검색(시장·코드·이름) |
-| GET | `/market-data/status` | 로그인 | 200 | 시세 구분(MOCK/LIVE)·마지막 갱신 시각·최신성(제공자 이름·키 미포함) |
+| GET | `/market-data/status` | 로그인 | 200 | 시세 구분(MOCK/LIVE)·마지막 갱신 시각·최신성, `pastFxRateDate`(내 외화 자산의 환율이 오늘 고시가 아니면 그 고시일, 아니면 null)(제공자 이름·키 미포함) |
 | POST | `/market-data/refreshes` | 로그인 | 202 | 시세 갱신 요청 `{"scope":"DASHBOARD"\|"ASSETS"\|"ACCOUNT"\|"PORTFOLIO","targetId"?,"trigger":"PAGE_OPEN"\|"BUTTON"}`. 서버가 범위에서 종목을 정한다. 60초 안에 받은 종목은 건너뜀. 버튼은 사용자당 30초 1회(초과 429) |
 | GET | `/market-data/refreshes/{refreshId}` | 로그인 | 200 | 진행 상태 `QUEUED/RUNNING/DONE/PARTIAL/FAILED`, 갱신된 종목 수, 재계산 작업 ID. `refreshId` = PRICE_REFRESH `job_request` ID(본인 것만). 상태 매핑: QUEUED→QUEUED, RUNNING·STOP_REQUESTED→RUNNING, SUCCEEDED→DONE, PARTIAL_FAILED→PARTIAL, 그 밖→FAILED |
 | GET | `/me/jobs/{jobRequestId}` | 로그인 | 200 | 본인에게 귀속된 재계산 작업 상태 |

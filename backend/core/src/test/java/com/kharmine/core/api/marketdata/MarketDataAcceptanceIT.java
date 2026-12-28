@@ -603,6 +603,40 @@ class MarketDataAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("휴장일 환율은 최신으로 보이고, 외화 자산이 있는 사용자에게만 고시일을 알려 준다")
+    void aHolidayRateIsFreshAndItsDateIsShown() {
+        ApiClient holder = loggedIn(verifiedUser());
+        Map<String, Object> noCash = new LinkedHashMap<>(buy(createAccount(holder, "달러"), US, "10", "100"));
+        noCash.put("affectsCash", false);
+        recordOk(holder, noCash);
+        refresh(holder, "PAGE_OPEN");
+        worker.drain();
+        // 모의 환율은 고시가 아니므로 문구가 없다.
+        assertThat(holder.get("/market-data/status").data().path("pastFxRateDate").isNull()).isTrue();
+
+        // 연휴 사흘째: 방금 확인했지만 고시는 사흘 전 것이다.
+        java.time.LocalDate published = java.time.LocalDate.ofInstant(
+                clock.instant(), java.time.ZoneId.of("Asia/Seoul")).minusDays(3);
+        jdbc.sql("""
+                        UPDATE fx_snapshot s JOIN fx_current c ON c.fx_snapshot_id = s.id
+                        SET s.as_of = ?, s.price_source = 'LIVE' WHERE c.quote_currency = 'USD'
+                        """)
+                .param(published.atTime(14, 59, 59))
+                .update();
+
+        assertThat(holder.get("/market-data/status").data().path("pastFxRateDate").asString())
+                .isEqualTo(published.toString());
+        assertThat(assetsByKey(holder, "").get(US.toString()).path("freshness").asString()).isEqualTo("FRESH");
+        ApiClient wonOnly = loggedIn(verifiedUser());
+        assertThat(wonOnly.get("/market-data/status").data().path("pastFxRateDate").isNull()).isTrue();
+
+        // 확인하지 못한 채 36시간이 지나면 최신이 아니다.
+        jdbc.sql("UPDATE fx_current SET last_success_at = last_success_at - INTERVAL 37 HOUR WHERE quote_currency = 'USD'")
+                .update();
+        assertThat(assetsByKey(holder, "").get(US.toString()).path("freshness").asString()).isEqualTo("STALE");
+    }
+
+    @Test
     void staleAsOfFromTheProviderIsShownAsStale() {
         ApiClient alice = loggedIn(verifiedUser());
         LedgerFixture.userALedger(alice);

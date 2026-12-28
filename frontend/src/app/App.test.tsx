@@ -42,7 +42,7 @@ function signedInHome(call: RecordedCall): Response | undefined {
     return ok(ME);
   }
   if (call.path === "/market-data/status") {
-    return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "MISSING", refreshButtonCooldownSeconds: 30 });
+    return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "MISSING", pastFxRateDate: null, refreshButtonCooldownSeconds: 30 });
   }
   if (call.method === "POST" && call.path === "/market-data/refreshes") {
     return ok({ refreshId: "r-1", status: "DONE", targetCount: 0, updatedCount: 0, failedCount: 0, skippedCount: 0 }, 202);

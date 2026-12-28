@@ -13,7 +13,6 @@ import com.kharmine.common.domain.marketdata.MarketDataMode;
 import com.kharmine.common.domain.marketdata.PricePolicy;
 import com.kharmine.common.domain.marketdata.PriceResult;
 import com.kharmine.common.domain.marketdata.PriceType;
-import com.kharmine.common.domain.numeric.DecimalPolicy;
 import com.kharmine.common.integrations.marketdata.ls.LsSecClient.Reply;
 import com.kharmine.common.integrations.marketdata.ls.LsSecClient.Tr;
 import java.math.BigDecimal;
@@ -26,7 +25,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Currency;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -55,7 +53,12 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
     private static final int MASTER_PAGE_SIZE = 500;
     private static final Currency KRW = Currency.getInstance("KRW");
     private static final Currency USD = Currency.getInstance("USD");
-    private static final String USD_KRW = "USDKRWSMBS";
+    /**
+     * 1 통화 = ? 원을 그대로 주는 심벌만 쓴다(역수·교차 계산 금지, SPEC 9장). 엔은 1엔 기준이다(2026-12-28 실제 응답으로 확인).
+     * 유로(EURKRWCOMP)는 고시일이 비어 있어 넣지 않았다(ADR 0017).
+     */
+    private static final Map<String, String> WON_RATES =
+            Map.of("USD", "USDKRWSMBS", "JPY", "JPYKRWCOMP", "CNY", "CNYKRWCOMP");
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final LsSecClient client;
@@ -144,58 +147,30 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
         }
     }
 
-    private record Rate(BigDecimal value, Instant asOf) {
-    }
-
     @Override
     public FxResult getFxRates(Set<Currency> quoteCurrencies, Currency base, Instant valuationAt) {
         List<FxResult.Item> items = new ArrayList<>();
         List<FxResult.Missing> missing = new ArrayList<>();
-        Map<String, Rate> received = new HashMap<>();
         for (Currency quote : quoteCurrencies) {
-            Rate rate = KRW.equals(base) ? rate(quote, received) : null;
+            String symbol = KRW.equals(base) ? WON_RATES.get(quote.getCurrencyCode()) : null;
+            FxResult.Item rate = symbol == null ? null : wonRate(quote, symbol);
             if (rate == null) {
                 missing.add(new FxResult.Missing(quote, "NO_RATE"));
             } else {
-                items.add(new FxResult.Item(quote, rate.value(), rate.asOf()));
+                items.add(rate);
             }
         }
         return new FxResult(items, missing);
     }
 
-    /** 1 quote = ? KRW. 모르는 통화는 null. 엔은 100엔 단위 표시와 헷갈리지 않게 달러를 거쳐 1엔 값으로 만든다. */
-    private Rate rate(Currency quote, Map<String, Rate> received) {
-        return switch (quote.getCurrencyCode()) {
-            case "USD" -> pair(USD_KRW, received);
-            case "JPY" -> cross(pair(USD_KRW, received), pair("USDJPYCOMP", received), true);
-            case "CNY" -> cross(pair(USD_KRW, received), pair("USDCNYCOMP", received), true);
-            case "EUR" -> cross(pair(USD_KRW, received), pair("EURUSDCOMP", received), false);
-            default -> null;
-        };
-    }
-
-    private static Rate cross(Rate usdKrw, Rate other, boolean perDollar) {
-        if (usdKrw == null || other == null) {
-            return null;
-        }
-        BigDecimal value = perDollar
-                ? DecimalPolicy.divide(usdKrw.value(), other.value())
-                : usdKrw.value().multiply(other.value());
-        return new Rate(value, usdKrw.asOf().isBefore(other.asOf()) ? usdKrw.asOf() : other.asOf());
-    }
-
-    private Rate pair(String symbol, Map<String, Rate> received) {
-        if (received.containsKey(symbol)) {
-            return received.get(symbol);
-        }
+    private FxResult.Item wonRate(Currency quote, String symbol) {
         JsonNode out = client.call(Tr.EXCHANGE_RATE, Map.of("kind", "R", "symbol", symbol), null)
                 .body().path("t3521OutBlock");
         BigDecimal value = decimal(out.path("close"));
         Instant asOf = rateAsOf(text(out, "date"));
+        // 고시일이 없는 값은 언제 것인지 알 수 없으므로 쓰지 않는다.
         boolean usable = value != null && value.signum() > 0 && asOf != null && symbol.equals(text(out, "symbol"));
-        Rate rate = usable ? new Rate(value, asOf) : null;
-        received.put(symbol, rate);
-        return rate;
+        return usable ? new FxResult.Item(quote, value, asOf) : null;
     }
 
     /** 환율은 고시일만 온다. 오늘 것이면 받은 시각, 지난 것이면 그날의 끝(KST)이다. 휴일 환율을 새것처럼 보이지 않게 한다. */

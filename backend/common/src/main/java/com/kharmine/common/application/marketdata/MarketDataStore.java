@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -55,6 +56,9 @@ public interface MarketDataStore {
 
     /** 그 사용자의 보유에 필요한 KRW 이외 통화(종목 상장 통화와 현금 통화). */
     Set<String> heldForeignCurrencies(UUID ownerUserId, UUID accountId);
+
+    /** 이 통화들의 실제 환율 중 가장 오래된 기준시각. 모의 환율은 고시가 아니므로 빼고, 없으면 비어 있다. */
+    Optional<Instant> oldestLiveFxAsOf(Collection<String> currencies);
 
     /** 매일 전체 갱신 대상: 전 사용자의 활성 계좌 보유 종목(중복 제거). 사용자 정보는 포함하지 않는다. */
     Set<UUID> allHeldInstrumentIds();

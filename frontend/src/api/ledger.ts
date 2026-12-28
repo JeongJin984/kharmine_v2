@@ -140,6 +140,8 @@ export interface MarketStatus {
   lastUpdatedAt: string | null;
   lastFailureAt: string | null;
   freshness: Freshness;
+  /** 내 외화 자산의 환율이 오늘 고시된 것이 아니면 그 고시일(YYYY-MM-DD). */
+  pastFxRateDate: string | null;
   refreshButtonCooldownSeconds: number;
 }
 

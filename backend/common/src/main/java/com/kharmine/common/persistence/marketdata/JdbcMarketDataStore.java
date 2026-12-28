@@ -393,6 +393,22 @@ class JdbcMarketDataStore implements MarketDataStore {
     }
 
     @Override
+    public Optional<Instant> oldestLiveFxAsOf(Collection<String> currencies) {
+        if (currencies.isEmpty()) {
+            return Optional.empty();
+        }
+        return jdbc.sql("""
+                        SELECT s.as_of
+                        FROM fx_current c JOIN fx_snapshot s ON s.id = c.fx_snapshot_id
+                        WHERE c.quote_currency IN (:codes) AND s.price_source = 'LIVE'
+                        ORDER BY s.as_of LIMIT 1
+                        """)
+                .param("codes", new ArrayList<>(currencies))
+                .query((rs, rowNum) -> nullableInstant(rs, 1))
+                .optional();
+    }
+
+    @Override
     public MarketStatus status(Instant now) {
         MarketDataMode mode = activeProvider().mode();
         LocalDateTime staleBefore = utc(now.minus(AssetValuation.FRESH_WINDOW));

@@ -31,7 +31,7 @@ function base(call: RecordedCall): Response | undefined {
     return ok({ id: "u-1", email: "a@example.com", nickname: "가람", accountStatus: "ACTIVE", communityRestrictedUntil: null, permissions: [], version: 7 });
   }
   if (call.path === "/market-data/status") {
-    return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "FRESH", refreshButtonCooldownSeconds: 30 });
+    return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "FRESH", pastFxRateDate: null, refreshButtonCooldownSeconds: 30 });
   }
   if (call.path === "/market-data/refreshes") {
     return ok({ refreshId: "r", status: "DONE", targetCount: 0, updatedCount: 0, failedCount: 0, skippedCount: 0 }, 202);

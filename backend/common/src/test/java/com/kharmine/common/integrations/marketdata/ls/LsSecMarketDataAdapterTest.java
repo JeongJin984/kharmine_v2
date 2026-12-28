@@ -298,9 +298,9 @@ class LsSecMarketDataAdapterTest {
     }
 
     @Test
-    @DisplayName("환율: 원/달러와 달러를 거친 엔. 지난 고시일은 그날 끝을 기준시각으로 둔다")
+    @DisplayName("환율: 원화 직접 고시만 쓴다. 지난 고시일은 그날 끝을 기준시각으로 둔다")
     void readsExchangeRates() {
-        answer("t3521", rate("USDKRWSMBS", "1450.00", "20261224"), rate("USDJPYCOMP", "145.00", "20261228"));
+        answer("t3521", rate("USDKRWSMBS", "1450.00", "20261224"), rate("JPYKRWCOMP", "8.26", "20261228"));
         FxResult result = adapter(false).getFxRates(
                 new LinkedHashSet<>(List.of(Currency.getInstance("USD"), Currency.getInstance("JPY"))), KRW,
                 clock.instant());
@@ -308,21 +308,23 @@ class LsSecMarketDataAdapterTest {
         Instant endOfChristmasEve = Instant.parse("2026-12-24T14:59:59Z");
         assertThat(result.items().get(0).rate()).isEqualByComparingTo("1450");
         assertThat(result.items().get(0).asOf()).isEqualTo(endOfChristmasEve);
-        assertThat(result.items().get(1).rate()).isEqualByComparingTo("10");
-        assertThat(result.items().get(1).asOf()).isEqualTo(endOfChristmasEve);
-        // 원/달러는 한 번만 부른다.
+        // 엔은 1엔 값 그대로다. 달러를 거쳐 계산하지 않는다(SPEC 9장).
+        assertThat(result.items().get(1).rate()).isEqualByComparingTo("8.26");
+        assertThat(result.items().get(1).asOf()).isEqualTo(clock.instant());
         assertThat(calls("t3521")).hasSize(2);
     }
 
     @Test
-    @DisplayName("모르는 통화·다른 심벌·0은 환율이 되지 않는다")
+    @DisplayName("모르는 통화·다른 심벌·0·고시일 없는 값은 환율이 되지 않는다")
     void neverInventsARate() {
         answer("t3521", rate("USDKRWSMBS", "0", "20261228"));
         LsSecMarketDataAdapter adapter = adapter(false);
         assertThat(adapter.getFxRates(
                 Set.of(Currency.getInstance("USD"), Currency.getInstance("GBP")), KRW, clock.instant()).missing())
                 .hasSize(2);
-        answer("t3521", rate("USDJPYCOMP", "145", "20261228"));
+        answer("t3521", rate("USDKRWSMBS", "1450", ""));
+        assertThat(adapter.getFxRates(Set.of(Currency.getInstance("USD")), KRW, clock.instant()).items()).isEmpty();
+        answer("t3521", rate("JPYKRWCOMP", "8.26", "20261228"));
         assertThat(adapter.getFxRates(Set.of(Currency.getInstance("USD")), KRW, clock.instant()).items()).isEmpty();
     }
 

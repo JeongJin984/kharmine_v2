@@ -84,16 +84,19 @@ class LsSecLiveContractTest {
     }
 
     @Test
-    @DisplayName("환율: 달러·엔·유로·위안이 상식적인 범위다")
+    @DisplayName("환율: 달러·엔·위안이 상식적인 범위이고 열흘 안의 고시다. 유로는 없다")
     void exchangeRates() {
         FxResult result = adapter.getFxRates(
                 Set.of(Currency.getInstance("USD"), Currency.getInstance("JPY"), Currency.getInstance("EUR"),
                         Currency.getInstance("CNY")),
                 Currency.getInstance("KRW"), Clock.systemUTC().instant());
-        assertThat(result.missing()).isEmpty();
+        assertThat(result.missing()).extracting(FxResult.Missing::quoteCurrency)
+                .containsExactly(Currency.getInstance("EUR"));
+        assertThat(result.items()).hasSize(3).allMatch(item ->
+                item.asOf().isAfter(Clock.systemUTC().instant().minus(java.time.Duration.ofDays(10))));
         for (FxResult.Item item : result.items()) {
             switch (item.quoteCurrency().getCurrencyCode()) {
-                case "USD", "EUR" -> assertThat(item.rate()).isBetween(new java.math.BigDecimal("800"), new java.math.BigDecimal("3000"));
+                case "USD" -> assertThat(item.rate()).isBetween(new java.math.BigDecimal("800"), new java.math.BigDecimal("3000"));
                 case "JPY" -> assertThat(item.rate()).isBetween(new java.math.BigDecimal("4"), new java.math.BigDecimal("20"));
                 default -> assertThat(item.rate()).isBetween(new java.math.BigDecimal("100"), new java.math.BigDecimal("500"));
             }

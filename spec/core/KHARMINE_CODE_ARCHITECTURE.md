@@ -127,7 +127,7 @@ kharmine/
 - **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 경로는 TR마다 다르다: `t1102` `/stock/market-data`, `t8436` `/stock/etc`, `t3521` `/stock/investinfo`, `g3101`·`g3190` `/overseas-stock/market-data`. 실시간 WebSocket은 범위 밖.
 - **토큰:** `POST /oauth2/token`, form-urlencoded `grant_type=client_credentials`, `appkey`, `appsecretkey`, `scope=oob`. 응답 `expires_in`은 86400이지만 공식 안내는 "익일 07시까지"이므로 07:00 KST 전후 만료로 가정. 워커가 발급·메모리 캐시, PRICE_SYNC 시작 시 새로 확인.
 - **요청 헤더:** `authorization: Bearer <token>`, `content-type: application/json; charset=utf-8`, `tr_cd`, `tr_cont`(연속조회 Y/N), `tr_cont_key`.
-- **사용 TR:** `t1102` 현재가 → `getPrices`(price_type LAST. 가격 시각이 응답에 없어 받은 시각을 asOf로 쓴다), `t8436` 종목 마스터 → INSTRUMENT_SYNC(`provider_instrument_map`, KRX MIC `XKRX`), `t3521` 환율 → `getFxRates`(원/달러, 나머지는 달러를 거쳐 계산). 나스닥 `g3101`·`g3190`은 실제 키로 확인하기 전까지 꺼 둔다.
+- **사용 TR:** `t1102` 현재가 → `getPrices`(price_type LAST. 가격 시각이 응답에 없어 받은 시각을 asOf로 쓴다), `t8436` 종목 마스터 → INSTRUMENT_SYNC(`provider_instrument_map`, KRX MIC `XKRX`), `t3521` 환율 → `getFxRates`(달러 `USDKRWSMBS`, 엔 `JPYKRWCOMP`, 위안 `CNYKRWCOMP`. 원화 직접 고시만 쓴다. 유로는 고시일이 없어 미지원). 나스닥 `g3101`·`g3190`은 실제 키로 확인하기 전까지 꺼 둔다.
 - **초당 한도(공식 명세):** `t1102`·`g3101`·`g3190` 10, `t8436` 2, `t3521` 1. 어댑터가 TR마다 앞 응답 뒤에 간격을 둔다. 한도 초과 응답은 429와 같이 처리. 거부된 토큰은 새로 받아 한 번만 다시 부른다.
 - **미확인:** 해외 종목 목록의 요청 값, 약관상 시세 재표시 허용(GATE-02·05).
 - **매핑:** 가격 문자열 → `BigDecimal`(부동소수점 파싱 금지). 응답 원문은 저장하지 않는다.

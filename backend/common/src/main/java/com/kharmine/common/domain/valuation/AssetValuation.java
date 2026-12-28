@@ -28,6 +28,8 @@ public final class AssetValuation {
 
     /** P0 시세 최신성 기준: 가격 기준시각으로부터 36시간. */
     public static final Duration FRESH_WINDOW = Duration.ofHours(36);
+    /** 환율이 휴장 때문에 그대로일 수 있는 최대 기간. 긴 연휴보다 길게 두되, 제공자 값이 멈춘 것은 드러나게 한다(ADR 0017). */
+    public static final Duration FX_CLOSED_WINDOW = Duration.ofDays(10);
     public static final String BASE_CURRENCY = "KRW";
 
     public enum CalculationStatus {
@@ -91,7 +93,7 @@ public final class AssetValuation {
 
         Freshness freshness = worst(
                 security ? freshness(price, valuationAt) : Freshness.FRESH,
-                needsFx ? freshness(fx, valuationAt) : Freshness.FRESH);
+                needsFx ? fxFreshness(fx, valuationAt) : Freshness.FRESH);
         PriceSource source = mix(security && price != null ? price.source() : null,
                 needsFx && fx != null ? fx.source() : null);
 
@@ -139,6 +141,21 @@ public final class AssetValuation {
         }
         CalculationStatus status = known.signum() == 0 ? CalculationStatus.ZERO_VALUE : CalculationStatus.COMPLETE;
         return new Summary(known, known, status, freshness, source, List.of());
+    }
+
+    /**
+     * 휴장일에는 새 환율이 나오지 않는다. 그래서 고시 시각이 아니라 제공자에게 마지막으로 확인한 시각으로 최신인지 본다
+     * (jay 2026-12-28). 화면은 고시일을 따로 알려 준다.
+     */
+    static Freshness fxFreshness(Quote fx, Instant valuationAt) {
+        boolean confirmedOnClosedDays = fx != null
+                && fx.lastSuccessAt() != null
+                && !fx.asOf().plus(FX_CLOSED_WINDOW).isBefore(valuationAt);
+        return freshness(
+                confirmedOnClosedDays && fx.lastSuccessAt().isAfter(fx.asOf())
+                        ? new Quote(fx.value(), fx.lastSuccessAt(), fx.source(), fx.lastSuccessAt(), fx.lastFailureAt())
+                        : fx,
+                valuationAt);
     }
 
     static Freshness freshness(Quote quote, Instant valuationAt) {

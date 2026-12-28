@@ -67,10 +67,10 @@ class MarketDataController {
     record JobResponse(UUID jobRequestId, JobType jobType, JobStatus status, Instant createdAt, Instant updatedAt) {
     }
 
-    /** priceSource는 시세 구분(MOCK이면 화면에 데모 표시). freshness는 전체 요약. */
+    /** priceSource는 시세 구분(MOCK이면 화면에 데모 표시). freshness는 전체 요약. pastFxRateDate는 오늘 고시가 아닌 환율을 쓸 때만. */
     record StatusResponse(
             MarketDataMode priceSource, Instant lastUpdatedAt, Instant lastFailureAt, Freshness freshness,
-            int refreshButtonCooldownSeconds) {
+            LocalDate pastFxRateDate, int refreshButtonCooldownSeconds) {
     }
 
     record SummaryResponse(
@@ -195,7 +195,7 @@ class MarketDataController {
     }
 
     @GetMapping("/market-data/status")
-    ApiResponse<StatusResponse> status(HttpServletRequest request) {
+    ApiResponse<StatusResponse> status(@AuthenticationPrincipal AuthenticatedUser user, HttpServletRequest request) {
         MarketStatus status = marketData.status();
         Freshness freshness = status.trackedInstruments() == 0
                 ? Freshness.MISSING
@@ -203,7 +203,7 @@ class MarketDataController {
         return ApiResponses.of(
                 new StatusResponse(
                         status.mode(), status.lastSuccessAt(), status.lastFailureAt(), freshness,
-                        marketData.refreshButtonCooldownSeconds()),
+                        marketData.pastFxRateDate(user.userId()).orElse(null), marketData.refreshButtonCooldownSeconds()),
                 request);
     }
 

@@ -48,7 +48,7 @@ function me(restrictedUntil: string | null) {
       return ok({ id: "u-1", email: "jay@example.com", nickname: "제이", accountStatus: "ACTIVE", communityRestrictedUntil: restrictedUntil, permissions: [], version: 1 });
     }
     if (call.path === "/market-data/status") {
-      return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "FRESH", refreshButtonCooldownSeconds: 30 });
+      return ok({ priceSource: "MOCK", lastUpdatedAt: null, lastFailureAt: null, freshness: "FRESH", pastFxRateDate: null, refreshButtonCooldownSeconds: 30 });
     }
     return undefined;
   };

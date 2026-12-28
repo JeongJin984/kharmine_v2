@@ -14,6 +14,7 @@ import com.kharmine.core.api.ApiResponse;
 import com.kharmine.core.api.ApiResponses;
 import com.kharmine.core.api.ApiSupport;
 import com.kharmine.core.api.ledger.LedgerDtos.HoldingResponse;
+import com.kharmine.core.api.ledger.LedgerDtos.ImpactResponse;
 import com.kharmine.core.api.ledger.LedgerDtos.PreviewResponse;
 import com.kharmine.core.api.ledger.LedgerDtos.TransactionRequest;
 import com.kharmine.core.api.ledger.LedgerDtos.TransactionResponse;
@@ -104,7 +105,8 @@ class TransactionController {
         Idempotency.Outcome outcome = idempotency.once(
                 user.userId(), "POST", CREATE_ROUTE, idempotencyKey, hash, () -> {
                     fresh[0] = ledger.record(
-                            user.userId(), body.toInput(), Boolean.TRUE.equals(body.depositShortfall()));
+                            user.userId(), body.toInput(), Boolean.TRUE.equals(body.depositShortfall()),
+                            body.reductions());
                     return fresh[0].entry().entryId();
                 });
         EntryRow entry = fresh[0] != null ? fresh[0].entry() : ledger.get(user.userId(), outcome.resourceId());
@@ -123,14 +125,15 @@ class TransactionController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestBody TransactionRequest body,
             HttpServletRequest request) {
-        Preview preview = ledger.preview(user.userId(), body.toInput());
+        Preview preview = ledger.preview(user.userId(), body.toInput(), body.reductions());
         return ApiResponses.of(
                 new PreviewResponse(
                         ApiSupport.decimal(preview.resultingQuantity()),
                         ApiSupport.decimal(preview.resultingCash()),
                         preview.cashCurrency(),
                         ApiSupport.decimal(preview.tradeAmount()),
-                        ApiSupport.decimal(preview.cashShortfall())),
+                        ApiSupport.decimal(preview.cashShortfall()),
+                        preview.allocationImpacts().stream().map(ImpactResponse::of).toList()),
                 request);
     }
 

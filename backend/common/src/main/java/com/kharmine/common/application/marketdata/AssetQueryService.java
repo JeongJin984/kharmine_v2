@@ -37,8 +37,10 @@ public class AssetQueryService {
             UUID accountId, String institutionLabel, String market, String currency, UUID instrumentId,
             AllocationStatus allocationStatus) {
 
-        boolean matches(HoldingRow holding, AccountRow account, SlotAllocation allocation) {
-            return (allocationStatus == null || (allocationStatus == AllocationStatus.ALLOCATED) == (allocation != null))
+        boolean matches(AssetRow row) {
+            HoldingRow holding = row.holding();
+            AccountRow account = row.account();
+            return (allocationStatus == null || allocationStatus == row.allocationStatus())
                     && (accountId == null || accountId.equals(holding.accountId()))
                     && (institutionLabel == null || institutionLabel.equals(account.institutionLabel()))
                     && (market == null || market.equals(holding.venueMic()))
@@ -49,13 +51,34 @@ public class AssetQueryService {
 
     public enum AllocationStatus {
         ALLOCATED,
+        /** 일부만 배정되고 남은 수량이 있다. */
+        PARTIAL,
         UNALLOCATED
     }
 
-    /** {@code allocation}은 그 슬롯의 활성 배정. 미배정이면 null. */
+    /** {@code allocations}는 그 슬롯의 활성 배정. 전량이면 하나, 나눠 배정했으면 여럿, 미배정이면 비어 있다. */
     public record AssetRow(
             HoldingRow holding, AccountRow account, Quote price, Quote fx, ValuedPosition valuation,
-            SlotAllocation allocation) {
+            List<SlotAllocation> allocations) {
+
+        /** 어느 포트폴리오에도 배정하지 않은 수량. */
+        public java.math.BigDecimal unallocatedQuantity() {
+            java.math.BigDecimal left = holding.quantity();
+            for (SlotAllocation allocation : allocations) {
+                if (allocation.quantity() == null) {
+                    return java.math.BigDecimal.ZERO;
+                }
+                left = left.subtract(allocation.quantity());
+            }
+            return left.max(java.math.BigDecimal.ZERO);
+        }
+
+        public AllocationStatus allocationStatus() {
+            if (allocations.isEmpty()) {
+                return AllocationStatus.UNALLOCATED;
+            }
+            return unallocatedQuantity().signum() > 0 ? AllocationStatus.PARTIAL : AllocationStatus.ALLOCATED;
+        }
     }
 
     /**
@@ -129,8 +152,8 @@ public class AssetQueryService {
         Map<UUID, Quote> prices = marketData.priceQuotes(instrumentIds);
         Map<String, Quote> rates = marketData.fxQuotes(currencies);
 
-        Map<UUID, SlotAllocation> allocations = portfolios.activeAllocationsOfOwner(ownerUserId).stream()
-                .collect(Collectors.toMap(SlotAllocation::assetSlotId, Function.identity()));
+        Map<UUID, List<SlotAllocation>> allocations = portfolios.activeAllocationsOfOwner(ownerUserId).stream()
+                .collect(Collectors.groupingBy(SlotAllocation::assetSlotId));
 
         List<AssetRow> all = new ArrayList<>();
         for (HoldingRow holding : holdings) {
@@ -142,10 +165,10 @@ public class AssetQueryService {
                     now);
             all.add(new AssetRow(
                     holding, accounts.get(holding.accountId()), price, fx, valuation,
-                    allocations.get(holding.assetSlotId())));
+                    allocations.getOrDefault(holding.assetSlotId(), List.of())));
         }
         List<AssetRow> filtered = all.stream()
-                .filter(row -> filter.matches(row.holding(), row.account(), row.allocation()))
+                .filter(row -> filter.matches(row))
                 .toList();
         return new Assets(
                 filtered,

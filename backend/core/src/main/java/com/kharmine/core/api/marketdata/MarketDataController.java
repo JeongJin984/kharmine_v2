@@ -92,6 +92,10 @@ class MarketDataController {
         }
     }
 
+    /** quantity가 null이면 전량 배정. */
+    record AssetAllocation(UUID allocationId, UUID portfolioId, String portfolioName, String quantity) {
+    }
+
     record AssetItem(
             UUID assetSlotId,
             UUID accountId,
@@ -113,9 +117,9 @@ class MarketDataController {
             Freshness freshness,
             PriceSource priceSource,
             LocalDate lastEntryDate,
-            UUID allocationId,
-            UUID portfolioId,
-            String portfolioName) {
+            AllocationStatus allocationStatus,
+            String unallocatedQuantity,
+            List<AssetAllocation> allocations) {
 
         static AssetItem of(AssetRow row) {
             HoldingRow holding = row.holding();
@@ -129,9 +133,12 @@ class MarketDataController {
                     row.fx() == null ? null : ApiSupport.decimal(row.fx().value()),
                     ApiSupport.decimal(row.valuation().valueKrw()), row.valuation().status(),
                     row.valuation().freshness(), row.valuation().priceSource(), holding.lastEntryDate(),
-                    row.allocation() == null ? null : row.allocation().allocationId(),
-                    row.allocation() == null ? null : row.allocation().portfolioId(),
-                    row.allocation() == null ? null : row.allocation().portfolioName());
+                    row.allocationStatus(), ApiSupport.decimal(row.unallocatedQuantity()),
+                    row.allocations().stream()
+                            .map(allocation -> new AssetAllocation(
+                                    allocation.allocationId(), allocation.portfolioId(), allocation.portfolioName(),
+                                    ApiSupport.decimal(allocation.quantity())))
+                            .toList());
         }
     }
 

@@ -41,7 +41,8 @@ class JdbcSnapshotStore implements SnapshotStore {
 
     private static final String HOLDING_SELECT = """
             SELECT a.id AS allocation_id, s.id AS slot_id, s.account_id, ac.ledger_generation, s.kind,
-                   s.instrument_id, COALESCE(i.currency, s.cash_currency) AS currency, h.quantity
+                   s.instrument_id, COALESCE(i.currency, s.cash_currency) AS currency, h.quantity,
+                   a.quantity AS allocated_quantity
             FROM portfolio_allocation a
             JOIN asset_slot s ON s.id = a.asset_slot_id
             JOIN asset_account ac ON ac.id = s.account_id
@@ -365,7 +366,9 @@ class JdbcSnapshotStore implements SnapshotStore {
                 SlotKind.valueOf(rs.getString("kind")),
                 uuid(rs, "instrument_id"),
                 rs.getString("currency"),
-                quantity == null ? java.math.BigDecimal.ZERO : quantity);
+                rs.getBigDecimal("allocated_quantity"),
+                null)
+                .ofHolding(quantity == null ? java.math.BigDecimal.ZERO : quantity);
     }
 
     /** 열 순서: 키, 스냅샷 id, generation, 값, as_of, price_source[, last_success_at, last_failure_at]. */

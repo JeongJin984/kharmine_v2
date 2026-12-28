@@ -143,12 +143,12 @@
 | POST | `/account-imports/preview` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own` | 200 | 계좌 불러오기 1단계 `{broker, appKey, appSecret}`. 증권사 잔고를 한 번 읽어 보여 주고 저장하지 않는다. 키는 응답과 함께 버린다. 사용자당 분당 5회. `no-store` |
 | POST | `/account-imports` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own`, I | 201 | 계좌 불러오기 2단계 `{broker, name, holdings[{instrumentId, quantity, averageCost?}], cash[{currency, amount}]}`. 계좌 하나와 그 계좌 전체가 배정된 포트폴리오 하나를 원자적으로 만든다. 키는 받지 않는다 |
 | GET | `/transactions` | `transaction:read:own` | 200 | 최신 리비전 목록(keyset). 종목 거래는 symbol·instrumentName 포함. 필터 accountId·instrumentId·entryType·기간 |
-| POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션) |
-| POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함). `tradeAmount` = 수량 × 단가, 현금이 모자라면 `cashShortfall` |
+| POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션). 나눠 배정한 자산이 줄면 `allocationReductions: [{allocationId, quantity}]`로 어느 배정에서 줄일지 정하고, 줄인 뒤에도 배정 합계가 보유보다 많으면 422 `ALLOCATION_EXCEEDED`(정정·삭제도 같다) |
+| POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함). `tradeAmount` = 수량 × 단가, 현금이 모자라면 `cashShortfall`. 나눠 배정한 자산이 줄면 `allocationImpacts`에 자산별 미배정 수량·배정 목록·더 줄여야 하는 수량 |
 | PATCH | `/transactions/{entryId}` | `transaction:write:own`, M | 200 | 정정(새 리비전) |
 | DELETE | `/transactions/{entryId}` | `transaction:write:own`, M | 204 | 삭제(삭제 리비전) |
 | GET | `/transactions/{entryId}/revisions` | `transaction:read:own` | 200 | 정정·삭제 이력 |
-| GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다 |
+| GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. 항목마다 `allocations`(quantity가 null이면 전량)·`unallocatedQuantity`·`allocationStatus`(ALLOCATED·PARTIAL·UNALLOCATED). `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다 |
 | GET | `/asset-slots` | `account:read:own` | 200 | 배정 가능한 슬롯 목록 |
 | GET | `/instruments` | 로그인 | 200 | 종목 카탈로그 검색(시장·코드·이름) |
 | GET | `/instruments/{instrumentId}/quote` | 로그인 | 200 | 종목의 저장된 마지막 가격·기준시각·최신성(받은 적 없으면 null·MISSING). 제공자를 부르지 않는다 |
@@ -172,8 +172,8 @@
 | GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태 |
 | PATCH | `/portfolios/{portfolioId}` | M | 200 | 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요) |
 | GET | `/portfolios/{portfolioId}/allocations` | | 200 | 현재·과거 배정(`?active=true`) |
-| POST | `/portfolios/{portfolioId}/allocations` | I | 201 | 여러 슬롯 전량 배정(원자적). 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT` |
-| PATCH | `/allocations/{allocationId}` | M, I | 200 | `{"portfolioId": "…"}`로 본인 다른 포트폴리오로 이동. 양쪽 포트폴리오·슬롯 잠금 |
+| POST | `/portfolios/{portfolioId}/allocations` | I | 201 | 여러 슬롯 배정(원자적). `assetSlotIds`는 전량, `shares: [{assetSlotId, quantity}]`는 그 수량·금액만큼. 전량 배정이 있거나 이 포트폴리오에 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`, 미배정 수량보다 많으면 422 `ALLOCATION_EXCEEDED` |
+| PATCH | `/allocations/{allocationId}` | M, I | 200 | 하나만 지정: `{"portfolioId": "…"}` 본인 다른 포트폴리오로 이동(같은 자산의 일부 배정이 있으면 합침), `{"quantity": "30"}` 수량 변경, `{"whole": true}` 전량으로 변경 |
 | DELETE | `/allocations/{allocationId}` | M | 204 | 활성 배정 종료 |
 | GET | `/portfolios/{portfolioId}/plan-draft` | | 200 | 현재 초안(없으면 명시적 빈 상태), `ETag: "draft-vN"` |
 | PUT | `/portfolios/{portfolioId}/plan-draft` | M | 200 | 초안 전체 저장. 합계 100이 아니어도 저장 가능 |
@@ -252,7 +252,8 @@
 | `CSRF_INVALID` | 403 | CSRF 검증 실패 |
 | `REAUTHENTICATION_REQUIRED` | 403 | 최근 재인증 필요 |
 | `RESOURCE_NOT_FOUND` | 404 | 없음 또는 접근할 수 없는 비공개 리소스 |
-| `ALLOCATION_CONFLICT` | 409 | 이미 배정된 슬롯 |
+| `ALLOCATION_CONFLICT` | 409 | 이미 배정된 슬롯(전량 배정이 있음, 같은 포트폴리오에 이미 있음) |
+| `ALLOCATION_EXCEEDED` | 422 | 배정 합계가 보유보다 많아짐. 배정이면 details `available`, 거래면 `shortfall` |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | 같은 멱등키로 다른 내용 요청 |
 | `JOB_ALREADY_RUNNING` | 409 | 충돌하는 작업 실행 중 |
 | `TAG_CONFLICT` | 409 | 같은 이름의 태그가 이미 있음 |

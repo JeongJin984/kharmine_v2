@@ -594,7 +594,204 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         JsonNode allocated = f.client().get("/assets?allocationStatus=ALLOCATED").data().path("items");
         assertThat(allocated).hasSize(3);
         assertThat(allocated).allSatisfy(item ->
-                assertThat(item.path("portfolioId").asString()).isEqualTo(f.portfolioId()));
+                assertThat(item.path("allocations").get(0).path("portfolioId").asString()).isEqualTo(f.portfolioId()));
+    }
+
+    private static ApiClient.Response allocatePart(ApiClient client, String portfolioId, String slotId, String quantity) {
+        return client.send(
+                "POST", "/portfolios/" + portfolioId + "/allocations",
+                Map.of("shares", List.of(Map.of("assetSlotId", slotId, "quantity", quantity))),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+    }
+
+    private static ApiClient.Response changeAllocation(ApiClient client, JsonNode allocation, Map<String, Object> body) {
+        return client.send(
+                "PATCH", "/allocations/" + allocation.path("allocationId").asString(), body,
+                Map.of("If-Match", "\"v" + allocation.path("version").asInt() + "\"", "Idempotency-Key",
+                        LedgerFixture.key()));
+    }
+
+    private static Map<String, Object> withReductions(Map<String, Object> transaction, Map<String, String> reductions) {
+        Map<String, Object> body = new LinkedHashMap<>(transaction);
+        body.put("allocationReductions", reductions.entrySet().stream()
+                .map(entry -> Map.of("allocationId", entry.getKey(), "quantity", entry.getValue()))
+                .toList());
+        return body;
+    }
+
+    private static ApiClient.Response record(ApiClient client, Map<String, Object> body) {
+        return client.send("POST", "/transactions", body, Map.of("Idempotency-Key", LedgerFixture.key()));
+    }
+
+    private static JsonNode asset(ApiClient client, String slotId) {
+        for (JsonNode item : client.get("/assets").data().path("items")) {
+            if (item.path("assetSlotId").asString().equals(slotId)) {
+                return item;
+            }
+        }
+        throw new AssertionError("no asset");
+    }
+
+    private static JsonNode holdingOf(ApiClient client, String portfolioId, String slotId) {
+        for (JsonNode holding : detail(client, portfolioId).path("holdings")) {
+            if (holding.path("assetSlotId").asString().equals(slotId)) {
+                return holding;
+            }
+        }
+        throw new AssertionError("no holding");
+    }
+
+    /** X 100주를 A 60주, B 30주로 나눈 상태. */
+    private record Split(ApiClient client, String email, String account, String a, String b, String slotX, String cash) {
+    }
+
+    private Split split() {
+        String email = verifiedUser();
+        ApiClient client = loggedIn(email);
+        String account = LedgerFixture.createAccount(client, "나눌 계좌");
+        LedgerFixture.recordOk(client, LedgerFixture.cashIn(account, "10000000"));
+        LedgerFixture.recordOk(client, LedgerFixture.buy(account, LedgerFixture.X, "100", "50000"));
+        String a = createPortfolio(client, "A");
+        String b = createPortfolio(client, "B");
+        String slotX = slots(client).get(key(LedgerFixture.X));
+        assertThat(allocatePart(client, a, slotX, "60").status()).isEqualTo(201);
+        ApiClient.Response second = allocatePart(client, b, slotX, "30");
+        assertThat(second.status()).as(second.body().toString()).isEqualTo(201);
+        assertDecimal(second.data().path("items").get(0).path("quantity"), "30");
+        refreshPrices(client, a);
+        return new Split(client, email, account, a, b, slotX, slots(client).get(account + ":" + KEY_CASH));
+    }
+
+    @Test
+    void at87_anAssetIsSplitByQuantityAndEachPortfolioIsValuedOnItsShare() {
+        Split s = split();
+        assertDecimal(holdingOf(s.client(), s.a(), s.slotX()).path("quantity"), "60");
+        assertDecimal(holdingOf(s.client(), s.a(), s.slotX()).path("valueKrw"), "3000000");
+        assertDecimal(holdingOf(s.client(), s.b(), s.slotX()).path("valueKrw"), "1500000");
+        JsonNode asset = asset(s.client(), s.slotX());
+        assertThat(asset.path("allocationStatus").asString()).isEqualTo("PARTIAL");
+        assertDecimal(asset.path("unallocatedQuantity"), "10");
+        assertThat(asset.path("allocations")).hasSize(2);
+
+        // 남은 10주보다 많이, 같은 포트폴리오에 두 번, 전량과 섞어서는 배정할 수 없다.
+        String c = createPortfolio(s.client(), "C");
+        ApiClient.Response tooMany = allocatePart(s.client(), c, s.slotX(), "11");
+        assertThat(tooMany.status()).isEqualTo(422);
+        assertThat(tooMany.errorCode()).isEqualTo("ALLOCATION_EXCEEDED");
+        assertDecimal(tooMany.body().path("error").path("details").path("available"), "10");
+        assertThat(allocatePart(s.client(), s.a(), s.slotX(), "1").errorCode()).isEqualTo("ALLOCATION_CONFLICT");
+        assertThat(allocate(s.client(), c, List.of(s.slotX())).errorCode()).isEqualTo("ALLOCATION_CONFLICT");
+        for (String wrong : List.of("0", "-1", "0.00000000001")) {
+            assertThat(allocatePart(s.client(), c, s.slotX(), wrong).status()).as(wrong).isEqualTo(400);
+        }
+
+        // 더 산 수량은 미배정으로 남는다.
+        LedgerFixture.recordOk(s.client(), LedgerFixture.buy(s.account(), LedgerFixture.X, "5", "50000"));
+        assertDecimal(asset(s.client(), s.slotX()).path("unallocatedQuantity"), "15");
+        assertDecimal(holdingOf(s.client(), s.a(), s.slotX()).path("quantity"), "60");
+
+        // 수량 변경, 합치는 이동, 전량으로 변경. 이전 배정은 이력으로 남는다.
+        JsonNode inA = activeAllocation(s.client(), List.of(s.a()), s.slotX());
+        assertThat(changeAllocation(s.client(), inA, Map.of("quantity", "76")).errorCode())
+                .isEqualTo("ALLOCATION_EXCEEDED");
+        assertThat(changeAllocation(s.client(), inA, Map.of("whole", true)).errorCode()).isEqualTo("ALLOCATION_CONFLICT");
+        assertThat(changeAllocation(s.client(), inA, Map.of("whole", true, "quantity", "1")).status()).isEqualTo(400);
+        ApiClient.Response resized = changeAllocation(s.client(), inA, Map.of("quantity", "75"));
+        assertThat(resized.status()).as(resized.body().toString()).isEqualTo(200);
+        assertThat(asset(s.client(), s.slotX()).path("allocationStatus").asString()).isEqualTo("ALLOCATED");
+        assertThat(changeAllocation(s.client(), inA, Map.of("quantity", "50")).errorCode()).isEqualTo("VERSION_CONFLICT");
+        ApiClient.Response merged = changeAllocation(s.client(), resized.data(), Map.of("portfolioId", s.b()));
+        assertThat(merged.status()).as(merged.body().toString()).isEqualTo(200);
+        assertDecimal(merged.data().path("quantity"), "105");
+        ApiClient.Response whole = changeAllocation(s.client(), merged.data(), Map.of("whole", true));
+        assertThat(whole.status()).as(whole.body().toString()).isEqualTo(200);
+        assertThat(whole.data().path("quantity").isNull()).isTrue();
+        assertThat(s.client().get("/portfolios/" + s.a() + "/allocations").data().path("items")).hasSize(2);
+    }
+
+    @Test
+    void at87_concurrentSharesNeverExceedTheHolding() throws Exception {
+        Split s = split();
+        String c = createPortfolio(s.client(), "C");
+        String d = createPortfolio(s.client(), "D");
+        ApiClient other = loggedIn(s.email());
+        List<ApiClient.Response> responses = together(List.of(
+                () -> allocatePart(s.client(), c, s.slotX(), "10"), () -> allocatePart(other, d, s.slotX(), "10")));
+        assertThat(responses.stream().map(ApiClient.Response::status))
+                .as(responses.toString())
+                .containsExactlyInAnyOrder(201, 422);
+        assertDecimal(asset(s.client(), s.slotX()).path("unallocatedQuantity"), "0");
+    }
+
+    @Test
+    void at88_aSaleTakesFromTheChosenPortfolioAndIsRefusedWithoutAChoice() {
+        Split s = split();
+        String inA = activeAllocation(s.client(), List.of(s.a()), s.slotX()).path("allocationId").asString();
+        String inB = activeAllocation(s.client(), List.of(s.b()), s.slotX()).path("allocationId").asString();
+        Map<String, Object> sale = LedgerFixture.sell(s.account(), LedgerFixture.X, "40", "50000");
+
+        // 미배정 10주를 빼고도 30주를 더 줄여야 한다.
+        JsonNode impact = s.client().post("/transactions/previews", sale).data().path("allocationImpacts").get(0);
+        assertDecimal(impact.path("unallocatedQuantity"), "10");
+        assertDecimal(impact.path("decrease"), "40");
+        assertDecimal(impact.path("remainingReduction"), "30");
+        ApiClient.Response refused = record(s.client(), sale);
+        assertThat(refused.status()).isEqualTo(422);
+        assertThat(refused.errorCode()).isEqualTo("ALLOCATION_EXCEEDED");
+        assertDecimal(refused.body().path("error").path("details").path("shortfall"), "30");
+        assertThat(record(s.client(), withReductions(sale, Map.of(inA, "41"))).status()).isEqualTo(400);
+        assertThat(record(s.client(), withReductions(sale, Map.of(inB, "31"))).status()).isEqualTo(400);
+        assertThat(record(s.client(), withReductions(
+                                LedgerFixture.sell(s.account(), LedgerFixture.X, "5", "50000"),
+                                Map.of(UUID.randomUUID().toString(), "5")))
+                        .status())
+                .isEqualTo(400);
+        // 거부된 매도는 아무것도 바꾸지 않는다.
+        assertDecimal(asset(s.client(), s.slotX()).path("quantity"), "100");
+        assertDecimal(holdingOf(s.client(), s.b(), s.slotX()).path("quantity"), "30");
+
+        // B에서 30주를 다 팔고 A에서 5주, 나머지 5주는 미배정에서.
+        ApiClient.Response sold = record(s.client(), withReductions(sale, Map.of(inA, "5", inB, "30")));
+        assertThat(sold.status()).as(sold.body().toString()).isEqualTo(201);
+        assertDecimal(holdingOf(s.client(), s.a(), s.slotX()).path("quantity"), "55");
+        assertThat(detail(s.client(), s.b()).path("holdings")).isEmpty();
+        assertDecimal(asset(s.client(), s.slotX()).path("unallocatedQuantity"), "5");
+        worker.drain();
+        assertThat(detail(s.client(), s.b()).path("portfolio").path("valuation").path("recalculationPending").asBoolean())
+                .isFalse();
+    }
+
+    @Test
+    void at88_cashSharesAndCorrectionsFollowTheSameRule() {
+        Split s = split();
+        // 현금 500만 원 중 400만 원을 A에 배정한다.
+        assertThat(allocatePart(s.client(), s.a(), s.cash(), "4000000").status()).isEqualTo(201);
+        Map<String, Object> buy = LedgerFixture.buy(s.account(), LedgerFixture.Y, "10", "150000");
+        assertThat(record(s.client(), buy).errorCode()).isEqualTo("ALLOCATION_EXCEEDED");
+        String cashInA = activeAllocation(s.client(), List.of(s.a()), s.cash()).path("allocationId").asString();
+        ApiClient.Response bought = record(s.client(), withReductions(buy, Map.of(cashInA, "500000")));
+        assertThat(bought.status()).as(bought.body().toString()).isEqualTo(201);
+        assertDecimal(holdingOf(s.client(), s.a(), s.cash()).path("quantity"), "3500000");
+
+        // 거래를 지워 보유가 배정보다 적어지면 거부하고, 배정을 먼저 줄이면 된다.
+        JsonNode purchase = null;
+        for (JsonNode entry : s.client().get("/transactions?entryType=BUY").data().path("items")) {
+            if (entry.path("instrumentId").asString().equals(LedgerFixture.X.toString())) {
+                purchase = entry;
+            }
+        }
+        String path = "/transactions/" + purchase.path("entryId").asString();
+        Map<String, String> version = Map.of("If-Match", "\"v" + purchase.path("version").asInt() + "\"");
+        assertThat(s.client().send("DELETE", path, null, version).errorCode()).isEqualTo("ALLOCATION_EXCEEDED");
+        for (String portfolio : List.of(s.a(), s.b())) {
+            JsonNode allocation = activeAllocation(s.client(), List.of(portfolio), s.slotX());
+            assertThat(s.client().send("DELETE", "/allocations/" + allocation.path("allocationId").asString(), null,
+                                    Map.of("If-Match", "\"v" + allocation.path("version").asInt() + "\""))
+                            .status())
+                    .isEqualTo(204);
+        }
+        ApiClient.Response deleted = s.client().send("DELETE", path, null, version);
+        assertThat(deleted.status()).as(deleted.body().toString()).isLessThan(300);
     }
 
     @Test

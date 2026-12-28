@@ -149,7 +149,7 @@ public class AccountImportService {
         }
         UUID portfolioId = portfolios.create(ownerUserId, name, null).id();
         portfolios.allocate(ownerUserId, portfolioId, store.slotsOfAccount(accountId).stream()
-                .map(LedgerStore.SlotRef::assetSlotId)
+                .map(slot -> new PortfolioService.SlotShare(slot.assetSlotId(), null))
                 .toList());
         return portfolioId;
     }

@@ -10,6 +10,7 @@ import com.kharmine.common.domain.id.UuidV7;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
 import com.kharmine.common.domain.portfolio.TargetKey;
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -31,7 +32,7 @@ class JdbcPortfolioStore implements PortfolioStore {
             state_generation, version, created_at
             """;
 
-    private static final String ALLOCATION_COLUMNS = "id, portfolio_id, asset_slot_id, valid_from, valid_to, version";
+    private static final String ALLOCATION_COLUMNS = "id, portfolio_id, asset_slot_id, quantity, valid_from, valid_to, version";
 
     private static final String DRAFT_COLUMNS = """
             portfolio_id, base_plan_version_id, CAST(targets_json AS CHAR) AS targets_json, report_title,
@@ -205,22 +206,33 @@ class JdbcPortfolioStore implements PortfolioStore {
     }
 
     @Override
-    public Optional<AllocationRow> activeAllocationOfSlot(UUID assetSlotId) {
-        return jdbc.sql("SELECT " + ALLOCATION_COLUMNS + " FROM portfolio_allocation WHERE active_slot_id = ? FOR UPDATE")
+    public List<AllocationRow> activeAllocationsOfSlot(UUID assetSlotId) {
+        return jdbc.sql("SELECT " + ALLOCATION_COLUMNS
+                        + " FROM portfolio_allocation WHERE active_slot_id = ? ORDER BY id FOR UPDATE")
                 .param(bytes(assetSlotId))
                 .query(JdbcPortfolioStore::allocation)
-                .optional();
+                .list();
     }
 
     @Override
-    public void insertAllocation(UUID id, UUID ownerUserId, UUID portfolioId, UUID assetSlotId, Instant now) {
+    public BigDecimal lockHoldingQuantity(UUID assetSlotId) {
+        return jdbc.sql("SELECT quantity FROM holding_current WHERE asset_slot_id = ? FOR UPDATE")
+                .param(bytes(assetSlotId))
+                .query(BigDecimal.class)
+                .optional()
+                .orElse(BigDecimal.ZERO);
+    }
+
+    @Override
+    public void insertAllocation(
+            UUID id, UUID ownerUserId, UUID portfolioId, UUID assetSlotId, BigDecimal quantity, Instant now) {
         jdbc.sql("""
                         INSERT INTO portfolio_allocation (id, created_at, updated_at, version, owner_user_id,
-                            portfolio_id, asset_slot_id, valid_from, valid_to)
-                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, NULL)
+                            portfolio_id, asset_slot_id, quantity, valid_from, valid_to)
+                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, NULL)
                         """)
                 .params(bytes(id), utc(now), utc(now), bytes(ownerUserId), bytes(portfolioId), bytes(assetSlotId),
-                        utc(now))
+                        quantity, utc(now))
                 .update();
     }
 
@@ -342,13 +354,15 @@ class JdbcPortfolioStore implements PortfolioStore {
     @Override
     public List<SlotAllocation> activeAllocationsOfOwner(UUID ownerUserId) {
         return jdbc.sql("""
-                        SELECT a.asset_slot_id, a.id, a.portfolio_id, p.name
+                        SELECT a.asset_slot_id, a.id, a.portfolio_id, p.name, a.quantity
                         FROM portfolio_allocation a JOIN portfolio p ON p.id = a.portfolio_id
                         WHERE a.owner_user_id = ? AND a.valid_to IS NULL
+                        ORDER BY p.name, a.id
                         """)
                 .param(bytes(ownerUserId))
                 .query((rs, rowNum) -> new SlotAllocation(
-                        uuid(rs, "asset_slot_id"), uuid(rs, "id"), uuid(rs, "portfolio_id"), rs.getString("name")))
+                        uuid(rs, "asset_slot_id"), uuid(rs, "id"), uuid(rs, "portfolio_id"), rs.getString("name"),
+                        rs.getBigDecimal("quantity")))
                 .list();
     }
 
@@ -567,6 +581,7 @@ class JdbcPortfolioStore implements PortfolioStore {
                 uuid(rs, "id"),
                 uuid(rs, "portfolio_id"),
                 uuid(rs, "asset_slot_id"),
+                rs.getBigDecimal("quantity"),
                 instant(rs, "valid_from"),
                 instant(rs, "valid_to"),
                 rs.getInt("version"));

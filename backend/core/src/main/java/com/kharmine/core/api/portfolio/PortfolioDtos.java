@@ -45,10 +45,16 @@ final class PortfolioDtos {
     record CreateRequest(String name, String description) {
     }
 
-    record AllocateRequest(List<String> assetSlotIds) {
+    /** quantity가 없으면 전량. */
+    record ShareRequest(String assetSlotId, String quantity) {
     }
 
-    record MoveRequest(String portfolioId) {
+    /** assetSlotIds는 전량, shares는 자산마다 수량을 정한다. 둘을 함께 보낼 수 있다. */
+    record AllocateRequest(List<String> assetSlotIds, List<ShareRequest> shares) {
+    }
+
+    /** 셋 중 하나만: portfolioId(이동), quantity(수량 변경), whole=true(전량으로 변경). */
+    record ChangeAllocationRequest(String portfolioId, String quantity, Boolean whole) {
     }
 
     record TargetRequest(String key, String targetWeightPct, String tolerancePp) {
@@ -216,6 +222,7 @@ final class PortfolioDtos {
             String symbol,
             String name,
             String currency,
+            String quantity,
             Instant validFrom,
             Instant validTo,
             int version) {
@@ -226,7 +233,8 @@ final class PortfolioDtos {
             return new AllocationResponse(
                     allocation.id(), allocation.portfolioId(), allocation.assetSlotId(), view.slot().accountId(),
                     view.accountName(), label.key().text(), label.key().kind(), label.key().instrumentId(),
-                    label.symbol(), label.name(), label.currency(), allocation.validFrom(), allocation.validTo(),
+                    label.symbol(), label.name(), label.currency(),
+                    ApiSupport.decimal(allocation.quantity()), allocation.validFrom(), allocation.validTo(),
                     allocation.version());
         }
     }

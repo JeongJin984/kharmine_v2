@@ -21,6 +21,9 @@ public interface SnapshotStore {
     /**
      * 배정된 슬롯 하나의 보유. {@code currency}는 종목이면 상장 통화, 현금이면 그 통화다.
      * {@link #slotsAllocatedAt}의 결과에서는 {@code quantity}가 null이다(원장에서 따로 계산한다).
+     *
+     * @param allocatedQuantity 나눠 배정한 수량. null이면 전량
+     * @param quantity 이 포트폴리오의 몫
      */
     record AllocatedHolding(
             UUID allocationId,
@@ -30,11 +33,18 @@ public interface SnapshotStore {
             SlotKind kind,
             UUID instrumentId,
             String currency,
+            BigDecimal allocatedQuantity,
             BigDecimal quantity) {
+
+        /** 보유 수량에서 이 포트폴리오의 몫을 정한다. */
+        public AllocatedHolding ofHolding(BigDecimal held) {
+            return withQuantity(allocatedQuantity == null ? held : allocatedQuantity.min(held.max(BigDecimal.ZERO)));
+        }
 
         public AllocatedHolding withQuantity(BigDecimal value) {
             return new AllocatedHolding(
-                    allocationId, assetSlotId, accountId, accountLedgerGeneration, kind, instrumentId, currency, value);
+                    allocationId, assetSlotId, accountId, accountLedgerGeneration, kind, instrumentId, currency,
+                    allocatedQuantity, value);
         }
     }
 

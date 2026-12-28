@@ -7,6 +7,9 @@ import com.kharmine.common.application.ledger.LedgerStore.EntryRow;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
 import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
 import com.kharmine.common.application.community.BadgeService;
+import com.kharmine.common.application.portfolio.AllocationShares;
+import com.kharmine.common.application.portfolio.AllocationShares.Impact;
+import com.kharmine.common.application.portfolio.AllocationShares.Reduction;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
@@ -25,6 +28,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -63,10 +67,11 @@ public class LedgerService {
      *
      * @param tradeAmount 수량 × 단가(수수료·세금 제외)
      * @param cashShortfall 현금이 모자라 저장할 수 없으면 모자란 금액
+     * @param allocationImpacts 이 거래로 줄어드는 자산 중 여러 포트폴리오에 나눠 배정된 것
      */
     public record Preview(
             BigDecimal resultingQuantity, BigDecimal resultingCash, String cashCurrency, BigDecimal tradeAmount,
-            BigDecimal cashShortfall) {
+            BigDecimal cashShortfall, List<Impact> allocationImpacts) {
     }
 
     private record Slot(SlotKind kind, UUID instrumentId, String currency) {
@@ -75,28 +80,33 @@ public class LedgerService {
     private final LedgerStore store;
     private final RecalculationRequests recalculations;
     private final BadgeService badges;
+    private final AllocationShares shares;
     private final Ids ids;
     private final Clock clock;
 
     public LedgerService(
-            LedgerStore store, RecalculationRequests recalculations, BadgeService badges, Ids ids, Clock clock) {
+            LedgerStore store, RecalculationRequests recalculations, BadgeService badges, AllocationShares shares,
+            Ids ids, Clock clock) {
         this.store = store;
         this.recalculations = recalculations;
         this.badges = badges;
+        this.shares = shares;
         this.ids = ids;
         this.clock = clock;
     }
 
     @Transactional
     public TransactionResult record(UUID ownerUserId, TransactionInput input) {
-        return record(ownerUserId, input, false);
+        return record(ownerUserId, input, false, List.of());
     }
 
     /**
      * @param depositShortfall 매수에 현금이 모자라면 모자란 만큼 같은 날짜의 입금을 먼저 기록한다. 둘은 한 트랜잭션이다.
+     * @param reductions 나눠 배정한 자산이 줄 때 어느 배정에서 얼마를 줄일지
      */
     @Transactional
-    public TransactionResult record(UUID ownerUserId, TransactionInput input, boolean depositShortfall) {
+    public TransactionResult record(UUID ownerUserId, TransactionInput input, boolean depositShortfall,
+            List<Reduction> reductions) {
         AccountRow account = lockWritableAccount(ownerUserId, input.accountId());
         LedgerLine line = prepare(account, input, null);
         if (depositShortfall && line.type() == EntryType.BUY && touchesCash(line)) {
@@ -104,23 +114,26 @@ public class LedgerService {
                     LedgerMath.foldCash(store.currentCashLines(account.id(), line.currency())).amount();
             BigDecimal shortfall = LedgerMath.cashShortfall(before, before.add(LedgerMath.cashDelta(line)));
             if (shortfall != null) {
+                // 입금과 매수가 포트폴리오를 두 번에 나눠 잠그지 않게 먼저 한꺼번에 잠근다.
+                shares.lockPortfolios(ownerUserId, ensureSlots(ownerUserId, account, slotsOf(line)).values());
                 insert(ownerUserId, account, new LedgerLine(
                         EntryType.CASH_IN, line.tradeDate(), null, line.currency(), null, null, null, null,
                         shortfall.setScale(DecimalPolicy.AMOUNT_SCALE, RoundingMode.CEILING), false, null,
-                        SHORTFALL_NOTE));
+                        SHORTFALL_NOTE), List.of());
             }
         }
-        return insert(ownerUserId, account, line);
+        return insert(ownerUserId, account, line, reductions);
     }
 
-    private TransactionResult insert(UUID ownerUserId, AccountRow account, LedgerLine line) {
+    private TransactionResult insert(
+            UUID ownerUserId, AccountRow account, LedgerLine line, List<Reduction> reductions) {
         UUID entryId = ids.next();
         UUID revisionId = ids.next();
         store.insertEntry(entryId, ownerUserId, account.id(), clock.instant());
         store.insertRevision(revisionId, entryId, 1, line, ownerUserId, clock.instant());
         store.pointEntry(entryId, revisionId, false, 0, clock.instant());
 
-        return finish(ownerUserId, account, entryId, slotsOf(line));
+        return finish(ownerUserId, account, entryId, slotsOf(line), reductions);
     }
 
     @Transactional
@@ -142,7 +155,7 @@ public class LedgerService {
         }
         Set<Slot> affected = new LinkedHashSet<>(slotsOf(current.line()));
         affected.addAll(slotsOf(line));
-        return finish(ownerUserId, account, entryId, affected);
+        return finish(ownerUserId, account, entryId, affected, List.of());
     }
 
     /** 삭제도 리비전으로 남긴다. 합계에서는 빠지고 이력에는 남는다. */
@@ -162,12 +175,12 @@ public class LedgerService {
         if (!store.pointEntry(entryId, revisionId, true, expectedVersion, clock.instant())) {
             throw versionConflict();
         }
-        return finish(ownerUserId, account, entryId, slotsOf(current.line()));
+        return finish(ownerUserId, account, entryId, slotsOf(current.line()), List.of());
     }
 
     /** 저장 전 결과 미리보기. 아무것도 바꾸지 않는다. */
     @Transactional(readOnly = true)
-    public Preview preview(UUID ownerUserId, TransactionInput input) {
+    public Preview preview(UUID ownerUserId, TransactionInput input, List<Reduction> reductions) {
         AccountRow account =
                 store.findAccount(input.accountId(), ownerUserId).orElseThrow(AssetAccountService::notFound);
         requireActive(account);
@@ -175,21 +188,37 @@ public class LedgerService {
         BigDecimal quantity = null;
         BigDecimal cash = null;
         BigDecimal shortfall = null;
+        List<Impact> impacts = new ArrayList<>();
         if (touchesSecurity(line)) {
-            quantity = DecimalPolicy.toAmountScale(LedgerMath.foldSecurity(
+            BigDecimal before = LedgerMath.foldSecurity(
                             store.currentSecurityLines(account.id(), line.instrumentId()))
-                    .quantity()
-                    .add(LedgerMath.securityDelta(line)));
+                    .quantity();
+            quantity = DecimalPolicy.toAmountScale(before.add(LedgerMath.securityDelta(line)));
             LedgerMath.requireNonNegativeQuantity(quantity);
+            addImpact(impacts, ownerUserId, account, SlotKind.SECURITY, line, before, quantity, reductions);
         }
         if (touchesCash(line)) {
             BigDecimal before =
                     LedgerMath.foldCash(store.currentCashLines(account.id(), line.currency())).amount();
             cash = DecimalPolicy.toAmountScale(before.add(LedgerMath.cashDelta(line)));
             shortfall = LedgerMath.cashShortfall(before, cash);
+            addImpact(impacts, ownerUserId, account, SlotKind.CASH, line, before, cash, reductions);
         }
         return new Preview(
-                quantity, cash, cash == null ? null : line.currency(), LedgerMath.tradeAmount(line), shortfall);
+                quantity, cash, cash == null ? null : line.currency(), LedgerMath.tradeAmount(line), shortfall,
+                impacts);
+    }
+
+    private void addImpact(
+            List<Impact> impacts, UUID ownerUserId, AccountRow account, SlotKind kind, LedgerLine line,
+            BigDecimal before, BigDecimal after, List<Reduction> reductions) {
+        store.slotsOfAccount(account.id()).stream()
+                .filter(slot -> slot.kind() == kind && (kind == SlotKind.SECURITY
+                        ? line.instrumentId().equals(slot.instrumentId())
+                        : line.currency().equals(slot.currency())))
+                .findFirst()
+                .map(slot -> shares.preview(ownerUserId, slot.assetSlotId(), kind, before, after, reductions))
+                .ifPresent(impacts::add);
     }
 
     @Transactional(readOnly = true)
@@ -360,25 +389,38 @@ public class LedgerService {
                 note);
     }
 
-    private TransactionResult finish(UUID ownerUserId, AccountRow account, UUID entryId, Set<Slot> affected) {
+    private TransactionResult finish(
+            UUID ownerUserId, AccountRow account, UUID entryId, Set<Slot> affected, List<Reduction> reductions) {
+        Set<UUID> unusedReductions = new LinkedHashSet<>();
+        reductions.forEach(reduction -> unusedReductions.add(reduction.allocationId()));
         long generation = store.bumpLedgerGeneration(account.id());
+        Map<Slot, UUID> slots = ensureSlots(ownerUserId, account, affected);
+        shares.lockPortfolios(ownerUserId, slots.values());
         List<UUID> slotIds = new ArrayList<>();
         for (Slot slot : affected) {
-            UUID slotId = store.ensureSlot(
-                    ownerUserId, account.id(), slot.kind(), slot.instrumentId(), slot.currency(), clock.instant());
+            UUID slotId = slots.get(slot);
+            BigDecimal before = store.cachedQuantity(slotId).orElse(BigDecimal.ZERO);
+            BigDecimal after;
             if (slot.kind() == SlotKind.SECURITY) {
                 SecurityHolding holding =
                         LedgerMath.foldSecurity(store.currentSecurityLines(account.id(), slot.instrumentId()));
-                LedgerMath.requireNonNegativeQuantity(holding.quantity());
+                after = holding.quantity();
+                LedgerMath.requireNonNegativeQuantity(after);
                 store.upsertHolding(
                         slotId, holding.quantity(), holding.averageCost(), generation, holding.lastEntryDate());
             } else {
                 CashHolding holding = LedgerMath.foldCash(store.currentCashLines(account.id(), slot.currency()));
-                LedgerMath.requireNoCashShortfall(
-                        store.cachedQuantity(slotId).orElse(BigDecimal.ZERO), holding.amount(), slot.currency());
+                after = holding.amount();
+                LedgerMath.requireNoCashShortfall(before, after, slot.currency());
                 store.upsertHolding(slotId, holding.amount(), null, generation, holding.lastEntryDate());
             }
+            unusedReductions.removeAll(shares.afterChange(ownerUserId, slotId, before, after, reductions));
             slotIds.add(slotId);
+        }
+        if (!unusedReductions.isEmpty()) {
+            throw new DomainException(
+                    ErrorCode.INVALID_REQUEST, "이 거래로 줄어드는 배정이 아닙니다. 목록을 다시 확인해 주세요.",
+                    Map.of("field", "allocationReductions"));
         }
         // 바뀐 슬롯이 배정된 포트폴리오의 재계산 요청을 같은 트랜잭션에 저장한다 (SPEC 9장).
         recalculations.forSlots(slotIds, ownerUserId);
@@ -389,6 +431,15 @@ public class LedgerService {
                 .filter(holding -> slotIds.contains(holding.assetSlotId()))
                 .toList();
         return new TransactionResult(entry, changed);
+    }
+
+    private Map<Slot, UUID> ensureSlots(UUID ownerUserId, AccountRow account, Set<Slot> affected) {
+        Map<Slot, UUID> slots = new LinkedHashMap<>();
+        for (Slot slot : affected) {
+            slots.put(slot, store.ensureSlot(
+                    ownerUserId, account.id(), slot.kind(), slot.instrumentId(), slot.currency(), clock.instant()));
+        }
+        return slots;
     }
 
     private static Set<Slot> slotsOf(LedgerLine line) {

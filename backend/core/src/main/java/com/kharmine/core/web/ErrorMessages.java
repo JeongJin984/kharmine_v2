@@ -20,7 +20,8 @@ public final class ErrorMessages {
                 HttpStatus.CONFLICT;
             case VERSION_CONFLICT -> HttpStatus.PRECONDITION_FAILED;
             case PRECONDITION_REQUIRED -> HttpStatus.PRECONDITION_REQUIRED;
-            case TOKEN_INVALID, ACCOUNT_LIMIT_EXCEEDED, BROKER_CREDENTIALS_REJECTED, NEGATIVE_HOLDING, NEGATIVE_CASH, NO_ELIGIBLE_TARGETS,
+            case TOKEN_INVALID, ACCOUNT_LIMIT_EXCEEDED, BROKER_CREDENTIALS_REJECTED, NEGATIVE_HOLDING, NEGATIVE_CASH, ALLOCATION_EXCEEDED,
+                    NO_ELIGIBLE_TARGETS,
                     TARGET_WEIGHT_SUM_INVALID, UNSUPPORTED_ASSET_BASIS, HISTORICAL_INPUT_UNAVAILABLE, REPORT_INVALID,
                     REPORT_LIMIT_EXCEEDED, TAG_LIMIT_EXCEEDED, PORTFOLIO_LIMIT_EXCEEDED ->
                 HttpStatus.UNPROCESSABLE_CONTENT;
@@ -55,6 +56,7 @@ public final class ErrorMessages {
             case NEGATIVE_CASH -> "현금이 부족해 저장할 수 없습니다.";
             case NO_ELIGIBLE_TARGETS -> "실행할 대상이 없습니다.";
             case ALLOCATION_CONFLICT -> "이미 다른 포트폴리오에 배정된 자산입니다.";
+            case ALLOCATION_EXCEEDED -> "배정한 수량이 보유보다 많습니다.";
             case PORTFOLIO_ARCHIVED -> "보관된 포트폴리오는 바꿀 수 없습니다.";
             case TAG_CONFLICT -> "같은 이름의 태그가 이미 있습니다.";
             case TARGET_WEIGHT_SUM_INVALID -> "목표 비중의 합계는 100%여야 합니다.";

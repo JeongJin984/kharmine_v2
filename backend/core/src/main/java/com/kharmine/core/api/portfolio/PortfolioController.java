@@ -10,6 +10,7 @@ import com.kharmine.common.application.portfolio.PortfolioHistoryService;
 import com.kharmine.common.application.portfolio.PortfolioHistoryService.ReviewInput;
 import com.kharmine.common.application.portfolio.PortfolioService;
 import com.kharmine.common.application.portfolio.PortfolioService.PortfolioView;
+import com.kharmine.common.application.portfolio.PortfolioService.SlotShare;
 import com.kharmine.common.application.portfolio.PortfolioStore.AllocationRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PlanVersionRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioRow;
@@ -24,12 +25,12 @@ import com.kharmine.core.api.ApiResponses;
 import com.kharmine.core.api.ApiSupport;
 import com.kharmine.core.api.portfolio.PortfolioDtos.AllocateRequest;
 import com.kharmine.core.api.portfolio.PortfolioDtos.AllocationResponse;
+import com.kharmine.core.api.portfolio.PortfolioDtos.ChangeAllocationRequest;
 import com.kharmine.core.api.portfolio.PortfolioDtos.CreateRequest;
 import com.kharmine.core.api.portfolio.PortfolioDtos.DraftRequest;
 import com.kharmine.core.api.portfolio.PortfolioDtos.DraftResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.HoldingResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.ItemResponse;
-import com.kharmine.core.api.portfolio.PortfolioDtos.MoveRequest;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PlanDetailResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PlanSummary;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PortfolioDetailResponse;
@@ -42,6 +43,7 @@ import com.kharmine.core.api.portfolio.PortfolioDtos.SnapshotDetailResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.SnapshotResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.TargetRequest;
 import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -192,7 +194,7 @@ class PortfolioController {
                 request);
     }
 
-    /** 여러 슬롯 전량 배정(원자적). 이미 배정된 슬롯이 있으면 409 ALLOCATION_CONFLICT. */
+    /** 여러 슬롯 배정(원자적). 수량이 없으면 전량. 겹치면 409 ALLOCATION_CONFLICT, 남은 수량보다 많으면 422. */
     @PostMapping("/portfolios/{portfolioId}/allocations")
     ResponseEntity<ApiResponse<ApiResponses.Page<AllocationResponse>>> allocate(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -200,14 +202,19 @@ class PortfolioController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody AllocateRequest body,
             HttpServletRequest request) {
-        List<UUID> slotIds = new ArrayList<>();
+        List<SlotShare> shares = new ArrayList<>();
         if (body.assetSlotIds() != null) {
-            body.assetSlotIds().forEach(id -> slotIds.add(requiredUuid(id, "assetSlotIds")));
+            body.assetSlotIds().forEach(id -> shares.add(new SlotShare(requiredUuid(id, "assetSlotIds"), null)));
         }
+        if (body.shares() != null) {
+            body.shares().forEach(share -> shares.add(new SlotShare(
+                    requiredUuid(share.assetSlotId(), "shares"), ApiSupport.decimal(share.quantity(), "quantity"))));
+        }
+        List<UUID> slotIds = shares.stream().map(SlotShare::assetSlotId).toList();
         idempotency.once(
                 user.userId(), "POST", "/portfolios/" + portfolioId + "/allocations", idempotencyKey, hash(body),
                 () -> {
-                    portfolios.allocate(user.userId(), portfolioId, slotIds);
+                    portfolios.allocate(user.userId(), portfolioId, shares);
                     return portfolioId;
                 });
         List<AllocationResponse> created = portfolios.allocations(user.userId(), portfolioId, true).stream()
@@ -218,23 +225,31 @@ class PortfolioController {
                 .body(ApiResponses.page(created, request));
     }
 
-    /** 본인의 다른 포트폴리오로 이동(명시적). 이전 배정은 이력으로 남는다. */
+    /** 본인의 다른 포트폴리오로 이동하거나 배정 수량을 바꾼다. 이전 배정은 이력으로 남는다. */
     @PatchMapping(
             value = "/allocations/{allocationId}",
             consumes = {"application/merge-patch+json", "application/json"})
-    ResponseEntity<ApiResponse<AllocationResponse>> move(
+    ResponseEntity<ApiResponse<AllocationResponse>> change(
             @AuthenticationPrincipal AuthenticatedUser user,
             @PathVariable UUID allocationId,
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestBody MoveRequest body,
+            @RequestBody ChangeAllocationRequest body,
             HttpServletRequest request) {
         int expectedVersion = ApiSupport.expectedVersion(ifMatch);
-        UUID target = requiredUuid(body.portfolioId(), "portfolioId");
+        boolean whole = Boolean.TRUE.equals(body.whole());
+        if ((body.portfolioId() != null ? 1 : 0) + (body.quantity() != null ? 1 : 0) + (whole ? 1 : 0) != 1) {
+            throw ApiSupport.invalid("portfolioId", "옮길 포트폴리오, 수량, 전량 중 하나만 지정해 주세요.");
+        }
+        UUID target = body.portfolioId() == null ? null : requiredUuid(body.portfolioId(), "portfolioId");
+        BigDecimal quantity = ApiSupport.decimal(body.quantity(), "quantity");
         Idempotency.Outcome outcome = idempotency.once(
                 user.userId(), "PATCH", "/allocations/" + allocationId, idempotencyKey,
-                hash(Map.of("portfolioId", target.toString(), "version", expectedVersion)),
-                () -> portfolios.move(user.userId(), allocationId, expectedVersion, target).id());
+                hash(List.of(body, expectedVersion)),
+                () -> (target != null
+                                ? portfolios.move(user.userId(), allocationId, expectedVersion, target)
+                                : portfolios.resize(user.userId(), allocationId, expectedVersion, quantity))
+                        .id());
         AllocationRow moved = portfolios.allocation(user.userId(), outcome.resourceId());
         AllocationResponse response = portfolios.allocations(user.userId(), moved.portfolioId(), false).stream()
                 .filter(view -> view.allocation().id().equals(moved.id()))

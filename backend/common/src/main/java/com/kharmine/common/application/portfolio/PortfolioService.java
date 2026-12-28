@@ -13,9 +13,11 @@ import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.ledger.SlotKind;
+import com.kharmine.common.domain.numeric.DecimalPolicy;
 import com.kharmine.common.domain.portfolio.PlanTargets;
 import com.kharmine.common.domain.portfolio.PortfolioValuation;
 import com.kharmine.common.domain.portfolio.TargetKey;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -76,6 +78,10 @@ public class PortfolioService {
             UUID snapshotId,
             boolean recalculationPending,
             Map<TargetKey, ItemLabel> labels) {
+    }
+
+    /** 배정할 자산과 수량. {@code quantity}가 null이면 전량. */
+    public record SlotShare(UUID assetSlotId, BigDecimal quantity) {
     }
 
     public record AllocationView(AllocationRow allocation, SlotRow slot, ItemLabel label, String accountName) {
@@ -217,12 +223,14 @@ public class PortfolioService {
     }
 
     /**
-     * 여러 슬롯을 한 번에 전량 배정한다(전부 되거나 전부 안 된다).
-     * 이미 배정된 슬롯이 하나라도 있으면 조용히 빼앗지 않고 409 ALLOCATION_CONFLICT.
+     * 여러 슬롯을 한 번에 배정한다(전부 되거나 전부 안 된다). 수량을 정하지 않으면 전량이다.
+     * 전량은 다른 배정이 없는 슬롯에만, 일부는 전량 배정이 없고 미배정 수량이 충분한 슬롯에만 된다.
+     * 다른 배정을 조용히 빼앗지 않는다(409 ALLOCATION_CONFLICT, 422 ALLOCATION_EXCEEDED).
      */
     @Transactional
-    public List<AllocationRow> allocate(UUID ownerUserId, UUID portfolioId, List<UUID> assetSlotIds) {
-        if (assetSlotIds == null || assetSlotIds.isEmpty() || assetSlotIds.size() > MAX_SLOTS_PER_REQUEST) {
+    public List<AllocationRow> allocate(UUID ownerUserId, UUID portfolioId, List<SlotShare> shares) {
+        List<UUID> assetSlotIds = shares.stream().map(SlotShare::assetSlotId).toList();
+        if (assetSlotIds.isEmpty() || assetSlotIds.size() > MAX_SLOTS_PER_REQUEST) {
             throw invalid("assetSlotIds", "배정할 자산을 1~" + MAX_SLOTS_PER_REQUEST + "개 골라 주세요.");
         }
         Set<UUID> slotIds = new TreeSet<>(assetSlotIds);
@@ -234,19 +242,26 @@ public class PortfolioService {
         requireNotArchived(portfolio);
 
         Instant now = clock.instant();
+        Map<UUID, BigDecimal> quantities = new HashMap<>();
+        shares.forEach(share -> quantities.put(share.assetSlotId(), share.quantity()));
         List<UUID> created = new ArrayList<>();
         for (UUID slotId : slotIds) {
+            BigDecimal quantity = quantities.get(slotId);
             SlotRow slot = store.lockSlot(slotId, ownerUserId).orElseThrow(PortfolioService::notFound);
             requireActiveAccount(slot);
-            Optional<AllocationRow> existing = store.activeAllocationOfSlot(slotId);
-            if (existing.isPresent()) {
-                throw allocationConflict(slotId, existing.get());
-            }
+            List<AllocationRow> existing = store.activeAllocationsOfSlot(slotId);
+            existing.stream()
+                    .filter(row -> quantity == null || row.quantity() == null || row.portfolioId().equals(portfolioId))
+                    .findFirst()
+                    .ifPresent(row -> {
+                        throw allocationConflict(slotId, row);
+                    });
+            requireAvailable(slot, quantity, existing);
             UUID allocationId = ids.next();
             try {
-                store.insertAllocation(allocationId, ownerUserId, portfolioId, slotId, now);
+                store.insertAllocation(allocationId, ownerUserId, portfolioId, slotId, quantity, now);
             } catch (DuplicateKeyException e) {
-                // 고유 제약(슬롯당 활성 배정 1개)이 마지막 방어선이다.
+                // 고유 제약(슬롯당 전량 배정 1개, 포트폴리오당 1개)이 마지막 방어선이다.
                 throw allocationConflict(slotId, null);
             }
             created.add(allocationId);
@@ -256,7 +271,41 @@ public class PortfolioService {
         return created.stream().map(id -> store.findAllocation(id, ownerUserId).orElseThrow()).toList();
     }
 
-    /** 활성 배정을 본인의 다른 포트폴리오로 옮긴다. 이전 배정은 이력으로 남는다. 원장은 바뀌지 않는다. */
+    /** 배정 수량을 바꾼다. {@code quantity}가 null이면 전량으로 바꾼다. 이전 배정은 이력으로 남는다. */
+    @Transactional
+    public AllocationRow resize(UUID ownerUserId, UUID allocationId, int expectedVersion, BigDecimal quantity) {
+        AllocationRow seen = store.findAllocation(allocationId, ownerUserId).orElseThrow(PortfolioService::notFound);
+        lockAccountsOf(ownerUserId, Set.of(seen.assetSlotId()));
+        requireNotArchived(
+                store.lockPortfolio(seen.portfolioId(), ownerUserId).orElseThrow(PortfolioService::notFound));
+        SlotRow slot = store.lockSlot(seen.assetSlotId(), ownerUserId).orElseThrow(PortfolioService::notFound);
+        requireActiveAccount(slot);
+        List<AllocationRow> active = store.activeAllocationsOfSlot(slot.id());
+        if (active.stream().noneMatch(row -> row.id().equals(allocationId) && row.version() == expectedVersion)) {
+            throw versionConflict();
+        }
+        List<AllocationRow> others = active.stream()
+                .filter(row -> !row.id().equals(allocationId))
+                .toList();
+        if (quantity == null && !others.isEmpty()) {
+            throw allocationConflict(slot.id(), others.get(0));
+        }
+        requireAvailable(slot, quantity, others);
+        Instant now = clock.instant();
+        if (!store.endAllocation(allocationId, expectedVersion, now)) {
+            throw versionConflict();
+        }
+        UUID newId = ids.next();
+        store.insertAllocation(newId, ownerUserId, seen.portfolioId(), slot.id(), quantity, now);
+        store.bumpStateGeneration(seen.portfolioId());
+        recalculations.forPortfolio(seen.portfolioId(), ownerUserId);
+        return store.findAllocation(newId, ownerUserId).orElseThrow();
+    }
+
+    /**
+     * 활성 배정을 본인의 다른 포트폴리오로 옮긴다(배정한 수량 그대로). 옮길 곳에 같은 자산의 일부 배정이 있으면 합친다.
+     * 이전 배정은 이력으로 남는다. 원장은 바뀌지 않는다.
+     */
     @Transactional
     public AllocationRow move(UUID ownerUserId, UUID allocationId, int expectedVersion, UUID targetPortfolioId) {
         if (targetPortfolioId == null) {
@@ -278,12 +327,19 @@ public class PortfolioService {
         requireActiveAccount(slot);
 
         Instant now = clock.instant();
+        BigDecimal quantity = seen.quantity();
+        for (AllocationRow row : store.activeAllocationsOfSlot(seen.assetSlotId())) {
+            if (row.portfolioId().equals(targetPortfolioId) && quantity != null) {
+                quantity = quantity.add(row.quantity());
+                store.endAllocation(row.id(), row.version(), now);
+            }
+        }
         if (!store.endAllocation(allocationId, expectedVersion, now)) {
             throw versionConflict();
         }
         UUID newId = ids.next();
         try {
-            store.insertAllocation(newId, ownerUserId, targetPortfolioId, seen.assetSlotId(), now);
+            store.insertAllocation(newId, ownerUserId, targetPortfolioId, seen.assetSlotId(), quantity, now);
         } catch (DuplicateKeyException e) {
             throw allocationConflict(seen.assetSlotId(), null);
         }
@@ -297,6 +353,8 @@ public class PortfolioService {
     @Transactional
     public void end(UUID ownerUserId, UUID allocationId, int expectedVersion) {
         AllocationRow seen = store.findAllocation(allocationId, ownerUserId).orElseThrow(PortfolioService::notFound);
+        // 거래가 같은 배정을 줄이는 중이면 끝날 때까지 기다린다(계좌 → 포트폴리오 → 배정 순서).
+        lockAccountsOf(ownerUserId, Set.of(seen.assetSlotId()));
         store.lockPortfolio(seen.portfolioId(), ownerUserId).orElseThrow(PortfolioService::notFound);
         if (!store.endAllocation(allocationId, expectedVersion, clock.instant())) {
             throw versionConflict();
@@ -345,6 +403,29 @@ public class PortfolioService {
         return labels;
     }
 
+    /** 일부 배정이면 수량 형식과 남은 수량을 확인한다. 계좌 행을 잠근 뒤에 부른다. */
+    private void requireAvailable(SlotRow slot, BigDecimal quantity, List<AllocationRow> others) {
+        if (quantity == null) {
+            return;
+        }
+        if (quantity.signum() <= 0 || quantity.stripTrailingZeros().scale() > DecimalPolicy.AMOUNT_SCALE) {
+            throw invalid("quantity", "배정할 수량은 0보다 크고 소수점 아래 10자리까지여야 합니다.");
+        }
+        boolean wholeOnly = slot.kind() == SlotKind.SECURITY
+                && !ledger.findInstrument(slot.instrumentId()).orElseThrow(PortfolioService::notFound).fractionalAllowed();
+        if (wholeOnly && quantity.stripTrailingZeros().scale() > 0) {
+            throw invalid("quantity", "이 종목은 소수 수량으로 배정할 수 없습니다.");
+        }
+        BigDecimal available = store.lockHoldingQuantity(slot.id())
+                .subtract(AllocationShares.sum(others.stream().map(AllocationRow::quantity).toList()))
+                .max(BigDecimal.ZERO);
+        if (quantity.compareTo(available) > 0) {
+            throw new DomainException(
+                    ErrorCode.ALLOCATION_EXCEEDED, "배정하지 않고 남은 수량보다 많이 배정할 수 없습니다.",
+                    Map.of("assetSlotId", slot.id().toString(), "available", available.toPlainString()));
+        }
+    }
+
     private void lockAccountsOf(UUID ownerUserId, Set<UUID> slotIds) {
         Set<UUID> accountIds = new TreeSet<>();
         for (UUID slotId : slotIds) {
@@ -386,7 +467,7 @@ public class PortfolioService {
             details.put("allocationId", existing.id().toString());
             details.put("portfolioId", existing.portfolioId().toString());
         }
-        return new DomainException(ErrorCode.ALLOCATION_CONFLICT, "이미 다른 포트폴리오에 배정된 자산입니다.", details);
+        return new DomainException(ErrorCode.ALLOCATION_CONFLICT, "이미 배정된 자산입니다. 그 배정을 옮기거나 수량을 바꿔 주세요.", details);
     }
 
     private static String name(String raw) {

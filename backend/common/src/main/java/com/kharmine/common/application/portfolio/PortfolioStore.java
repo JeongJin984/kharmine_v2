@@ -40,8 +40,10 @@ public interface PortfolioStore {
             UUID id, UUID accountId, boolean accountActive, SlotKind kind, UUID instrumentId, String currency) {
     }
 
+    /** @param quantity 배정한 수량·금액. null이면 전량(보유를 그대로 따라간다) */
     record AllocationRow(
-            UUID id, UUID portfolioId, UUID assetSlotId, Instant validFrom, Instant validTo, int version) {
+            UUID id, UUID portfolioId, UUID assetSlotId, BigDecimal quantity, Instant validFrom, Instant validTo,
+            int version) {
     }
 
     record DraftRow(
@@ -127,9 +129,14 @@ public interface PortfolioStore {
     List<SlotRow> findSlots(Collection<UUID> assetSlotIds, UUID ownerUserId);
 
     /** 잠금 읽기(FOR UPDATE): 변경 트랜잭션에서 지금 커밋된 배정을 본다. */
-    Optional<AllocationRow> activeAllocationOfSlot(UUID assetSlotId);
+    List<AllocationRow> activeAllocationsOfSlot(UUID assetSlotId);
 
-    void insertAllocation(UUID id, UUID ownerUserId, UUID portfolioId, UUID assetSlotId, Instant now);
+    /** 잠금 읽기: 지금 커밋된 보유 수량. 없으면 0. */
+    BigDecimal lockHoldingQuantity(UUID assetSlotId);
+
+    /** @param quantity null이면 전량 */
+    void insertAllocation(
+            UUID id, UUID ownerUserId, UUID portfolioId, UUID assetSlotId, BigDecimal quantity, Instant now);
 
     /** 버전이 맞고 아직 활성일 때만 끝낸다. */
     boolean endAllocation(UUID allocationId, int expectedVersion, Instant now);
@@ -154,7 +161,8 @@ public interface PortfolioStore {
     Set<UUID> portfoliosAffectedBy(Collection<UUID> instrumentIds, Collection<String> currencies);
 
     /** 그 사용자의 활성 배정(슬롯별). 자산 화면의 배정 여부 표시에 쓴다. */
-    record SlotAllocation(UUID assetSlotId, UUID allocationId, UUID portfolioId, String portfolioName) {
+    record SlotAllocation(
+            UUID assetSlotId, UUID allocationId, UUID portfolioId, String portfolioName, BigDecimal quantity) {
     }
 
     List<SlotAllocation> activeAllocationsOfOwner(UUID ownerUserId);

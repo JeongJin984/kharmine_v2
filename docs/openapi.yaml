@@ -324,8 +324,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
     patch:
-      operationId: Portfolio_move
-      summary: '`{"portfolioId": "…"}`로 본인 다른 포트폴리오로 이동. 양쪽 포트폴리오·슬롯 잠금'
+      operationId: Portfolio_change
+      summary: '하나만 지정: `{"portfolioId": "…"}` 본인 다른 포트폴리오로 이동(같은 자산의 일부 배정이 있으면 합침), `{"quantity": "30"}` 수량 변경, `{"whole": true}` 전량으로 변경'
       x-conditions: M, I
       parameters:
       - name: allocationId
@@ -354,10 +354,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MoveRequest'
+              $ref: '#/components/schemas/ChangeAllocationRequest'
           application/merge-patch+json:
             schema:
-              $ref: '#/components/schemas/MoveRequest'
+              $ref: '#/components/schemas/ChangeAllocationRequest'
       responses:
         '200':
           description: 성공
@@ -426,7 +426,7 @@ paths:
   /assets:
     get:
       operationId: MarketData_assets
-      summary: '`view=ACCOUNT|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다'
+      summary: '`view=ACCOUNT|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. 항목마다 `allocations`(quantity가 null이면 전량)·`unallocatedQuantity`·`allocationStatus`(ALLOCATED·PARTIAL·UNALLOCATED). `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다'
       x-conditions: '`account:read:own`'
       parameters:
       - name: view
@@ -1623,7 +1623,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       operationId: Portfolio_allocate
-      summary: 여러 슬롯 전량 배정(원자적). 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`
+      summary: '여러 슬롯 배정(원자적). `assetSlotIds`는 전량, `shares: [{assetSlotId, quantity}]`는 그 수량·금액만큼. 전량 배정이 있거나 이 포트폴리오에 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`, 미배정 수량보다 많으면 422 `ALLOCATION_EXCEEDED`'
       x-conditions: I
       parameters:
       - name: portfolioId
@@ -3209,7 +3209,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       operationId: Transaction_create
-      summary: 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션)
+      summary: '거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션). 나눠 배정한 자산이 줄면 `allocationReductions: [{allocationId, quantity}]`로 어느 배정에서 줄일지 정하고, 줄인 뒤에도 배정 합계가 보유보다 많으면 422 `ALLOCATION_EXCEEDED`(정정·삭제도 같다)'
       x-conditions: '`transaction:write:own`, I'
       parameters:
       - name: idempotencyKey
@@ -3252,7 +3252,7 @@ paths:
   /transactions/previews:
     post:
       operationId: Transaction_preview
-      summary: 저장 전 결과 보유·현금 미리보기(저장 안 함). `tradeAmount` = 수량 × 단가, 현금이 모자라면 `cashShortfall`
+      summary: 저장 전 결과 보유·현금 미리보기(저장 안 함). `tradeAmount` = 수량 × 단가, 현금이 모자라면 `cashShortfall`. 나눠 배정한 자산이 줄면 `allocationImpacts`에 자산별 미배정 수량·배정 목록·더 줄여야 하는 수량
       x-conditions: '`transaction:write:own`'
       parameters:
       - name: X-CSRF-TOKEN
@@ -3568,6 +3568,10 @@ components:
           type: array
           items:
             type: string
+        shares:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShareRequest'
     AllocationResponse:
       type: object
       properties:
@@ -3624,6 +3628,10 @@ components:
           type:
           - string
           - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
         validFrom:
           type:
           - string
@@ -3648,9 +3656,36 @@ components:
       - symbol
       - name
       - currency
+      - quantity
       - validFrom
       - validTo
       - version
+    AssetAllocation:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioName:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+      required:
+      - allocationId
+      - portfolioId
+      - portfolioName
+      - quantity
     AssetItem:
       type: object
       properties:
@@ -3759,20 +3794,23 @@ components:
           - string
           - 'null'
           format: date
-        allocationId:
+        allocationStatus:
           type:
           - string
           - 'null'
-          format: uuid
-        portfolioId:
+          enum:
+          - ALLOCATED
+          - PARTIAL
+          - UNALLOCATED
+          - null
+        unallocatedQuantity:
           type:
           - string
           - 'null'
-          format: uuid
-        portfolioName:
-          type:
-          - string
-          - 'null'
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetAllocation'
       required:
       - assetSlotId
       - accountId
@@ -3794,9 +3832,9 @@ components:
       - freshness
       - priceSource
       - lastEntryDate
-      - allocationId
-      - portfolioId
-      - portfolioName
+      - allocationStatus
+      - unallocatedQuantity
+      - allocations
     AssetsResponse:
       type: object
       properties:
@@ -3927,6 +3965,21 @@ components:
       - publicProfileId
       - nickname
       - blockedAt
+    ChangeAllocationRequest:
+      type: object
+      properties:
+        portfolioId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        whole:
+          type:
+          - boolean
+          - 'null'
     CommentPatch:
       type: object
       properties:
@@ -4231,6 +4284,7 @@ components:
               - JOB_ALREADY_RUNNING
               - ACCOUNT_ARCHIVED
               - ALLOCATION_CONFLICT
+              - ALLOCATION_EXCEEDED
               - PORTFOLIO_ARCHIVED
               - TAG_CONFLICT
               - TARGET_WEIGHT_SUM_INVALID
@@ -4335,6 +4389,71 @@ components:
       - quantity
       - averageCost
       - lastEntryDate
+    ImpactAllocation:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioName:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+      required:
+      - allocationId
+      - portfolioId
+      - portfolioName
+      - quantity
+    ImpactResponse:
+      type: object
+      properties:
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SECURITY
+          - CASH
+          - null
+        unallocatedQuantity:
+          type:
+          - string
+          - 'null'
+        decrease:
+          type:
+          - string
+          - 'null'
+        remainingReduction:
+          type:
+          - string
+          - 'null'
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImpactAllocation'
+      required:
+      - assetSlotId
+      - kind
+      - unallocatedQuantity
+      - decrease
+      - remainingReduction
+      - allocations
     InstrumentItem:
       type: object
       properties:
@@ -4583,12 +4702,17 @@ components:
           type:
           - string
           - 'null'
+        allocationImpacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImpactResponse'
       required:
       - resultingQuantity
       - resultingCash
       - cashCurrency
       - tradeAmount
       - cashShortfall
+      - allocationImpacts
     LoginRequest:
       type: object
       properties:
@@ -4676,13 +4800,6 @@ components:
           - 'null'
       required:
       - requestId
-    MoveRequest:
-      type: object
-      properties:
-        portfolioId:
-          type:
-          - string
-          - 'null'
     NicknamePatch:
       type: object
       properties:
@@ -5290,6 +5407,17 @@ components:
           format: date-time
       required:
       - validUntil
+    ReductionRequest:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
     RefreshRequest:
       type: object
       properties:
@@ -5937,6 +6065,17 @@ components:
       - lastSeenAt
       - maskedIp
       - userAgentSummary
+    ShareRequest:
+      type: object
+      properties:
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
     SignUpRequest:
       type: object
       properties:
@@ -6323,6 +6462,10 @@ components:
           type:
           - boolean
           - 'null'
+        allocationReductions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReductionRequest'
         adjustmentTarget:
           type:
           - string

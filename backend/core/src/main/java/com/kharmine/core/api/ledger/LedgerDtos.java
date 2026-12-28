@@ -5,6 +5,8 @@ import com.kharmine.common.application.ledger.LedgerStore.AccountRow;
 import com.kharmine.common.application.ledger.LedgerStore.EntryRow;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
 import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
+import com.kharmine.common.application.portfolio.AllocationShares.Impact;
+import com.kharmine.common.application.portfolio.AllocationShares.Reduction;
 import com.kharmine.common.domain.ledger.AssetAccountStatus;
 import com.kharmine.common.domain.ledger.EntryType;
 import com.kharmine.common.domain.ledger.LedgerLine;
@@ -81,6 +83,10 @@ final class LedgerDtos {
         }
     }
 
+    /** 나눠 배정한 자산이 줄 때 어느 배정에서 얼마를 줄일지. 새 거래와 미리보기에만 쓴다. */
+    record ReductionRequest(String allocationId, String quantity) {
+    }
+
     /** 거래 입력·정정·미리보기 요청. 숫자는 Decimal 문자열. depositShortfall은 새 매수에만 쓴다. */
     record TransactionRequest(
             String accountId,
@@ -95,8 +101,17 @@ final class LedgerDtos {
             String cashAmount,
             Boolean affectsCash,
             Boolean depositShortfall,
+            List<ReductionRequest> allocationReductions,
             String adjustmentTarget,
             String note) {
+
+        List<Reduction> reductions() {
+            return allocationReductions == null ? List.of() : allocationReductions.stream()
+                    .map(reduction -> new Reduction(
+                            ApiSupport.uuid(reduction.allocationId(), "allocationReductions"),
+                            ApiSupport.decimal(reduction.quantity(), "allocationReductions")))
+                    .toList();
+        }
 
         TransactionInput toInput() {
             LedgerLine line = new LedgerLine(
@@ -161,6 +176,26 @@ final class LedgerDtos {
 
     record PreviewResponse(
             String resultingQuantity, String resultingCash, String cashCurrency, String tradeAmount,
-            String cashShortfall) {
+            String cashShortfall, List<ImpactResponse> allocationImpacts) {
+    }
+
+    record ImpactAllocation(UUID allocationId, UUID portfolioId, String portfolioName, String quantity) {
+    }
+
+    /** 이 거래로 줄어드는, 나눠 배정된 자산. remainingReduction이 0이어야 저장할 수 있다. */
+    record ImpactResponse(
+            UUID assetSlotId, SlotKind kind, String unallocatedQuantity, String decrease, String remainingReduction,
+            List<ImpactAllocation> allocations) {
+
+        static ImpactResponse of(Impact impact) {
+            return new ImpactResponse(
+                    impact.assetSlotId(), impact.kind(), ApiSupport.decimal(impact.unallocated()),
+                    ApiSupport.decimal(impact.decrease()), ApiSupport.decimal(impact.remainingReduction()),
+                    impact.allocations().stream()
+                            .map(row -> new ImpactAllocation(
+                                    row.allocationId(), row.portfolioId(), row.portfolioName(),
+                                    ApiSupport.decimal(row.quantity())))
+                            .toList());
+        }
     }
 }

@@ -175,7 +175,7 @@ public class PortfolioEvaluator {
                                     .filter(line -> slot.currency().equals(line.currency()))
                                     .toList())
                             .amount();
-            holdings.add(slot.withQuantity(quantity));
+            holdings.add(slot.ofHolding(quantity));
         }
         Set<UUID> instruments = instrumentsOf(holdings);
         Set<String> currencies = foreignCurrenciesOf(holdings);

@@ -2,6 +2,7 @@
 
 > **화면 구성 기준 = HTML 와이어프레임** (jay, 2026-12-21. Figma는 쓰지 않음). 기준 스펙: `spec/core/`, `spec/admin/`.
 > **v0.2 (2026-12-21):** 증권 계좌 연결을 없애고, 사용자가 계좌·보유·거래를 직접 입력하며 서비스는 운영자 키 하나로 시세만 받는 방식으로 바꿈(jay 06:20 UTC).
+> **2026-12-28:** 계좌 불러오기 모달(S21)을 더함(jay, ADR 0020).
 > 모듈별 폴더: `core/`(React 사용자 앱) · `admin/`(Thymeleaf 어드민). 둘을 잇는 흐름과 전체 목록은 `00-Overview.html`(브라우저로 열기).
 > **[추정]** = 스펙에 없어 채운 부분. 확인 후 확정.
 
@@ -9,7 +10,7 @@
 | 경로 | 내용 |
 |---|---|
 | `00-Overview.html` | 서비스·어드민 흐름, 전체 화면 목록(각 화면으로 링크) |
-| `core/KHARMINE_SCREENS.md` · `core/wireframes/S01~S20` | 사용자 앱 화면 |
+| `core/KHARMINE_SCREENS.md` · `core/wireframes/S01~S21` | 사용자 앱 화면 |
 | `admin/KHARMINE_SCREENS.md` · `admin/wireframes/A01~A11` | 어드민 화면 |
 
 ## 공통 규칙

@@ -36,9 +36,9 @@
 | D-02 | MySQL = 원천·세션·작업 큐 (D-03 Redis 불필요). DB 선택은 jay 결정(2026-12-21), 원본의 PostgreSQL을 대체 |
 | D-04 | 금액·수량·환율 Decimal. float/double 금지 |
 | D-05 | UTC Instant 저장, 서비스 날짜·화면 시간대 별도 |
-| D-14 | API는 저장 데이터만 조회. 화면 조회 중 시세 제공자 호출 금지 |
+| D-14 | API는 저장 데이터만 조회. 화면 조회 중 시세 제공자 호출 금지. 예외는 계좌 불러오기 하나(8.2) |
 | D-18 | 데이터 검증 통과와 배치 코드 종료를 별도 판단 |
-| D-20 | 외부 연동은 `MarketDataAdapter` 하나. 증권사 계좌 어댑터 없음(jay 2026-12-21) |
+| D-20 | 운영자 키로 하는 외부 연동은 `MarketDataAdapter` 하나. 사용자 키로 하는 잔고 조회는 `BrokerAccountReader`로 분리(jay 2026-12-28, ADR 0020) |
 | D-21 | 발행된 리포트 본문은 S3, 메타·목차·태그·초안은 MySQL(jay 2026-12-21). 목록·필터·페이지네이션은 DB만으로 처리 |
 
 ## 3. 배포 구조
@@ -96,7 +96,7 @@ kharmine/
 
 - **모듈 규칙:** 모듈은 서비스(실행 단위) 기준으로 최소한만 둔다. 의존 방향은 `core → common`, `admin → common`, `worker → common`뿐이다. core·admin·worker끼리 서로 의존하지 않는다(core는 admin 없이 빌드·테스트·동작). 세션 인증 주체 등 프로세스 간에 공유하는 직렬화 클래스는 common에 둔다. 계층 경계는 모듈 대신 common 안의 패키지로 나눈다: `domain`(순수 규칙·계산, Spring·JPA·외부 DTO 모름) ← `application`(유스케이스·트랜잭션) ← `persistence`·`integrations`(어댑터). 이 의존 방향은 ArchUnit 테스트로 강제하고 CI에서 실패시킨다. 시세 제공자·S3 코드는 `integrations` 패키지에만 둔다. api(core)·worker는 같은 유스케이스를 쓰고, core가 worker 클래스를 직접 실행하지 않는다. 큐 요청과 업무 변경은 원자적. 프런트는 서버 계산값만 표시(초안 입력 검증 제외). Controller에 계산·원장 합산 금지.
 - **로컬 실행:** `./scripts/dev-init.sh` → `docker compose --profile dev up --build` → `./scripts/bootstrap-dev-user.sh` → `./scripts/verify.sh`. dev-init은 기존 .env 덮어쓰기 금지. bootstrap은 대화형 입력(명령줄 인수·로그에 비밀번호 금지), 고정 admin/admin 금지. 외부 키 없이 P0 전체 동작. DB·Mailpit 포트는 localhost 바인딩. reset은 local + 재확인, 운영 불가.
-- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키의 위치, `file:` 경로. 로컬은 `.env`의 LS_SEC_APP_KEY·LS_SEC_APP_SECRET을 Compose secret 파일로 worker에만 연결), LS_SEC_OVERSEAS_ENABLED=true, REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
+- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키의 위치, `file:` 경로. 로컬은 `.env`의 LS_SEC_APP_KEY·LS_SEC_APP_SECRET을 Compose secret 파일로 worker에만 연결), LS_SEC_OVERSEAS_ENABLED=true, ACCOUNT_IMPORT_ENABLED(계좌 불러오기, core만. 코드 기본 false, 로컬 Compose는 true. 운영·공개 주소에서 true면 시작 실패), REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
 - **CI:** 포맷·정적 검사 → 프런트 타입 → 도메인 단위 → MySQL 통합 → API 계약 → 프런트 컴포넌트 → 모의 E2E → 빌드 → 의존성·비밀값 검사. 불변조건 테스트 실패 시 빌드 실패. 실제 시세 제공자 네트워크는 CI 의존성 아님.
 - 테스트 수준·대상은 `KHARMINE_TEST.md` 6장.
 - CI에서 테스트를 실행하지 못했으면 `미실행`과 이유를 기록하고 통과로 쓰지 않는다. live sandbox 계약 테스트는 별도 승인 환경.
@@ -122,7 +122,7 @@ kharmine/
 
 ### 8.1 LS증권 시세 (`LS_SEC`, 첫 후보)
 
-> 2026-12-28 공식 TR 명세(`tr-guides.json`)로 확인했다. 확인하지 못한 점은 ADR 0017에 있다. **계좌·잔고·체결 TR은 쓰지 않는다.**
+> 2026-12-28 공식 TR 명세(`tr-guides.json`)로 확인했다. 확인하지 못한 점은 ADR 0017에 있다. 운영자 키로는 **계좌·잔고·체결 TR을 부르지 않는다**(코드가 막는다).
 
 - **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 경로는 TR마다 다르다: `t1102` `/stock/market-data`, `t8436` `/stock/etc`, `t3521` `/stock/investinfo`, `g3101`·`g3190` `/overseas-stock/market-data`. 실시간 WebSocket은 범위 밖.
 - **토큰:** `POST /oauth2/token`, form-urlencoded `grant_type=client_credentials`, `appkey`, `appsecretkey`, `scope=oob`. 응답 `expires_in`은 86400이지만 공식 안내는 "익일 07시까지"이므로 07:00 KST 전후 만료로 가정. 워커가 발급·메모리 캐시, PRICE_SYNC 시작 시 새로 확인.
@@ -131,6 +131,15 @@ kharmine/
 - **초당 한도(공식 명세):** `t1102`·`g3101`·`g3190` 10, `t8436` 2, `t3521` 1. 어댑터가 TR마다 앞 응답 뒤에 간격을 둔다. 한도 초과 응답은 429와 같이 처리. 거부된 토큰은 새로 받아 한 번만 다시 부른다.
 - **미확인:** 약관상 시세 재표시 허용(GATE-02·05).
 - **매핑:** 가격 문자열 → `BigDecimal`(부동소수점 파싱 금지). 응답 원문은 저장하지 않는다.
+
+### 8.2 계좌 불러오기 (`BrokerAccountReader`, ADR 0020)
+
+- **흐름:** `POST /account-imports/preview`(키 → 잔고, 저장 없음) → 화면 → `POST /account-imports`(보유 목록만, 키 없음). 두 요청을 잇는 서버 상태는 없다.
+- **요청 스레드에서 부른다.** worker에 넘기려면 키를 `job_*`에 써야 하므로 쓰지 않는다. DB 트랜잭션 밖에서 부르고, 동시 4건·사용자당 분당 5회로 제한한다. 구현은 core에만 빈으로 만든다(admin·worker에는 없다).
+- **키:** 요청마다 새 클라이언트를 만들고 버린다. 요청 DTO와 `Credentials`의 `toString`은 값을 내지 않는다. 멱등키를 받지 않아 본문 해시도 남지 않는다. 발급한 토큰은 폐기(`/oauth2/revoke`)하지 않고 버린다: 같은 앱키의 다른 프로그램 토큰에 어떤 영향이 있는지 명세에 없다.
+- **LS TR(2026-12-28 공식 명세):** `t0424`(`/stock/accno`, 초당 2, 체결기준 `chegb=2`, 평균단가 `prcgb=1`, 현금은 `sunamt1` 추정 D2예수금), `COSOQ00201`(`/overseas-stock/accno`, 초당 1, 통화 ALL). 계좌번호·계좌명·비밀번호 항목은 읽지 않는다.
+- **화면:** 키는 입력 컴포넌트의 상태에만 둔다. `type=password`는 브라우저가 저장을 권하므로 쓰지 않고 글자만 가린다.
+- **미확인:** 실제 계좌 응답(필드 값의 모양, 해외 미신청 계좌의 오류, 해외 외화 예수금의 결제 기준).
 
 ## 9. 개발 진행
 

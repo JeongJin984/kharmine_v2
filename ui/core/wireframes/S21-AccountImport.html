@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>계좌 불러오기</title>
+<style>
+body{margin:0;background:#E9EBEE;font-family:'Noto Sans KR',system-ui,sans-serif;color:#191F28;padding:24px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+section{background:#fff;border-radius:10px;padding:20px;width:600px;box-sizing:border-box}
+h2{margin:0 0 12px;font-size:19px}p{margin:6px 0;font-size:13px}label{display:block;font-size:12px;color:#5B6371;margin:10px 0 4px}
+input,select{font:inherit;font-size:13px;width:100%;box-sizing:border-box;border:1px solid #C9CFD6;border-radius:4px;padding:7px 10px}
+table{border-collapse:collapse;width:100%;font-size:13px;border-top:2px solid #191F28}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #E5E8EB}.r{text-align:right}
+button{font:inherit;font-size:13px;padding:8px 14px;border-radius:4px;border:1px solid #0B7A6F;background:#0B7A6F;color:#fff;margin:12px 8px 0 0}button.s{background:#fff;color:#0B7A6F}.n{color:#5B6371;font-size:12px}
+</style>
+</head>
+<body>
+<section aria-label="1단계">
+<h2>계좌 불러오기</h2>
+<p class="n">증권사 계좌의 보유 종목과 현금을 한 번 읽어 옵니다. 주문은 하지 않습니다.</p>
+<label>증권사</label><select><option>LS증권</option></select>
+<label>앱키 (App Key)</label><input value="••••••••••••">
+<label>시크릿키 (App Secret Key)</label><input value="••••••••••••">
+<p class="n">키는 저장하지 않습니다. 이번 조회에만 쓰고 바로 버리므로, 다시 불러오려면 다시 입력해야 합니다. 증권사 비밀번호는 묻지 않습니다.</p>
+<button>불러오기</button><button class="s">취소</button>
+</section>
+<section aria-label="2단계">
+<h2>계좌 불러오기</h2>
+<p>불러왔습니다. <b>아직 저장하지 않았습니다.</b></p>
+<table><thead><tr><th>자산</th><th class="r">수량·금액</th><th class="r">평균 단가</th><th>저장</th></tr></thead><tbody>
+<tr><td>가상종목 X (KHX)</td><td class="r">10</td><td class="r">50,000 KRW</td><td>가능</td></tr>
+<tr><td>가상종목 Y (KHY)</td><td class="r">5</td><td class="r">40,000 KRW</td><td>제외: 신용·대출 잔고</td></tr>
+<tr><td>현금 (KRW)</td><td class="r">1,500,000</td><td class="r">–</td><td>가능</td></tr></tbody></table>
+<p class="n">제외 1개는 저장되지 않아 포트폴리오 비중 계산에서도 빠집니다.</p>
+<label>계좌·포트폴리오 이름 (1~40자)</label><input value="LS증권 계좌">
+<p class="n">저장하면 새 계좌 하나와, 그 계좌 전체를 담은 포트폴리오 하나가 만들어집니다. 전에 저장한 계좌를 다시 불러와 저장하면 자산이 두 번 잡힙니다.</p>
+<button>저장하고 포트폴리오 만들기</button><button class="s">저장하지 않고 닫기</button>
+</section>
+</body>
+</html>

@@ -409,3 +409,11 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - `./gradlew check --parallel --continue`: 통과.
 - Playwright: 빈 `MOCK` 스택에서 7건 통과. 그 전 실행에서 어드민 1건이 실패했다. 데모 사용자의 보유에 기대던 테스트라, 필요한 보유를 직접 만들게 고쳤다.
 - `LS_SEC`로 만든 DB를 `MOCK`으로 한 번 바꿔 띄우면 가상 종목 4개가 들어오는 것을 확인했다.
+
+### 계좌 불러오기 (2026-12-28, ADR 0020)
+
+- `./gradlew check --parallel --continue`: 353건 통과, 실패·건너뜀 0. 새 테스트는 `LsSecAccountReaderTest`(가짜 LS 서버), `AccountImportIT`(가짜 증권사, DB의 모든 문자열 컬럼에서 키 검색), `ProductionReadinessGuardTest`.
+- Vitest 49건, typecheck, build 통과.
+- Playwright: 격리 `MOCK` 스택에서 8건 통과. 불러오기 E2E는 증권사 응답만 브라우저에서 가짜로 바꾸고 저장은 실제 서버로 한다.
+- 지어낸 키로 실제 LS 서버를 한 번 불렀다(일회용 스크립트): "키를 받아들이지 않았습니다"가 나오고, 키는 api·web·worker·admin·mysql 로그에 0건.
+- **미실행:** 실제 계좌의 잔고 조회. 시세용으로 받은 운영자 키로 개인 잔고를 읽지 않았다. 따라서 `t0424`·`COSOQ00201`의 실제 응답은 공식 명세로만 맞췄다.

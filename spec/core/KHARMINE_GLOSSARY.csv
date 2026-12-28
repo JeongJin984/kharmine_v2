@@ -1,6 +1,7 @@
 ﻿term,term_ko,category,definition,reference
 Provider,시세 제공자,연동,"시세·종목 마스터·환율을 주는 외부 제공자. P0 MOCK, P1 첫 후보 LS_SEC. 설정으로 교체 가능","CORE 13, ARCH 8"
 Account,계좌(기록용),도메인,사용자가 만드는 보유 기록 묶음. 실제 증권계좌와 연결되지 않음. 이름·기관명(자유 입력)·메모,CORE 6
+Account Import,계좌 불러오기,도메인,"사용자가 넣은 증권사 키로 잔고를 한 번 읽어 보여 주고, 사용자가 고르면 계좌 하나와 포트폴리오 하나로 저장하는 기능. 키는 저장하지 않음","CORE 6.1, ARCH 8.2"
 Instrument,종목,도메인,시장·상장 단위 종목. MIC+코드+통화+자산 종류로 식별. 티커 문자열만으로 식별하지 않음,CORE 4
 MIC,시장 식별 코드,도메인,거래소(시장) 식별 코드. 종목 식별의 일부,CORE 4
 AssetSlot,자산 슬롯,도메인,"배정 단위. SECURITY=계좌+종목, CASH=계좌+현금통화. 슬롯 ID는 불변",CORE 7

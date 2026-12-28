@@ -229,3 +229,4 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M7 휴장 처리 | IN_PROGRESS | `AssetValuation.fxFreshness`, `pastFxRateDate`, ADR 0017-3·4 | `AssetValuationTest`, `MarketDataAcceptanceIT`, `MarketBar.test.tsx` | 실제 휴장일 응답은 아직 못 봤다(확인한 날이 거래일) |
 | M7 백업 복구 검증 | IN_PROGRESS | `scripts/backup/verify-restore.sh` | 데모 데이터로 통과 | 운영 크기·S3 본문·RPO/RTO(GATE-10) |
 | M7 관리자 MFA | IMPLEMENTED | `AdminMfaService.java`, `admin/security/AdminMfa*.java`, `AdminMfaController.java`, V0079·V0080, ADR 0018 | `AdminMfaIT`, `TotpTest`, `AesGcmMfaSecretCipherTest`, `QrCodeTest` | 운영 키를 둘 비밀 저장소 결정(GATE-09) |
+| M7 계좌 불러오기(LS증권) | IN_PROGRESS | `application/accountimport/*`, `LsSecAccountReader.java`, `core/api/accountimport/*`, `frontend/.../AccountImport.tsx`, ADR 0020 | `LsSecAccountReaderTest`(가짜 서버), `AccountImportIT`, `AccountImport.test.tsx`, `account-import.spec.ts` | 실제 계좌로는 아직 불러오지 않았다. localhost 전용(GATE-13) |

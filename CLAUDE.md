@@ -41,15 +41,15 @@ ui/           HTML 와이어프레임 = 화면 배치 기준 (Figma 없음)
 - **사용자 앱:** React 19 + TypeScript + Vite, TanStack Query. 서버 계산값만 표시한다.
 - **백엔드:** Java 21, Spring Boot 4.x 정식(Boot BOM 버전 고정), Spring Security + Spring Session JDBC, JPA, Gradle KTS.
 - **DB:** MySQL 9.7 LTS(안 되면 8.4 LTS로 내리고 ADR 기록), Flyway, `ddl-auto=validate`. 테스트는 Testcontainers MySQL, H2 금지.
-- **데이터 출처:** 증권사 계좌 연동 없음. 사용자가 계좌·보유·거래를 직접 입력하고, 보유 = 거래 원장 합계다. 외부에서 받는 것은 시세·종목 마스터·환율뿐이며 `MarketDataAdapter` 하나로만 받는다(P0 `MOCK`, P1 `LS_SEC` 시세 TR).
-- **시세 갱신:** 화면을 열 때와 갱신 버튼으로 `POST /market-data/refreshes` → 202 → 워커가 처리. 종목별 60초 캐시, single-flight, 전역 토큰 버킷, 버튼 30초 쿨다운. **GET API와 요청 스레드는 제공자를 절대 부르지 않는다.**
+- **데이터 출처:** 사용자가 계좌·보유·거래를 직접 입력하고, 보유 = 거래 원장 합계다. 시세·종목 마스터·환율은 `MarketDataAdapter` 하나로만 받는다(P0 `MOCK`, P1 `LS_SEC` 시세 TR). 예외로 **계좌 불러오기**(jay 2026-12-28, ADR 0020)는 사용자가 그때 넣은 증권사 키로 잔고를 한 번 읽어 보여 주고, 사용자가 고르면 원장에 저장한다. 자동 동기화는 없다.
+- **시세 갱신:** 화면을 열 때와 갱신 버튼으로 `POST /market-data/refreshes` → 202 → 워커가 처리. 종목별 60초 캐시, single-flight, 전역 토큰 버킷, 버튼 30초 쿨다운. **GET API와 요청 스레드는 제공자를 절대 부르지 않는다.** 유일한 예외는 `POST /account-imports/preview`다(키를 큐에 넣으면 저장되기 때문, ADR 0020).
 - **배치:** Spring Batch 6.x, JDBC JobRepository를 명시적으로 켠다(기본은 resourceless). `spring.batch.job.enabled=false`. 우리 큐 테이블은 `job_*`, 메타는 `BATCH_*`(schema-mysql.sql 그대로 Flyway에). PRICE_REFRESH는 LIGHTWEIGHT로 Batch를 거치지 않는다. JVM `-Duser.timezone=UTC`.
 - **투자 논리 = 리포트:** 계획 버전마다 제목·요약·Markdown 본문을 가진 리포트. 전용 뷰어 `/portfolios/:id/plans/:versionNumber/report`(목차·목표 비중 표·버전 이동·인쇄)로 읽고, 시세·평가는 넣지 않는다. 계획과 별개인 추가 리포트(태그로 정리, 포트폴리오당 최대 100개, 불변 리비전 rN)도 여러 개 쓸 수 있다. 목록은 태그(ALL/ANY)·종목·상태 필터와 keyset 페이지네이션. 발행된 본문은 S3, 메타·목차·태그·초안은 MySQL(DB 6.1, ARCH 5.1). 리포트는 목표·평가에 영향이 없고 소유자만 본다(core SPEC 8장).
 - **숫자·시간:** 금액·수량·환율은 `BigDecimal`/`DECIMAL`, float/double 금지. UTC `Instant` 저장, 테스트는 주입 `Clock`.
 
 ## 보안 규칙 (어기면 빌드 실패로 취급)
 
-- 사용자의 증권사 앱키·비밀번호를 받거나 저장하지 않는다. 실제 계좌 조회 코드를 만들지 않는다.
+- 사용자의 증권사 앱키는 계좌 불러오기 요청에서만 받고 **절대 저장하지 않는다**: DB·큐·멱등 기록·캐시·세션·로그·오류·응답·브라우저 저장소 어디에도 두지 않고, 그 요청이 끝나면 버린다(INV-21). 증권사 비밀번호·계좌번호는 받지 않는다. 잔고 조회 TR만 쓰고 주문 TR 코드는 만들지 않는다.
 - 운영자 시세 키는 비밀 저장소 참조(`MARKET_DATA_APP_KEY_REF`/`_SECRET_REF`)로만 주입한다. DB·로그·응답·화면에 두지 않는다.
 - 시세 제공자에 사용자 정보를 보내지 않는다(INV-11).
 - 비밀값과 금융 원본 데이터를 로그나 외부 DTO에 넣지 않는다.

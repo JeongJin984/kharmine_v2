@@ -23,7 +23,6 @@ import {
 } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { KindRow, securitiesFirst } from "../assets/AssetTable";
-import { AddInstrument } from "./AddInstrument";
 import { PortfolioShell, usePortfolio } from "./PortfolioShell";
 
 /** 항목 이름: 종목이면 "이름 (심볼)", 현금이면 "현금 (통화)". 서버가 주는 목표 항목 이름과 같은 모양이다. */
@@ -119,11 +118,9 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
         {shown.partialView && <span className="hint">일부 구성 자산만 표시 중 (비중은 전체 기준)</span>}
       </div>
 
-      {portfolio.status !== "ARCHIVED" && <AddInstrument detail={detail} />}
-
       {shown.items.length === 0 ? (
         <p className="empty">
-          배정된 자산이 없습니다. <Link to={`/portfolios/${portfolioId}/allocations`}>자산 배정하기</Link>
+          배정된 자산이 없습니다. <Link to={`/portfolios/${portfolioId}/allocations`}>종목 추가·배정하기</Link>
         </p>
       ) : (
         <div className="table-scroll">

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { signUpAndLogIn } from "./helpers";
 
-// 포트폴리오에서 종목을 추가하고, 모자란 만큼 매수·입금으로 기록할지 확인한 뒤 담는다 (S07·S08, AT-89~91).
+// 포트폴리오에서 종목을 추가하고, 모자란 만큼 매수·입금으로 기록할지 확인한 뒤 담는다 (S08, AT-89~91).
 test("add instruments from the portfolio, agreeing to record the missing purchase and deposit", async ({ page, request }) => {
   test.setTimeout(120_000);
   await signUpAndLogIn(page, request);
@@ -15,6 +15,12 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await page.getByLabel("이름", { exact: true }).fill("먼저 구성");
   await page.getByRole("button", { name: "새 포트폴리오" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "먼저 구성" })).toBeVisible();
+
+  // 개요는 현황만 보여 준다. 종목 추가는 배정 화면에 있다.
+  await expect(page.getByText("배정된 자산이 없습니다.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "종목 추가" })).toHaveCount(0);
+  await page.getByRole("link", { name: "종목 추가·배정하기" }).click();
+  const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
 
   const add = page.getByRole("form", { name: "종목 추가" });
   const pick = async (symbol: string, name: RegExp) => {
@@ -49,7 +55,7 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }).click();
   await expect(page.getByRole("status").filter({ hasText: "담았습니다" })).toBeVisible();
   await expect(planned).toBeHidden();
-  await expect(page.getByRole("row", { name: /가상종목 X \(KHX\)/ })).toContainText("5,000,000원", { timeout: 30_000 });
+  await expect(mine.getByRole("row", { name: /가상종목 X \(KHX\)/ })).toContainText("5,000,000원", { timeout: 30_000 });
 
   // 미국 종목은 USD로 묻고 환율을 보여 준다.
   await pick("KHUS", /Virtual US ETF/);
@@ -59,11 +65,9 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await expect(dialog).toContainText(/환율 1 USD = [\d,.]+ KRW .* 약 [\d,]+원/);
   await page.screenshot({ path: test.info().outputPath("buy-usd.png") });
   await dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }).click();
-  await expect(page.getByRole("row", { name: /Virtual US ETF \(KHUS\)/ })).toBeVisible();
+  await expect(mine.getByRole("row", { name: /Virtual US ETF \(KHUS\)/ })).toBeVisible();
 
-  // 배정 화면에서 보유보다 많게 바꾸면 모자란 20주만 묻는다.
-  await page.getByRole("link", { name: "배정", exact: true }).click();
-  const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
+  // 보유보다 많게 바꾸면 모자란 20주만 묻는다.
   const rowX = mine.getByRole("row", { name: /가상종목 X/ });
   await rowX.getByRole("button", { name: "수량 변경" }).click();
   await mine.getByLabel(/새 배정 수량/).fill("120");

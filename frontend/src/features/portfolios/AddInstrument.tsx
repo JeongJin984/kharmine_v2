@@ -21,7 +21,7 @@ function withTargets(draft: PlanDraft, targets: { key: string; targetWeightPct: 
 }
 
 /**
- * 종목 추가 (S07, ADR 0023): 보유하지 않은 종목도 고를 수 있다. 계획 초안에 목표 0%로 넣고, 담을 수량을 정하면
+ * 종목 추가 (S08, ADR 0023): 보유하지 않은 종목도 고를 수 있다. 계획 초안에 목표 0%로 넣고, 담을 수량을 정하면
  * 보유분에서 담는다. 모자라면 매수로 기록할지 물어본 뒤에만 자산을 바꾼다. 아래에는 아직 보유하지 않은 종목을 보여 준다.
  */
 export function AddInstrument({ detail }: { detail: PortfolioDetail }) {

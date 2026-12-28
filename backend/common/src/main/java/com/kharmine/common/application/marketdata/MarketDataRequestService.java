@@ -155,6 +155,11 @@ public class MarketDataRequestService {
         Set<String> currencies = new TreeSet<>();
         if (scope == Scope.INSTRUMENT) {
             instruments.add(targetId);
+            // 외화 종목이면 환율도 받는다. 모자란 현금을 원화로 보여 줄 때 쓴다.
+            String currency = requireInstrument(targetId).currency();
+            if (!AssetValuation.BASE_CURRENCY.equals(currency)) {
+                currencies.add(currency);
+            }
         } else if (portfolioId != null) {
             // 그 포트폴리오에 배정된 자산과, 현재 계획의 목표 종목(보유하지 않아도 가격을 보여 준다).
             for (AllocatedHolding holding : snapshots.currentHoldings(portfolioId)) {

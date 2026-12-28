@@ -794,6 +794,128 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         assertThat(deleted.status()).as(deleted.body().toString()).isLessThan(300);
     }
 
+    private static Map<String, Object> into(Map<String, Object> transaction, String portfolioId, Boolean fixWhole) {
+        Map<String, Object> body = new LinkedHashMap<>(transaction);
+        body.put("portfolioId", portfolioId);
+        if (fixWhole != null) {
+            body.put("fixWholeAllocation", fixWhole);
+        }
+        return body;
+    }
+
+    @Test
+    void at89_aPurchaseGoesStraightIntoTheChosenPortfolio() {
+        Split s = split();
+        Map<String, Object> five = LedgerFixture.buy(s.account(), LedgerFixture.X, "5", "50000");
+        // 이미 있는 몫에는 더하고, 다른 몫과 미배정은 그대로다.
+        String key = LedgerFixture.key();
+        for (int i = 0; i < 2; i++) { // 같은 멱등키로 두 번 보내도 한 번만 담긴다.
+            ApiClient.Response bought = s.client().send(
+                    "POST", "/transactions", into(five, s.a(), null), Map.of("Idempotency-Key", key));
+            assertThat(bought.status()).as(bought.body().toString()).isEqualTo(201);
+        }
+        assertDecimal(holdingOf(s.client(), s.a(), s.slotX()).path("quantity"), "65");
+        assertDecimal(holdingOf(s.client(), s.b(), s.slotX()).path("quantity"), "30");
+        assertDecimal(asset(s.client(), s.slotX()).path("unallocatedQuantity"), "10");
+
+        // 몫을 105로 맞춘다: 지금 65에 미배정 10을 쓰고 모자란 30만 산다.
+        JsonNode inA = activeAllocation(s.client(), List.of(s.a()), s.slotX());
+        ApiClient.Response exceeded = changeAllocation(s.client(), inA, Map.of("quantity", "105"));
+        assertDecimal(exceeded.body().path("error").path("details").path("shortfall"), "30");
+        Map<String, Object> thirty =
+                into(LedgerFixture.buy(s.account(), LedgerFixture.X, "30", "50000"), s.a(), null);
+        thirty.put("portfolioQuantity", "106");
+        assertThat(record(s.client(), thirty).errorCode()).isEqualTo("ALLOCATION_EXCEEDED");
+        thirty.put("portfolioQuantity", "105");
+        assertThat(record(s.client(), thirty).status()).isEqualTo(201);
+        assertDecimal(holdingOf(s.client(), s.a(), s.slotX()).path("quantity"), "105");
+        assertDecimal(asset(s.client(), s.slotX()).path("unallocatedQuantity"), "0");
+        // 입금도 바로 담는다.
+        assertThat(record(s.client(), into(LedgerFixture.cashIn(s.account(), "70000"), s.a(), null)).status())
+                .isEqualTo(201);
+        assertDecimal(holdingOf(s.client(), s.a(), s.cash()).path("quantity"), "70000");
+
+        // 처음 사는 종목, 현금이 모자라 입금을 함께 기록하는 매수.
+        Map<String, Object> first = into(LedgerFixture.buy(s.account(), LedgerFixture.Y, "100", "150000"), s.b(), null);
+        first.put("depositShortfall", true);
+        first.put("allocationReductions", List.of(Map.of(
+                "allocationId",
+                activeAllocation(s.client(), List.of(s.a()), s.cash()).path("allocationId").asString(),
+                "quantity", "70000")));
+        ApiClient.Response firstBuy = record(s.client(), first);
+        assertThat(firstBuy.status()).as(firstBuy.body().toString()).isEqualTo(201);
+        String slotY = slots(s.client()).get(key(LedgerFixture.Y));
+        assertDecimal(holdingOf(s.client(), s.b(), slotY).path("quantity"), "100");
+        worker.drain();
+        assertThat(detail(s.client(), s.b()).path("portfolio").path("valuation").path("recalculationPending").asBoolean())
+                .isFalse();
+
+        // 매수가 아니거나, 남의 포트폴리오이거나, 보관된 포트폴리오면 거래도 남지 않는다.
+        assertThat(record(s.client(), into(LedgerFixture.sell(s.account(), LedgerFixture.X, "1", "50000"), s.a(), null))
+                        .status())
+                .isEqualTo(400);
+        ApiClient stranger = loggedIn(verifiedUser());
+        String foreign = createPortfolio(stranger, "남의 것");
+        assertThat(record(s.client(), into(five, foreign, true)).status()).isEqualTo(404);
+        assertDecimal(asset(s.client(), s.slotX()).path("quantity"), "135");
+        assertThat(stranger.get("/portfolios/" + foreign + "/allocations").data().path("items")).isEmpty();
+    }
+
+    @Test
+    void at91_missingForeignCashIsShownInItsCurrencyWithTheRate() {
+        ApiClient client = loggedIn(verifiedUser());
+        String account = LedgerFixture.createAccount(client, "해외");
+        Map<String, Object> buy = LedgerFixture.buy(account, LedgerFixture.US, "10", "100");
+        JsonNode before = client.post("/transactions/previews", buy).data();
+        assertDecimal(before.path("cashShortfall"), "1000");
+        assertThat(before.path("fxRate").isNull()).isTrue();
+        assertThat(before.path("cashNeededKrw").isNull()).isTrue();
+
+        // 보유하지 않은 미국 종목의 현재가를 받으면 환율도 함께 온다.
+        client.post("/market-data/refreshes", Map.of(
+                "scope", "INSTRUMENT", "targetId", LedgerFixture.US.toString(), "trigger", "PAGE_OPEN"));
+        worker.drain();
+        JsonNode after = client.post("/transactions/previews", buy).data();
+        assertThat(after.path("cashCurrency").asString()).isEqualTo("USD");
+        assertDecimal(after.path("fxRate"), "1400");
+        assertDecimal(after.path("cashNeededKrw"), "1400000");
+        assertThat(after.path("fxRateAsOf").isNull()).isFalse();
+        assertDecimal(client.post("/transactions/previews", Map.of(
+                        "accountId", account, "entryType", "CASH_IN", "tradeDate", buy.get("tradeDate"),
+                        "currency", "USD", "cashAmount", "500")).data().path("cashNeededKrw"), "700000");
+    }
+
+    @Test
+    void at90_anotherPortfoliosWholeAllocationIsFixedOnlyWithConsent() {
+        Fixture f = fixture();
+        String slotX = f.slotByKey().get(key(LedgerFixture.X));
+        String other = createPortfolio(f.client(), "새 목적");
+        Map<String, Object> buy = LedgerFixture.buy(f.account1(), LedgerFixture.X, "10", "50000");
+        buy = new LinkedHashMap<>(buy);
+        buy.put("affectsCash", false);
+
+        ApiClient.Response refused = record(f.client(), into(buy, other, null));
+        assertThat(refused.status()).isEqualTo(409);
+        assertThat(refused.errorCode()).isEqualTo("ALLOCATION_CONFLICT");
+        assertThat(refused.body().path("error").path("details").path("portfolioId").asString())
+                .isEqualTo(f.portfolioId());
+        assertDecimal(asset(f.client(), slotX).path("quantity"), "90");
+
+        ApiClient.Response bought = record(f.client(), into(buy, other, true));
+        assertThat(bought.status()).as(bought.body().toString()).isEqualTo(201);
+        assertDecimal(holdingOf(f.client(), f.portfolioId(), slotX).path("quantity"), "90");
+        assertDecimal(holdingOf(f.client(), other, slotX).path("quantity"), "10");
+        assertDecimal(asset(f.client(), slotX).path("unallocatedQuantity"), "0");
+
+        // 담을 포트폴리오에 전량 배정돼 있으면 전량 그대로 둔다.
+        String slotY = f.slotByKey().get(key(LedgerFixture.Y));
+        String accountY = asset(f.client(), slotY).path("accountId").asString();
+        Map<String, Object> more = new LinkedHashMap<>(LedgerFixture.buy(accountY, LedgerFixture.Y, "1", "50000"));
+        more.put("affectsCash", false);
+        assertThat(record(f.client(), into(more, f.portfolioId(), null)).status()).isEqualTo(201);
+        assertThat(asset(f.client(), slotY).path("allocations").get(0).path("quantity").isNull()).isTrue();
+    }
+
     @Test
     void at17_allocationSurvivesZeroQuantityAndRebuy() {
         Fixture f = fixture();

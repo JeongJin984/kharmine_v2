@@ -8,9 +8,11 @@ import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
 import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
 import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.portfolio.AllocationShares;
+import com.kharmine.common.application.portfolio.AllocationShares.Destination;
 import com.kharmine.common.application.portfolio.AllocationShares.Impact;
 import com.kharmine.common.application.portfolio.AllocationShares.Reduction;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
+import com.kharmine.common.application.portfolio.SnapshotStore;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
@@ -22,6 +24,8 @@ import com.kharmine.common.domain.ledger.LedgerMath.CashHolding;
 import com.kharmine.common.domain.ledger.LedgerMath.SecurityHolding;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
+import com.kharmine.common.domain.valuation.AssetValuation;
+import com.kharmine.common.domain.valuation.AssetValuation.Quote;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -32,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -67,11 +72,13 @@ public class LedgerService {
      *
      * @param tradeAmount 수량 × 단가(수수료·세금 제외)
      * @param cashShortfall 현금이 모자라 저장할 수 없으면 모자란 금액
+     * @param cashNeededKrw 모자란 금액(입금이면 입금액)을 지금 환율로 바꾼 원화. 원화이거나 환율이 없으면 null
+     * @param fx 그때 쓴 환율. 원화이거나 아직 받지 못했으면 null
      * @param allocationImpacts 이 거래로 줄어드는 자산 중 여러 포트폴리오에 나눠 배정된 것
      */
     public record Preview(
             BigDecimal resultingQuantity, BigDecimal resultingCash, String cashCurrency, BigDecimal tradeAmount,
-            BigDecimal cashShortfall, List<Impact> allocationImpacts) {
+            BigDecimal cashShortfall, BigDecimal cashNeededKrw, Quote fx, List<Impact> allocationImpacts) {
     }
 
     private record Slot(SlotKind kind, UUID instrumentId, String currency) {
@@ -81,34 +88,52 @@ public class LedgerService {
     private final RecalculationRequests recalculations;
     private final BadgeService badges;
     private final AllocationShares shares;
+    private final SnapshotStore snapshots;
     private final Ids ids;
     private final Clock clock;
 
     public LedgerService(
             LedgerStore store, RecalculationRequests recalculations, BadgeService badges, AllocationShares shares,
-            Ids ids, Clock clock) {
+            SnapshotStore snapshots, Ids ids, Clock clock) {
         this.store = store;
         this.recalculations = recalculations;
         this.badges = badges;
         this.shares = shares;
+        this.snapshots = snapshots;
         this.ids = ids;
         this.clock = clock;
     }
 
     @Transactional
     public TransactionResult record(UUID ownerUserId, TransactionInput input) {
-        return record(ownerUserId, input, false, List.of());
+        return record(ownerUserId, input, false, List.of(), null);
     }
 
     /**
      * @param depositShortfall 매수에 현금이 모자라면 모자란 만큼 같은 날짜의 입금을 먼저 기록한다. 둘은 한 트랜잭션이다.
      * @param reductions 나눠 배정한 자산이 줄 때 어느 배정에서 얼마를 줄일지
+     * @param destination 산 수량(입금이면 금액)을 바로 담을 포트폴리오. 매수·입금에만 쓰고, null이면 미배정으로 둔다
      */
     @Transactional
     public TransactionResult record(UUID ownerUserId, TransactionInput input, boolean depositShortfall,
-            List<Reduction> reductions) {
+            List<Reduction> reductions, Destination destination) {
         AccountRow account = lockWritableAccount(ownerUserId, input.accountId());
         LedgerLine line = prepare(account, input, null);
+        UUID boughtSlot = null;
+        BigDecimal heldBefore = null;
+        if (destination != null) {
+            if (line.type() != EntryType.BUY && line.type() != EntryType.CASH_IN) {
+                throw new DomainException(
+                        ErrorCode.INVALID_REQUEST, "포트폴리오에 바로 담기는 매수와 입금에서만 할 수 있습니다.",
+                        Map.of("field", "portfolioId"));
+            }
+            Map<Slot, UUID> slots = ensureSlots(ownerUserId, account, slotsOf(line));
+            shares.lockForPurchase(ownerUserId, slots.values(), destination.portfolioId());
+            boughtSlot = slots.get(line.type() == EntryType.BUY
+                    ? new Slot(SlotKind.SECURITY, line.instrumentId(), null)
+                    : new Slot(SlotKind.CASH, null, line.currency()));
+            heldBefore = store.cachedQuantity(boughtSlot).orElse(BigDecimal.ZERO);
+        }
         if (depositShortfall && line.type() == EntryType.BUY && touchesCash(line)) {
             BigDecimal before =
                     LedgerMath.foldCash(store.currentCashLines(account.id(), line.currency())).amount();
@@ -122,7 +147,12 @@ public class LedgerService {
                         SHORTFALL_NOTE), List.of());
             }
         }
-        return insert(ownerUserId, account, line, reductions);
+        TransactionResult result = insert(ownerUserId, account, line, reductions);
+        if (destination != null) {
+            shares.addPurchase(ownerUserId, boughtSlot, heldBefore,
+                    line.type() == EntryType.BUY ? line.quantity() : line.cashAmount(), destination);
+        }
+        return result;
     }
 
     private TransactionResult insert(
@@ -204,9 +234,19 @@ public class LedgerService {
             shortfall = LedgerMath.cashShortfall(before, cash);
             addImpact(impacts, ownerUserId, account, SlotKind.CASH, line, before, cash, reductions);
         }
+        // 외화 현금이 필요하면 환율과 원화 금액을 함께 알려 준다. 저장된 환율만 읽는다.
+        Quote fx = cash == null || AssetValuation.BASE_CURRENCY.equals(line.currency())
+                ? null
+                : Optional.ofNullable(snapshots.currentFxRates(Set.of(line.currency())).get(line.currency()))
+                        .map(SnapshotStore.QuoteRef::quote)
+                        .orElse(null);
+        BigDecimal needed = line.type() == EntryType.CASH_IN ? line.cashAmount() : shortfall;
+        BigDecimal neededKrw = fx == null || needed == null
+                ? null
+                : DecimalPolicy.toAmountScale(needed.multiply(fx.value()));
         return new Preview(
                 quantity, cash, cash == null ? null : line.currency(), LedgerMath.tradeAmount(line), shortfall,
-                impacts);
+                neededKrw, fx, impacts);
     }
 
     private void addImpact(

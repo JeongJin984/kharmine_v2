@@ -1,6 +1,7 @@
 package com.kharmine.common.application.portfolio;
 
 import com.kharmine.common.application.portfolio.PortfolioStore.AllocationRow;
+import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.SlotAllocation;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
@@ -56,6 +57,95 @@ public class AllocationShares {
         this.recalculations = recalculations;
         this.ids = ids;
         this.clock = clock;
+    }
+
+    /**
+     * 산 수량(입금이면 금액)을 담을 포트폴리오.
+     *
+     * @param quantity 담은 뒤 이 포트폴리오의 몫. null이면 지금 몫에 산 수량을 더한다
+     * @param fixWholeAllocation 그 자산이 다른 포트폴리오에 전량 배정돼 있으면, 그 배정을 사기 전 수량으로 고정하는 데 동의했는지
+     */
+    public record Destination(UUID portfolioId, BigDecimal quantity, boolean fixWholeAllocation) {
+    }
+
+    /** 산 수량을 담기 전에 부른다. 이 자산이 배정된 포트폴리오와 담을 포트폴리오를 한꺼번에 ID 순서로 잠근다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForPurchase(UUID ownerUserId, Collection<UUID> assetSlotIds, UUID portfolioId) {
+        Set<UUID> portfolioIds = new TreeSet<>(Set.of(portfolioId));
+        for (SlotAllocation row : store.activeAllocationsOfOwner(ownerUserId)) {
+            if (assetSlotIds.contains(row.assetSlotId())) {
+                portfolioIds.add(row.portfolioId());
+            }
+        }
+        for (UUID id : portfolioIds) {
+            PortfolioRow portfolio = store.lockPortfolio(id, ownerUserId).orElseThrow(() -> new DomainException(
+                    ErrorCode.RESOURCE_NOT_FOUND, "요청한 항목을 찾을 수 없습니다."));
+            if (id.equals(portfolioId)) {
+                PortfolioService.requireNotArchived(portfolio);
+            }
+        }
+    }
+
+    /**
+     * 산 수량을 그 포트폴리오의 몫에 더한다 (ADR 0023). 매수와 같은 트랜잭션에서, 매수를 기록한 뒤에 부른다.
+     * 다른 포트폴리오에 전량 배정된 자산이면 동의 없이 바꾸지 않는다(409 ALLOCATION_CONFLICT).
+     *
+     * @param before 사기 전 보유 수량
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void addPurchase(
+            UUID ownerUserId, UUID assetSlotId, BigDecimal before, BigDecimal bought, Destination destination) {
+        List<AllocationRow> active = store.activeAllocationsOfSlot(assetSlotId);
+        AllocationRow whole = active.stream().filter(row -> row.quantity() == null).findFirst().orElse(null);
+        if (whole != null && whole.portfolioId().equals(destination.portfolioId())) {
+            return; // 전량 배정이라 산 수량이 이미 들어 있다.
+        }
+        Instant now = clock.instant();
+        Set<UUID> changed = new TreeSet<>(Set.of(destination.portfolioId()));
+        if (whole != null) {
+            if (!destination.fixWholeAllocation()) {
+                String name = store.findPortfolio(whole.portfolioId(), ownerUserId).orElseThrow().name();
+                throw new DomainException(
+                        ErrorCode.ALLOCATION_CONFLICT,
+                        "이 자산은 '" + name + "'에 전량 배정돼 있습니다. 그 배정을 지금 수량으로 고정해야 새로 추가한 만큼 담을 수 있습니다.",
+                        Map.of("assetSlotId", assetSlotId.toString(), "allocationId", whole.id().toString(),
+                                "portfolioId", whole.portfolioId().toString()));
+            }
+            store.endAllocation(whole.id(), whole.version(), now);
+            if (before.signum() > 0) {
+                store.insertAllocation(ids.next(), ownerUserId, whole.portfolioId(), assetSlotId, before, now);
+            }
+            changed.add(whole.portfolioId());
+        }
+        BigDecimal mine = BigDecimal.ZERO;
+        BigDecimal others = whole == null ? BigDecimal.ZERO : before;
+        for (AllocationRow row : active) {
+            if (row.quantity() == null) {
+                continue;
+            }
+            if (row.portfolioId().equals(destination.portfolioId())) {
+                store.endAllocation(row.id(), row.version(), now);
+                mine = row.quantity();
+            } else {
+                others = others.add(row.quantity());
+            }
+        }
+        BigDecimal quantity = destination.quantity() == null ? mine.add(bought) : destination.quantity();
+        if (quantity.signum() <= 0 || quantity.stripTrailingZeros().scale() > DecimalPolicy.AMOUNT_SCALE) {
+            throw new DomainException(
+                    ErrorCode.INVALID_REQUEST, "배정할 수량은 0보다 크고 소수점 아래 10자리까지여야 합니다.",
+                    Map.of("field", "portfolioQuantity"));
+        }
+        BigDecimal available = before.add(bought).subtract(others);
+        if (quantity.compareTo(available) > 0) {
+            throw new DomainException(
+                    ErrorCode.ALLOCATION_EXCEEDED, "추가한 뒤에도 배정할 수량이 모자랍니다. 목록을 다시 확인해 주세요.",
+                    Map.of("assetSlotId", assetSlotId.toString(), "available", available.toPlainString(),
+                            "shortfall", quantity.subtract(available).toPlainString()));
+        }
+        store.insertAllocation(ids.next(), ownerUserId, destination.portfolioId(), assetSlotId, quantity, now);
+        changed.forEach(store::bumpStateGeneration);
+        recalculations.forPortfolios(changed, ownerUserId);
     }
 
     /**

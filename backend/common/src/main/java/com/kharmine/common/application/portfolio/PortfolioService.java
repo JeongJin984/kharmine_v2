@@ -422,7 +422,8 @@ public class PortfolioService {
         if (quantity.compareTo(available) > 0) {
             throw new DomainException(
                     ErrorCode.ALLOCATION_EXCEEDED, "배정하지 않고 남은 수량보다 많이 배정할 수 없습니다.",
-                    Map.of("assetSlotId", slot.id().toString(), "available", available.toPlainString()));
+                    Map.of("assetSlotId", slot.id().toString(), "available", available.toPlainString(),
+                            "shortfall", quantity.subtract(available).toPlainString()));
         }
     }
 

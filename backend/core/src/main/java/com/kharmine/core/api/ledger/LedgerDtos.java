@@ -5,6 +5,7 @@ import com.kharmine.common.application.ledger.LedgerStore.AccountRow;
 import com.kharmine.common.application.ledger.LedgerStore.EntryRow;
 import com.kharmine.common.application.ledger.LedgerStore.HoldingRow;
 import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
+import com.kharmine.common.application.portfolio.AllocationShares.Destination;
 import com.kharmine.common.application.portfolio.AllocationShares.Impact;
 import com.kharmine.common.application.portfolio.AllocationShares.Reduction;
 import com.kharmine.common.domain.ledger.AssetAccountStatus;
@@ -87,7 +88,7 @@ final class LedgerDtos {
     record ReductionRequest(String allocationId, String quantity) {
     }
 
-    /** 거래 입력·정정·미리보기 요청. 숫자는 Decimal 문자열. depositShortfall은 새 매수에만 쓴다. */
+    /** 거래 입력·정정·미리보기 요청. 숫자는 Decimal 문자열. depositShortfall은 새 매수에만, portfolio*·fixWholeAllocation은 새 매수·입금에만 쓴다. */
     record TransactionRequest(
             String accountId,
             String entryType,
@@ -102,6 +103,9 @@ final class LedgerDtos {
             Boolean affectsCash,
             Boolean depositShortfall,
             List<ReductionRequest> allocationReductions,
+            String portfolioId,
+            String portfolioQuantity,
+            Boolean fixWholeAllocation,
             String adjustmentTarget,
             String note) {
 
@@ -111,6 +115,12 @@ final class LedgerDtos {
                             ApiSupport.uuid(reduction.allocationId(), "allocationReductions"),
                             ApiSupport.decimal(reduction.quantity(), "allocationReductions")))
                     .toList();
+        }
+
+        Destination destination() {
+            UUID target = ApiSupport.uuid(portfolioId, "portfolioId");
+            return target == null ? null : new Destination(
+                    target, ApiSupport.decimal(portfolioQuantity, "portfolioQuantity"), Boolean.TRUE.equals(fixWholeAllocation));
         }
 
         TransactionInput toInput() {
@@ -176,7 +186,8 @@ final class LedgerDtos {
 
     record PreviewResponse(
             String resultingQuantity, String resultingCash, String cashCurrency, String tradeAmount,
-            String cashShortfall, List<ImpactResponse> allocationImpacts) {
+            String cashShortfall, String cashNeededKrw, String fxRate, Instant fxRateAsOf,
+            List<ImpactResponse> allocationImpacts) {
     }
 
     record ImpactAllocation(UUID allocationId, UUID portfolioId, String portfolioName, String quantity) {

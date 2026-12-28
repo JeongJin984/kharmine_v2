@@ -106,7 +106,7 @@ class TransactionController {
                 user.userId(), "POST", CREATE_ROUTE, idempotencyKey, hash, () -> {
                     fresh[0] = ledger.record(
                             user.userId(), body.toInput(), Boolean.TRUE.equals(body.depositShortfall()),
-                            body.reductions());
+                            body.reductions(), body.destination());
                     return fresh[0].entry().entryId();
                 });
         EntryRow entry = fresh[0] != null ? fresh[0].entry() : ledger.get(user.userId(), outcome.resourceId());
@@ -133,6 +133,9 @@ class TransactionController {
                         preview.cashCurrency(),
                         ApiSupport.decimal(preview.tradeAmount()),
                         ApiSupport.decimal(preview.cashShortfall()),
+                        ApiSupport.decimal(preview.cashNeededKrw()),
+                        preview.fx() == null ? null : ApiSupport.decimal(preview.fx().value()),
+                        preview.fx() == null ? null : preview.fx().asOf(),
                         preview.allocationImpacts().stream().map(ImpactResponse::of).toList()),
                 request);
     }

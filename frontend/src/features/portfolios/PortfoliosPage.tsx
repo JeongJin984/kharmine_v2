@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { createPortfolio, listPortfolios } from "../../api/portfolios";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
+import { ReturnRate } from "../../shared/Drift";
 import { CALCULATION_LABEL, PORTFOLIO_STATUS_LABEL, formatDateTime, formatKrw } from "../../shared/format";
 import { AccountImportButton } from "../accounts/AccountImport";
 import { errorMessage } from "../auth/formHelpers";
@@ -62,6 +63,9 @@ export function PortfoliosPage() {
                   총액(KRW)
                 </th>
                 <th scope="col" className="num">
+                  수익률
+                </th>
+                <th scope="col" className="num">
                   허용 초과
                 </th>
                 <th scope="col">평가 시각</th>
@@ -80,6 +84,9 @@ export function PortfoliosPage() {
                       ? CALCULATION_LABEL[portfolio.valuation.calculationStatus]
                       : formatKrw(portfolio.valuation.totalValueKrw)}
                   </td>
+                  <td className="num">
+                    <ReturnRate value={portfolio.valuation.returnPct} />
+                  </td>
                   <td className="num">{portfolio.currentPlan ? `${portfolio.valuation.outOfBandCount}개` : "–"}</td>
                   <td>{formatDateTime(portfolio.valuation.valuationAt)}</td>
                 </tr>
@@ -87,6 +94,12 @@ export function PortfoliosPage() {
             </tbody>
           </table>
         </div>
+      )}
+      {shown.length > 0 && (
+        <p className="muted">
+          수익률은 포트폴리오에 담은 단가 대비이며 현금, 환율 변동, 수수료·세금·배당, 이미 판 손익은 넣지 않습니다.
+          {shown.some((portfolio) => portfolio.valuation.returnExcludedCount > 0) && " 단가를 모르거나 지원하지 않는 종목은 뺐습니다."}
+        </p>
       )}
     </main>
   );

@@ -99,6 +99,11 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await expect(page.getByRole("region", { name: "평가 요약" })).toContainText("수익률 0%");
   await page.screenshot({ path: test.info().outputPath("overview.png"), fullPage: true });
 
+  // 목록에도 전체 수익률이 나온다.
+  await menu.getByRole("link", { name: "포트폴리오", exact: true }).click();
+  await expect(page.getByRole("row", { name: /먼저 구성/ }).getByRole("cell", { name: "0%", exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("list.png"), fullPage: true });
+
   // 자산 화면은 종목과 통화를 나눠 보여 준다.
   await menu.getByRole("link", { name: "자산", exact: true }).click();
   await expect(page.getByRole("heading", { name: "통화 (현금)" })).toBeVisible();

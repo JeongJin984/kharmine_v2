@@ -154,6 +154,24 @@ describe("대시보드 (S02)", () => {
   });
 });
 
+describe("포트폴리오 목록 (S06)", () => {
+  it("포트폴리오마다 수익률을 보여 주고, 계산할 수 없으면 비운다 (AT-92)", async () => {
+    stubApi((call) => call.path === "/portfolios"
+      ? ok({ items: [
+          portfolio({ name: "이익", valuation: valuation({ returnPct: "24.509999" }) }),
+          portfolio({ portfolioId: "loss", name: "손실", valuation: valuation({ returnPct: "-3.200000", returnExcludedCount: 1 }) }),
+          portfolio({ portfolioId: "none", name: "모름" }),
+        ], nextCursor: null })
+      : common(call));
+    renderAt("/portfolios");
+    const row = async (name: RegExp) => within(await screen.findByRole("row", { name }));
+    expect((await row(/이익/)).getByText("+24.5%")).toHaveClass("up");
+    expect((await row(/손실/)).getByText("-3.2%")).toHaveClass("dn");
+    expect((await row(/모름/)).getByText("–")).toBeInTheDocument();
+    expect(screen.getByText(/지원하지 않는 종목은 뺐습니다/)).toBeInTheDocument();
+  });
+});
+
 describe("포트폴리오 상세 (S07)", () => {
   it("담은 단가 대비 전체·종목별 수익률을 보여 주고, 모르는 것은 비운다 (AT-92)", async () => {
     stubApi((call) => {

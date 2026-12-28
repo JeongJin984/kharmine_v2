@@ -355,3 +355,33 @@ cd frontend && npx playwright test
 | 라이선스 검토, 외부 침투 테스트, 백업 복구 연습 | P1·출시 게이트(GATE-10·12) |
 | 호스팅 CI | 플랫폼 미정 |
 | 실제 시세 | M7 |
+
+## 2026-12-28 M7 (진행 중)
+
+### 실행한 명령
+
+```bash
+cd backend && ./gradlew check --parallel --continue   # 실패 1건 → 고친 뒤 ./gradlew :worker:test
+./scripts/backup/verify-restore.sh                     # 격리 스택, 데모 데이터
+cd frontend && npx playwright test                     # 격리 스택, MOCK
+```
+
+### 통과
+
+- **어댑터(가짜 서버):** 요청 모양, 토큰 재발급·07시 만료, 키 거부, 한도 초과, 부분 실패, 0원·다른 종목 거부, 환율, 종목 목록, 해외 차단.
+- **제공자 전환:** 모의 가격·환율이 최신 값에서 내려가고 종목 동기화를 한 번만 요청한다.
+- **가짜 키로 실제 서버 연결:** `PROVIDER_AUTH_FAILED`로 끝나고, 키가 컨테이너 환경변수·네 서비스 로그·DB 덤프에 0건. 빈 키는 `run.sh`가 띄우기 전에 막는다.
+- **백업 복구:** 테이블 73개의 구조·내용이 백업과 같다.
+- **Playwright 7건**(LS_SEC에서 MOCK으로 되돌린 뒤).
+
+### 실패했다가 고친 것
+
+- `WorkerAcceptanceIT` 1건: 새 테스트가 공용 DB에 `MOCK:` 코드를 남겼다. 다른 코드를 쓰게 했다. 고친 뒤 worker 테스트를 전부 다시 돌려 통과했다.
+
+### 미실행
+
+| 항목 | 이유 |
+|---|---|
+| `./scripts/live-contract.sh` (실제 LS 계약 테스트) | 운영자 키가 `.env`에 없다 |
+| 휴장일·실제 한도 초과 응답 | 위와 같다 |
+| 관리자 MFA | 규칙 미정 |

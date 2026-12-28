@@ -4,7 +4,7 @@
 
 현재 **P0(M0~M6)** 이 되어 있다. 계좌·거래 입력 → 포트폴리오 배정 → 목표 비중과 투자 논리 발행 → 시세 갱신 → 이탈 확인의 한 사이클과 커뮤니티·라벨, 어드민, 탈퇴가 모의 시세로 동작한다.
 
-**아직 서비스로 열 수 없다.** 시세는 모의 값이고, 출시 게이트(GATE-01~12)는 하나도 승인되지 않았으며, 관리자 MFA가 없어 `APP_ENV=prod`로는 앱이 뜨지 않는다. 실제 시세는 M7이다. 진행 상황과 남은 일은 [`docs/implementation-status.md`](docs/implementation-status.md).
+**아직 서비스로 열 수 없다.** 시세는 모의 값이고, 출시 게이트(GATE-01~12)는 하나도 승인되지 않았으며, 관리자 MFA가 없어 `APP_ENV=prod`로는 앱이 뜨지 않는다. 실제 시세(LS증권) 연동은 구현했지만 실제 키로는 아직 확인하지 않았다(M7 진행 중). 진행 상황과 남은 일은 [`docs/implementation-status.md`](docs/implementation-status.md).
 
 ## 빠른 시작
 
@@ -107,6 +107,18 @@ Windows `cmd`: `scripts\run.bat`(명령 같음. `.env`가 없으면 직접 만�
 - 글 상세에서 신고와 작성자 차단을 할 수 있고, 차단 목록은 `설정`에 있다.
 
 리포트는 본인만 본다. 발행한 본문은 객체 저장소(로컬은 SeaweedFS)에 파일로 저장되고, 저장소가 꺼져 있으면 발행·열람만 실패하고(503) 나머지는 동작한다.
+
+### 실제 시세로 바꾸기 (LS증권, 본인 확인용)
+
+1. LS증권 OPEN API에서 받은 키를 `.env`에 넣는다. 이 파일은 커밋되지 않는다. 키를 채팅·이슈·화면에 붙이지 않는다.
+   ```
+   LS_SEC_APP_KEY=...
+   LS_SEC_APP_SECRET=...
+   ```
+2. `./scripts/live-contract.sh`로 실제 서버와 맞는지 확인한다(시세·종목 목록·환율 조회만 한다).
+3. `.env`의 `MARKET_DATA_PROVIDER=LS_SEC`로 바꾸고 `./scripts/run.sh up --build`. 종목 목록을 받은 뒤 검색할 수 있다.
+
+키는 worker에만 파일로 전달된다. 데모 종목은 가격이 없어진다. 돌아가려면 `MARKET_DATA_PROVIDER=MOCK`. **약관 확인(GATE-02·05) 전에는 다른 사람에게 보여 주지 않는다.** localhost가 아닌 주소로는 뜨지 않는다.
 
 ### 시세(모의)
 

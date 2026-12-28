@@ -96,7 +96,7 @@ kharmine/
 
 - **모듈 규칙:** 모듈은 서비스(실행 단위) 기준으로 최소한만 둔다. 의존 방향은 `core → common`, `admin → common`, `worker → common`뿐이다. core·admin·worker끼리 서로 의존하지 않는다(core는 admin 없이 빌드·테스트·동작). 세션 인증 주체 등 프로세스 간에 공유하는 직렬화 클래스는 common에 둔다. 계층 경계는 모듈 대신 common 안의 패키지로 나눈다: `domain`(순수 규칙·계산, Spring·JPA·외부 DTO 모름) ← `application`(유스케이스·트랜잭션) ← `persistence`·`integrations`(어댑터). 이 의존 방향은 ArchUnit 테스트로 강제하고 CI에서 실패시킨다. 시세 제공자·S3 코드는 `integrations` 패키지에만 둔다. api(core)·worker는 같은 유스케이스를 쓰고, core가 worker 클래스를 직접 실행하지 않는다. 큐 요청과 업무 변경은 원자적. 프런트는 서버 계산값만 표시(초안 입력 검증 제외). Controller에 계산·원장 합산 금지.
 - **로컬 실행:** `./scripts/dev-init.sh` → `docker compose --profile dev up --build` → `./scripts/bootstrap-dev-user.sh` → `./scripts/verify.sh`. dev-init은 기존 .env 덮어쓰기 금지. bootstrap은 대화형 입력(명령줄 인수·로그에 비밀번호 금지), 고정 admin/admin 금지. 외부 키 없이 P0 전체 동작. DB·Mailpit 포트는 localhost 바인딩. reset은 local + 재확인, 운영 불가.
-- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_MODE=MOCK, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키, 비밀 저장소 참조), REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
+- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키의 위치, `file:` 경로. 로컬은 `.env`의 LS_SEC_APP_KEY·LS_SEC_APP_SECRET을 Compose secret 파일로 worker에만 연결), LS_SEC_OVERSEAS_ENABLED=false, REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
 - **CI:** 포맷·정적 검사 → 프런트 타입 → 도메인 단위 → MySQL 통합 → API 계약 → 프런트 컴포넌트 → 모의 E2E → 빌드 → 의존성·비밀값 검사. 불변조건 테스트 실패 시 빌드 실패. 실제 시세 제공자 네트워크는 CI 의존성 아님.
 - 테스트 수준·대상은 `KHARMINE_TEST.md` 6장.
 - CI에서 테스트를 실행하지 못했으면 `미실행`과 이유를 기록하고 통과로 쓰지 않는다. live sandbox 계약 테스트는 별도 승인 환경.
@@ -122,14 +122,14 @@ kharmine/
 
 ### 8.1 LS증권 시세 (`LS_SEC`, 첫 후보)
 
-> 2026-12 기준 공개 자료로 확인한 내용이다. 구현 전에 LS OPEN API 공식 가이드(openapi.ls-sec.co.kr)로 다시 확인하고, 다른 점은 ADR에 기록한다. **계좌·잔고·체결 TR은 쓰지 않는다.**
+> 2026-12-28 공식 TR 명세(`tr-guides.json`)로 확인했다. 확인하지 못한 점은 ADR 0017에 있다. **계좌·잔고·체결 TR은 쓰지 않는다.**
 
-- **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 시세 경로 `/stock/market-data`(해외 `/overseas-stock/market-data`는 미확인). 실시간 WebSocket은 범위 밖.
+- **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 경로는 TR마다 다르다: `t1102` `/stock/market-data`, `t8436` `/stock/etc`, `t3521` `/stock/investinfo`, `g3101`·`g3190` `/overseas-stock/market-data`. 실시간 WebSocket은 범위 밖.
 - **토큰:** `POST /oauth2/token`, form-urlencoded `grant_type=client_credentials`, `appkey`, `appsecretkey`, `scope=oob`. 응답 `expires_in`은 86400이지만 공식 안내는 "익일 07시까지"이므로 07:00 KST 전후 만료로 가정. 워커가 발급·메모리 캐시, PRICE_SYNC 시작 시 새로 확인.
 - **요청 헤더:** `authorization: Bearer <token>`, `content-type: application/json; charset=utf-8`, `tr_cd`, `tr_cont`(연속조회 Y/N), `tr_cont_key`.
-- **사용 TR:** `t1102` 현재가 → `getPrices`(price_type LAST, 장 마감 후면 종가로 저장 여부는 확인 필요), `t8436` 종목 마스터 → INSTRUMENT_SYNC(`provider_instrument_map`, KRX MIC `XKRX`).
-- **초당 한도:** `t1102` 10건/초(공개 자료 기준). 어댑터에 토큰 버킷, 재시도가 한도를 넘지 않게. 한도 초과 응답은 429와 같이 처리.
-- **미확인:** 환율 제공 여부(없으면 별도 환율 제공자 필요), 해외 종목 시세, 약관상 시세 재표시 허용(GATE-02·05).
+- **사용 TR:** `t1102` 현재가 → `getPrices`(price_type LAST. 가격 시각이 응답에 없어 받은 시각을 asOf로 쓴다), `t8436` 종목 마스터 → INSTRUMENT_SYNC(`provider_instrument_map`, KRX MIC `XKRX`), `t3521` 환율 → `getFxRates`(원/달러, 나머지는 달러를 거쳐 계산). 나스닥 `g3101`·`g3190`은 실제 키로 확인하기 전까지 꺼 둔다.
+- **초당 한도(공식 명세):** `t1102`·`g3101`·`g3190` 10, `t8436` 2, `t3521` 1. 어댑터가 TR마다 앞 응답 뒤에 간격을 둔다. 한도 초과 응답은 429와 같이 처리. 거부된 토큰은 새로 받아 한 번만 다시 부른다.
+- **미확인:** 해외 종목 목록의 요청 값, 약관상 시세 재표시 허용(GATE-02·05).
 - **매핑:** 가격 문자열 → `BigDecimal`(부동소수점 파싱 금지). 응답 원문은 저장하지 않는다.
 
 ## 9. 개발 진행

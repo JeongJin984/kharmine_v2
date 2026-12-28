@@ -72,8 +72,8 @@ COMMIT;
 
 - **증상:** 현황(`/admin`, `/admin/market-data`)에 **시세 키 인증 실패** 알림, 작업 오류 코드 `PROVIDER_AUTH_FAILED`. 키 인증 실패는 재시도하지 않고 바로 실패한다.
 - **조치:**
-  1. 비밀 저장소에서 `MARKET_DATA_APP_KEY_REF`·`MARKET_DATA_APP_SECRET_REF`가 가리키는 값을 새 키로 바꾼다. 키를 DB·화면·로그·채팅에 붙여 넣지 않는다.
-  2. worker를 재시작한다(로컬: `docker compose restart worker`, 운영: 배포 도구로 worker 롤링 재시작). api·admin은 키를 쓰지 않는다.
+  1. 비밀 저장소에서 `MARKET_DATA_APP_KEY_REF`·`MARKET_DATA_APP_SECRET_REF`가 가리키는 값을 새 키로 바꾼다(로컬: `.env`의 `LS_SEC_APP_KEY`·`LS_SEC_APP_SECRET`). 키를 DB·화면·로그·채팅에 붙여 넣지 않는다.
+  2. worker를 다시 만든다(로컬: `./scripts/run.sh up`. `docker compose restart`는 옛 키를 그대로 쓴다. 운영: 배포 도구로 worker 롤링 재시작). api·admin은 키를 쓰지 않는다.
   3. 실패한 시세 작업을 **재시작**한다(5장).
 - P0(MOCK)에는 실제 키가 없다. 로컬에서 증상을 재현하려면 테스트의 `AUTH_EXPIRED` 시나리오를 쓴다(local/test 전용).
 
@@ -172,4 +172,4 @@ COMMIT;
 4. **S3 본문:** DB가 가리키는 본문이 없으면 버킷 버전 관리에서 되살린다. 리포트 화면이 `SHA-256`을 확인하므로 다른 내용이 조용히 보이지는 않는다.
 5. 매일 정리 작업이 보유 수량을 원장과 맞춰 본다. 바로 확인하려면 다음 04:30 실행 결과를 본다.
 
-이 절차는 실제 백업으로 연습해 보지 않았다(P1 과제).
+**복구 연습:** `./scripts/backup/verify-restore.sh`가 떠 있는 로컬 DB를 백업해 임시 MySQL에 되살리고, 복구본이 백업과 같은지와 업무 규칙을 확인한다. 원본은 읽기만 한다. 데모 데이터로 통과했다(2026-12-28). 운영 크기의 백업, S3 본문, 위 1~4번 절차는 연습하지 않았다. RPO·RTO는 정해지지 않았다(GATE-10).

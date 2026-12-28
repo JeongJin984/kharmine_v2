@@ -426,3 +426,5 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 종목 추가를 개요에서 빼고 배정 화면에만 둠(2026-12-28): Vitest 63건, typecheck, Playwright 10건(격리 `MOCK` 스택) 통과. 백엔드 코드는 바뀌지 않아 다시 돌리지 않았다.
 - 포트폴리오·종목별 수익률(2026-12-28, ADR 0024): `./gradlew check --parallel --continue` 372건(실패·건너뜀 0), Vitest 64건, typecheck, Playwright 10건(격리 `MOCK` 스택) 통과. 배정이 있는 V0081 DB를 V0082로 올려 활성 배정에 자산의 평균 단가가 들어가는 것을 확인했다. 그 뒤에는 손익 0의 부호 표시만 바꿨다.
 - **미실행:** 실제 LS 시세·환율로 수익률을 보는 것.
+- 이동평균 단가, 목록 수익률(2026-12-28, ADR 0025): `./gradlew check --parallel --continue` 374건(실패·건너뜀 0), Vitest 65건, typecheck, Playwright 10건(격리 `MOCK` 스택) 통과. V0082 DB의 평균 단가를 일부러 틀리게 바꾼 뒤 V0083으로 올려 자산과 배정이 다시 계산되는 것을 확인했다.
+- **미실행:** 실제 LS 시세로 목록 수익률을 보는 것.

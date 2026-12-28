@@ -44,7 +44,7 @@ public class WorkerConfiguration {
             @Value("${MARKET_DATA_PROVIDER:MOCK}") String provider,
             @Value("${MARKET_DATA_APP_KEY_REF:}") String keyReference,
             @Value("${MARKET_DATA_APP_SECRET_REF:}") String secretReference,
-            @Value("${LS_SEC_OVERSEAS_ENABLED:false}") boolean overseasEnabled,
+            @Value("${LS_SEC_OVERSEAS_ENABLED:true}") boolean overseasEnabled,
             Clock clock,
             Sleeper sleeper) {
         if ("MOCK".equals(provider)) {

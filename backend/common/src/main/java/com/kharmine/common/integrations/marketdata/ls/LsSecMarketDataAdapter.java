@@ -37,7 +37,7 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  *   <li>국내: t1102(KRX 현재가), t8436(종목 목록).</li>
  *   <li>환율: t3521. 원/달러는 그대로, 엔·유로·위안은 달러를 거쳐 계산한다.</li>
- *   <li>해외(나스닥): g3101, g3190. 실제 키로 확인하기 전에는 꺼 둔다({@code overseasEnabled}).</li>
+ *   <li>해외(나스닥): g3101, g3190. {@code overseasEnabled}가 false면 받지 않는다.</li>
  * </ul>
  */
 public class LsSecMarketDataAdapter implements MarketDataAdapter {

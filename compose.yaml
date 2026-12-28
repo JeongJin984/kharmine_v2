@@ -167,7 +167,7 @@ services:
       # 키의 위치만 준다. 값은 환경변수에 넣지 않는다(ARCH 8장).
       MARKET_DATA_APP_KEY_REF: file:/run/secrets/market_data_app_key
       MARKET_DATA_APP_SECRET_REF: file:/run/secrets/market_data_app_secret
-      LS_SEC_OVERSEAS_ENABLED: ${LS_SEC_OVERSEAS_ENABLED:-false}
+      LS_SEC_OVERSEAS_ENABLED: ${LS_SEC_OVERSEAS_ENABLED:-true}
     secrets:
       - market_data_app_key
       - market_data_app_secret

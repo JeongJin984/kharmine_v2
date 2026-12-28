@@ -348,7 +348,7 @@ class LsSecMarketDataAdapterTest {
 
     @Test
     @DisplayName("해외는 켜기 전에는 지원하지 않는 시장이고 제공자를 부르지 않는다")
-    void overseasIsOffUntilVerified() {
+    void overseasCanBeTurnedOff() {
         LsSecMarketDataAdapter adapter = adapter(false);
         assertThat(adapter.capabilities().supportedMarkets()).containsExactly("XKRX");
         assertThat(adapter.capabilities().mode()).isEqualTo(MarketDataMode.LIVE);

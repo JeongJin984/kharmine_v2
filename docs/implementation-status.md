@@ -216,7 +216,6 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 - ADR 0012: M4 결정 중 신고 사유 코드 목록, 라벨 유효 기간 36시간, 원장·계좌 변경 시 다시 계산될 때까지 라벨 숨김, 커뮤니티 제한·남의 글 수정의 오류 코드(`FORBIDDEN` + reason), 신고·차단 횟수 제한 값, 정렬은 최신순만, 차단한 사용자 글의 직접 열람 응답.
 - ADR 0014: M5 결정 중 재인증 뒤 재제출, 사용자 검색 방식, 기본 그룹 규칙, 수동 실행 최대 시도 3 고정, 중지 결과 처리, 시세 설정 폼 경로, 관찰 지표 내보내기 보류.
 - ADR 0015: 탈퇴 삭제 범위의 세부(범위 자체는 확정)와 운영 시작 검사 목록.
-- ADR 0017: 나스닥을 켤지.
 - ADR 0016: 거래 응답에 종목 이름 추가, 동시 로그인 제한 값, 화면 열기 합치기의 해석.
 
 ## 이후 마일스톤
@@ -226,7 +225,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M5 Admin | IMPLEMENTED_MOCK | 위 M5 표 | 어드민 TEST 2장 | – |
 | M6 P0 인수 | IMPLEMENTED_MOCK | 위 M6 표 | 전체(57, 59, 60 포함) | 출시 게이트 미승인 |
 | M7 실제 시세·종목·환율(국내) | IMPLEMENTED | `integrations/marketdata/ls/*`, `integrations/secret/SecretReference.java`, `WorkerConfiguration.java`, ADR 0017 | `LsSecMarketDataAdapterTest`(가짜 서버), `LsSecLiveContractTest`(실제 서버, 2026-12-28) | 유로 환율 없음. GATE-02·05 전에는 내부용 |
-| M7 나스닥 | IMPLEMENTED | 〃 (`LS_SEC_OVERSEAS_ENABLED`) | 〃 | 기본은 꺼짐. 켤지 jay 결정. 뉴욕·아멕스 없음 |
+| M7 나스닥 | IMPLEMENTED | 〃 (`LS_SEC_OVERSEAS_ENABLED`) | 〃 | 기본으로 켬(jay 2026-12-28). 뉴욕·아멕스 없음 |
 | M7 제공자 전환(모의 가격 내리기) | IMPLEMENTED | `ProviderActivation.java`, `JdbcMarketDataStore.activateProvider` | `ProviderActivationIT` | – |
 | M7 한도·부분 실패 처리 | IMPLEMENTED | `LsSecClient.java`, `PriceFetcher.java` | `LsSecMarketDataAdapterTest`, `PriceFetcherRetryTest` | 실제 한도 초과 응답은 미확인 |
 | M7 휴장 처리 | IN_PROGRESS | `AssetValuation.fxFreshness`, `pastFxRateDate`, ADR 0017-3·4 | `AssetValuationTest`, `MarketDataAcceptanceIT`, `MarketBar.test.tsx` | 실제 휴장일 응답은 아직 못 봤다(확인한 날이 거래일) |

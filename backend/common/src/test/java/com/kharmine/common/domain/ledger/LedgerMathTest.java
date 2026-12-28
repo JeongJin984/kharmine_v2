@@ -111,6 +111,35 @@ class LedgerMathTest {
     }
 
     @Test
+    void averageCostIsTheMovingAverageOfWhatIsStillHeld() {
+        LedgerLine buy100 = on("2026-01-01", EntryType.BUY, "10", "100");
+        LedgerLine sellAll = on("2026-01-02", EntryType.SELL, "10", "150");
+        LedgerLine sellHalf = on("2026-01-02", EntryType.SELL, "5", "150");
+        LedgerLine buy200 = on("2026-01-03", EntryType.BUY, "10", "200");
+        // 다 팔았다가 다시 사면 예전 단가가 섞이지 않는다.
+        assertThat(cost(buy100, sellAll, buy200)).isEqualByComparingTo("200");
+        // 팔아도 단가는 그대로고, 남은 5주와 새 5주만 섞는다.
+        assertThat(cost(buy100, sellHalf)).isEqualByComparingTo("100");
+        assertThat(cost(buy100, sellHalf, on("2026-01-03", EntryType.BUY, "5", "200"))).isEqualByComparingTo("150");
+        // 입력한 순서가 아니라 날짜 순서다.
+        assertThat(cost(buy200, sellAll, buy100)).isEqualByComparingTo("200");
+        // 단가를 모르는 몫이 남아 있는 동안만 비운다.
+        assertThat(cost(on("2026-01-01", EntryType.OPENING_POSITION, "10", null), sellHalf, buy200)).isNull();
+        assertThat(cost(on("2026-01-01", EntryType.OPENING_POSITION, "10", null), sellAll, buy200))
+                .isEqualByComparingTo("200");
+        assertThat(cost(buy100, sellAll)).isNull();
+    }
+
+    private static BigDecimal cost(LedgerLine... lines) {
+        return LedgerMath.foldSecurity(List.of(lines)).averageCost();
+    }
+
+    private static LedgerLine on(String date, EntryType type, String quantity, String price) {
+        return new LedgerLine(type, java.time.LocalDate.parse(date), X, "KRW", d(quantity),
+                price == null ? null : d(price), null, null, null, false, null, null);
+    }
+
+    @Test
     void averageCostNeedsEveryAcquisitionToBePriced() {
         assertThat(LedgerMath.foldSecurity(List.of(
                                 trade(EntryType.OPENING_POSITION, "10", "100", false),

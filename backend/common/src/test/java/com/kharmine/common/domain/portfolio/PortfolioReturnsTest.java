@@ -2,6 +2,7 @@ package com.kharmine.common.domain.portfolio;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kharmine.common.domain.ledger.LedgerMath;
 import com.kharmine.common.domain.portfolio.PortfolioReturns.Lot;
 import com.kharmine.common.domain.portfolio.PortfolioReturns.Result;
 import java.math.BigDecimal;
@@ -71,7 +72,7 @@ class PortfolioReturnsTest {
     }
 
     private static BigDecimal mix(String quantityA, String costA, String quantityB, String costB) {
-        return PortfolioReturns.mixCost(number(quantityA), number(costA), number(quantityB), number(costB));
+        return LedgerMath.mixCost(number(quantityA), number(costA), number(quantityB), number(costB));
     }
 
     private static Lot lot(TargetKey key, String quantity, String cost, String price, String fx, boolean excluded) {

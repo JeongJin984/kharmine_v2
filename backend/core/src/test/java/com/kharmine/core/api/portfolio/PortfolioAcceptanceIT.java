@@ -885,6 +885,13 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
                         "currency", "USD", "cashAmount", "500")).data().path("cashNeededKrw"), "700000");
     }
 
+    /** 시계가 멈춰 있어 같은 날 거래는 입력 순서를 알 수 없다. 순서가 중요한 테스트는 날짜를 나눈다. */
+    private static Map<String, Object> on(String date, Map<String, Object> trade) {
+        Map<String, Object> body = noCash(trade);
+        body.put("tradeDate", date);
+        return body;
+    }
+
     private static JsonNode itemOf(ApiClient client, String portfolioId, UUID instrument) {
         return items(detail(client, portfolioId)).get(key(instrument));
     }
@@ -947,29 +954,31 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         ApiClient client = loggedIn(verifiedUser());
         String account = LedgerFixture.createAccount(client, "계좌");
         String portfolio = createPortfolio(client, "전량");
-        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "10", "25000")));
+        LedgerFixture.recordOk(client, on("2026-01-01", LedgerFixture.buy(account, LedgerFixture.X, "10", "25000")));
         allocateOk(client, portfolio, List.of(slots(client).get(key(LedgerFixture.X))));
         refreshPrices(client, portfolio);
         assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("returnPct"), "100");
 
         // 더 사면 산 단가가 섞이고, 팔아도 담은 단가는 그대로다.
-        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "10", "75000")));
+        LedgerFixture.recordOk(client, on("2026-01-02", LedgerFixture.buy(account, LedgerFixture.X, "10", "75000")));
         assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "50000");
-        LedgerFixture.recordOk(client, noCash(LedgerFixture.sell(account, LedgerFixture.X, "20", "50000")));
+        LedgerFixture.recordOk(client, on("2026-01-03", LedgerFixture.sell(account, LedgerFixture.X, "20", "50000")));
 
         // 다 판 뒤 다시 사면 예전 단가가 섞이지 않는다.
         ApiClient.Response rebuy = LedgerFixture.recordOk(
-                client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "5", "40000")));
+                client, on("2026-01-04", LedgerFixture.buy(account, LedgerFixture.X, "5", "40000")));
         assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "40000");
 
-        // 산 단가를 정정하면 자산의 평균 단가로 다시 맞춘다: (25,000×10 + 75,000×10 + 50,000×5) / 25
-        Map<String, Object> corrected = noCash(LedgerFixture.buy(account, LedgerFixture.X, "5", "50000"));
+        // 산 단가를 정정하면 자산의 평균 단가로 다시 맞춘다. 이동평균이라 다 판 예전 매수는 섞이지 않는다(AT-93).
+        Map<String, Object> corrected = on("2026-01-04", LedgerFixture.buy(account, LedgerFixture.X, "5", "40000.5"));
         String path = "/transactions/" + rebuy.data().path("transaction").path("entryId").asString();
         ApiClient.Response response =
                 client.send("PATCH", path, corrected, Map.of("If-Match", rebuy.etag()));
         assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
-        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "50000");
-        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("returnPct"), "0");
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "40000.5");
+        // 목록에도 같은 전체 수익률이 나온다.
+        JsonNode listed = client.get("/portfolios").data().path("items").get(0).path("valuation");
+        assertThat(listed.path("returnPct").asString()).startsWith("24.99");
     }
 
     @Test

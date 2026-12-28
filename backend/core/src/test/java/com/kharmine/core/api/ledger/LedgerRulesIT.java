@@ -36,6 +36,9 @@ class LedgerRulesIT extends ApiIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    javax.sql.DataSource dataSource;
+
     @BeforeEach
     void instruments() {
         LedgerFixture.ensureInstruments(jdbc);
@@ -50,6 +53,61 @@ class LedgerRulesIT extends ApiIntegrationTest {
             }
         }
         return null;
+    }
+
+    @Test
+    void at93_storedAverageCostsAreRecalculatedAsTheMovingAverage() {
+        ApiClient alice = loggedIn(verifiedUser());
+        java.util.Random random = new java.util.Random(20261228);
+        Map<String, String> expected = new java.util.LinkedHashMap<>();
+        for (int round = 0; round < 4; round++) {
+            String account = createAccount(alice, "이동평균 " + round);
+            int held = 0;
+            for (int i = 0; i < 14; i++) {
+                // 넷에 하나는 전부 팔고, 하나는 절반을 판다. 첫 계좌는 단가 없는 보유로 시작한다.
+                int pick = random.nextInt(4);
+                boolean sells = held > 1 && pick < 2;
+                int quantity = sells ? (pick == 0 ? held : held / 2) : 1 + random.nextInt(50);
+                Map<String, Object> body = new java.util.LinkedHashMap<>(entry(
+                        account, sells ? "SELL" : i == 0 ? "OPENING_POSITION" : "BUY", Map.of(
+                                "instrumentId", X.toString(), "currency", "KRW", "quantity", "" + quantity,
+                                "affectsCash", false)));
+                if (i > 0 || round > 0) {
+                    body.put("unitPrice", (1 + random.nextInt(90_000)) + "." + random.nextInt(100));
+                }
+                body.put("tradeDate", "2026-01-" + (10 + i / 2));
+                recordOk(alice, body);
+                held += sells ? -quantity : quantity;
+            }
+            expected.put(account, averageCostOf(alice, account));
+        }
+        assertThat(expected.values()).anyMatch(java.util.Objects::nonNull);
+
+        // 예전 방식으로 저장된 값을 흉내 낸 뒤, 마이그레이션의 SQL이 Java와 같은 값을 내는지 본다.
+        jdbc.sql("""
+                        UPDATE holding_current h JOIN asset_slot s ON s.id = h.asset_slot_id
+                            JOIN asset_account a ON a.id = s.account_id
+                        SET h.average_cost = 1 WHERE a.name LIKE '이동평균 %'
+                        """).update();
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                        false, false, "UTF-8",
+                        new org.springframework.core.io.ClassPathResource("db/migration/V0083__moving_average_cost.sql"))
+                .execute(dataSource);
+        expected.forEach((account, cost) -> {
+            String actual = averageCostOf(alice, account);
+            if (cost == null) {
+                assertThat(actual).isNull();
+            } else {
+                assertThat(new java.math.BigDecimal(actual)).isCloseTo(
+                        new java.math.BigDecimal(cost), org.assertj.core.data.Offset.offset(
+                                new java.math.BigDecimal("0.00001")));
+            }
+        });
+    }
+
+    private static String averageCostOf(ApiClient client, String accountId) {
+        JsonNode cost = client.get("/accounts/" + accountId).data().path("holdings").get(0).path("averageCost");
+        return cost.isNull() ? null : cost.asString();
     }
 
     @Test

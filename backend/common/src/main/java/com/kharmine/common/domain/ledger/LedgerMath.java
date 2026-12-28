@@ -6,6 +6,7 @@ import com.kharmine.common.domain.numeric.DecimalPolicy;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -52,30 +53,44 @@ public final class LedgerMath {
         };
     }
 
+    /**
+     * 보유 수량과 이동평균 단가 (ADR 0025). 수량은 순서와 상관없는 합계고, 단가는 날짜순으로 계산한다.
+     * 살 때 남은 수량과 섞고, 팔 때는 그대로 두고, 다 팔면 비운다. V0083이 같은 규칙을 SQL로 쓴다.
+     *
+     * @param lines 같은 날짜 안에서는 입력한 순서여야 한다
+     */
     public static SecurityHolding foldSecurity(Collection<LedgerLine> lines) {
         BigDecimal quantity = ZERO;
-        BigDecimal acquiredQuantity = ZERO;
-        BigDecimal acquiredCost = ZERO;
-        boolean everyAcquisitionPriced = true;
-        boolean anyAcquisition = false;
+        BigDecimal averageCost = null;
         LocalDate last = null;
-        for (LedgerLine line : lines) {
-            quantity = quantity.add(securityDelta(line));
+        for (LedgerLine line : lines.stream().sorted(Comparator.comparing(LedgerLine::tradeDate)).toList()) {
+            BigDecimal delta = securityDelta(line);
             if (line.type() == EntryType.OPENING_POSITION || line.type() == EntryType.BUY) {
-                anyAcquisition = true;
-                if (line.unitPrice() == null) {
-                    everyAcquisitionPriced = false;
-                } else {
-                    acquiredQuantity = acquiredQuantity.add(line.quantity());
-                    acquiredCost = acquiredCost.add(line.quantity().multiply(line.unitPrice()));
-                }
+                averageCost = mixCost(quantity, averageCost, delta, line.unitPrice());
+            }
+            quantity = quantity.add(delta);
+            if (quantity.signum() <= 0) {
+                averageCost = null;
             }
             last = later(last, line.tradeDate());
         }
-        BigDecimal averageCost = anyAcquisition && everyAcquisitionPriced && acquiredQuantity.signum() > 0
-                ? DecimalPolicy.toAmountScale(DecimalPolicy.divide(acquiredCost, acquiredQuantity))
-                : null;
         return new SecurityHolding(DecimalPolicy.toAmountScale(quantity), averageCost, last);
+    }
+
+    /** 두 몫을 합친 평균 단가. 수량이 있는 쪽의 단가를 모르면 합친 단가도 모른다. */
+    public static BigDecimal mixCost(
+            BigDecimal quantityA, BigDecimal costA, BigDecimal quantityB, BigDecimal costB) {
+        if (quantityB.signum() <= 0) {
+            return costA;
+        }
+        if (quantityA.signum() <= 0) {
+            return costB == null ? null : DecimalPolicy.toAmountScale(costB);
+        }
+        if (costA == null || costB == null) {
+            return null;
+        }
+        return DecimalPolicy.toAmountScale(DecimalPolicy.divide(
+                quantityA.multiply(costA).add(quantityB.multiply(costB)), quantityA.add(quantityB)));
     }
 
     public static CashHolding foldCash(Collection<LedgerLine> lines) {

@@ -1,5 +1,6 @@
 package com.kharmine.common.domain.portfolio;
 
+import com.kharmine.common.domain.ledger.LedgerMath;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
 import java.math.BigDecimal;
 import java.util.Collection;
@@ -43,22 +44,6 @@ public final class PortfolioReturns {
     private PortfolioReturns() {
     }
 
-    /** 두 몫을 합친 평균 단가. 수량이 있는 쪽의 단가를 모르면 합친 단가도 모른다. */
-    public static BigDecimal mixCost(
-            BigDecimal quantityA, BigDecimal costA, BigDecimal quantityB, BigDecimal costB) {
-        if (quantityB.signum() <= 0) {
-            return costA;
-        }
-        if (quantityA.signum() <= 0) {
-            return costB == null ? null : DecimalPolicy.toAmountScale(costB);
-        }
-        if (costA == null || costB == null) {
-            return null;
-        }
-        return DecimalPolicy.toAmountScale(DecimalPolicy.divide(
-                quantityA.multiply(costA).add(quantityB.multiply(costB)), quantityA.add(quantityB)));
-    }
-
     public static Result evaluate(Collection<Lot> lots) {
         Map<TargetKey, BigDecimal> quantities = new HashMap<>();
         Map<TargetKey, BigDecimal> costs = new HashMap<>();
@@ -72,7 +57,7 @@ public final class PortfolioReturns {
                 continue;
             }
             BigDecimal before = quantities.getOrDefault(lot.key(), BigDecimal.ZERO);
-            costs.put(lot.key(), mixCost(before, costs.get(lot.key()), lot.quantity(), lot.averageCost()));
+            costs.put(lot.key(), LedgerMath.mixCost(before, costs.get(lot.key()), lot.quantity(), lot.averageCost()));
             quantities.put(lot.key(), before.add(lot.quantity()));
             prices.put(lot.key(), lot.excluded() ? null : lot.price());
             if (lot.excluded() || lot.averageCost() == null) {

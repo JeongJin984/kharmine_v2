@@ -12,11 +12,11 @@ import com.kharmine.common.application.portfolio.SnapshotStore.SnapshotRow;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.ledger.LedgerMath;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
 import com.kharmine.common.domain.portfolio.PlanTargets;
 import com.kharmine.common.domain.portfolio.PortfolioValuation;
-import com.kharmine.common.domain.portfolio.PortfolioReturns;
 import com.kharmine.common.domain.portfolio.TargetKey;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -304,7 +304,7 @@ public class PortfolioService {
         BigDecimal held = store.lockHoldingQuantity(slot.id());
         BigDecimal from = seen.quantity() == null ? held : seen.quantity();
         BigDecimal added = (quantity == null ? held : quantity).subtract(from);
-        BigDecimal averageCost = PortfolioReturns.mixCost(
+        BigDecimal averageCost = LedgerMath.mixCost(
                 from, seen.averageCost(), added, store.holdingAverageCost(slot.id()).orElse(null));
         store.insertAllocation(newId, ownerUserId, seen.portfolioId(), slot.id(), quantity, averageCost, now);
         store.bumpStateGeneration(seen.portfolioId());
@@ -342,7 +342,7 @@ public class PortfolioService {
         BigDecimal averageCost = store.holdingAverageCost(seen.assetSlotId()).orElse(null);
         for (AllocationRow row : store.activeAllocationsOfSlot(seen.assetSlotId())) {
             if (row.portfolioId().equals(targetPortfolioId) && quantity != null) {
-                averageCost = PortfolioReturns.mixCost(row.quantity(), row.averageCost(), quantity, averageCost);
+                averageCost = LedgerMath.mixCost(row.quantity(), row.averageCost(), quantity, averageCost);
                 quantity = quantity.add(row.quantity());
                 store.endAllocation(row.id(), row.version(), now);
             }

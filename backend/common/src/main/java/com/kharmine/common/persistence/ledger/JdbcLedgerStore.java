@@ -290,6 +290,7 @@ class JdbcLedgerStore implements LedgerStore {
         return jdbc.sql("SELECT " + LINE_COLUMNS + """
                          FROM ledger_entry e JOIN ledger_entry_revision r ON r.id = e.current_revision_id
                         WHERE e.account_id = ? AND e.deleted = FALSE AND r.instrument_id = ?
+                        ORDER BY r.trade_date, e.created_at, e.id
                         """)
                 .params(bytes(accountId), bytes(instrumentId))
                 .query(JdbcLedgerStore::line)

@@ -6,9 +6,9 @@ import com.kharmine.common.application.portfolio.PortfolioStore.SlotAllocation;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.ledger.LedgerMath;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
-import com.kharmine.common.domain.portfolio.PortfolioReturns;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -95,7 +95,7 @@ public class AllocationShares {
     }
 
     private void addCost(AllocationRow whole, Acquisition bought) {
-        store.updateAllocationCost(whole.id(), PortfolioReturns.mixCost(
+        store.updateAllocationCost(whole.id(), LedgerMath.mixCost(
                 bought.before(), whole.averageCost(), bought.quantity(), bought.unitPrice()));
     }
 
@@ -190,11 +190,11 @@ public class AllocationShares {
         // 늘어난 몫은 산 것부터 산 단가로, 나머지는 원래 있던 것이라 사기 전 자산의 평균 단가로 담는다.
         BigDecimal added = quantity.subtract(mine).max(BigDecimal.ZERO);
         BigDecimal fromBought = added.min(bought);
-        BigDecimal addedCost = PortfolioReturns.mixCost(
+        BigDecimal addedCost = LedgerMath.mixCost(
                 fromBought, acquisition.unitPrice(), added.subtract(fromBought), acquisition.costBefore());
         store.insertAllocation(
                 ids.next(), ownerUserId, destination.portfolioId(), assetSlotId, quantity,
-                PortfolioReturns.mixCost(mine, myCost, added, addedCost), now);
+                LedgerMath.mixCost(mine, myCost, added, addedCost), now);
         changed.forEach(store::bumpStateGeneration);
         recalculations.forPortfolios(changed, ownerUserId);
     }

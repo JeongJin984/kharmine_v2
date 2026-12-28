@@ -230,3 +230,6 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M7 백업 복구 검증 | IN_PROGRESS | `scripts/backup/verify-restore.sh` | 데모 데이터로 통과 | 운영 크기·S3 본문·RPO/RTO(GATE-10) |
 | M7 관리자 MFA | IMPLEMENTED | `AdminMfaService.java`, `admin/security/AdminMfa*.java`, `AdminMfaController.java`, V0079·V0080, ADR 0018 | `AdminMfaIT`, `TotpTest`, `AesGcmMfaSecretCipherTest`, `QrCodeTest` | 운영 키를 둘 비밀 저장소 결정(GATE-09) |
 | M7 계좌 불러오기(LS증권) | IN_PROGRESS | `application/accountimport/*`, `LsSecAccountReader.java`, `core/api/accountimport/*`, `frontend/.../AccountImport.tsx`, ADR 0020 | `LsSecAccountReaderTest`(가짜 서버), `AccountImportIT`, `AccountImport.test.tsx`, `account-import.spec.ts` | 실제 계좌로는 아직 불러오지 않았다. localhost 전용(GATE-13) |
+| M7 마이너스 현금 거부 | IMPLEMENTED | `LedgerService.java`, `LedgerMath.java`, `TransactionForm.tsx`, ADR 0021 | `LedgerRulesIT`(AT-85), `TransactionForm.test.tsx` | – |
+| M7 거래 입력 현재가 | IMPLEMENTED | `MarketDataRequestService.java`, `MarketDataController.java`, `TransactionForm.tsx`, ADR 0021 | `MarketDataAcceptanceIT`(AT-86), `TransactionForm.test.tsx` | – |
+| 신용·미수 거래 | DEFERRED | – | – | jay 2026-12-28, 나중에. 규칙부터 정해야 한다 |

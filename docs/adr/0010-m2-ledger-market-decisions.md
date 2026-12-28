@@ -7,7 +7,7 @@
   2. **ADJUSTMENT의 의미:** 저장하는 순간의 보유와 맞출 값의 차이를 부호 있는 값으로 기록한다(90 → 100이면 +10). 그 뒤 더 이전 날짜의 거래를 정정·삭제하면 합계는 다시 달라질 수 있다(조정은 "그 값으로 고정"이 아니라 "그만큼의 차이"). 보유는 날짜 순서와 무관한 합계다.
   3. **음수가 되는 모든 변경을 거부:** SELL·ADJUSTMENT뿐 아니라, 매수 거래의 정정·삭제로 결과 수량이 음수가 되는 경우도 `422 NEGATIVE_HOLDING`으로 거부한다(스펙은 SELL·ADJUSTMENT만 명시).
   4. **평균 단가:** 단가가 입력된 취득(OPENING_POSITION·BUY)의 수량 가중 평균. 단가 없는 취득이 하나라도 있으면 비운다. 매도는 평균 단가를 바꾸지 않는다. 보조 표시("입력 기준")용이다.
-  5. **평가 요약에서 음수 현금:** 그 슬롯은 `UNSUPPORTED`로 빼고, 요약도 `UNSUPPORTED`·총액 없음·확인된 금액만 표시한다.
+  5. (음수 현금 저장은 ADR 0021에서 거부로 바뀜) **평가 요약에서 음수 현금:** 그 슬롯은 `UNSUPPORTED`로 빼고, 요약도 `UNSUPPORTED`·총액 없음·확인된 금액만 표시한다.
   6. **원장·시세·큐 저장소는 명시적 SQL(JdbcClient):** 합산·잠금·`SKIP LOCKED`가 중심이라 JPA 엔티티를 두지 않았다. 낙관적 잠금은 `version` 조건 UPDATE로 한다. `app_user`·`public_profile`만 JPA다.
   7. **`idempotency_record`의 키 컬럼은 ASCII:** 고유 키 네 컬럼(각 VARCHAR(255))을 utf8mb4로 두면 InnoDB 인덱스 한도(3072바이트)를 넘는다. 길이는 문서대로 두고 문자셋만 ASCII로 했다. `Idempotency-Key`는 영문·숫자·`._~-` 8~128자만 받는다.
   8. **`job_schedule.config_version` 컬럼 추가:** 회차(`job_schedule_firing.config_version`)가 가리킬 현재 설정 버전. DB 문서의 표에는 이력 테이블에만 있다.

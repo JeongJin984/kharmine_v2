@@ -208,7 +208,7 @@ interface MarketDataAdapter {
 
 **스케줄 `DAILY_PRICE_SYNC_KST`:** 23:59:00 `Asia/Seoul`(cron `0 59 23 * * *`). 중복 방지 키 `(scheduleId, scheduledForInstant)`, 최초 요청의 설정 버전 보존. 재시작 시 누락 탐지·자동 보충 48시간. **`DAILY_INSTRUMENT_SYNC`:** 하루 1회(기본 07:30 KST). **`DAILY_REPORT_STORAGE_GC`:** 하루 1회(기본 04:00 KST). **`DAILY_HOUSEKEEPING`:** 하루 1회(기본 04:30 KST). 단계: `holding_current` 대 원장 검증·재생성(12.2) → 끝난 작업 정리(DB 9.1 보관 기간) → 만료 `idempotency_record`·`verification_token` 삭제 → 끊긴 `user_session_activity` 정리. **ACCOUNT_DELETION**은 스케줄이 아니라 탈퇴 요청마다 1건(trigger_source SYSTEM), 실패하면 재시작.
 
-**PRICE_SYNC 대상:** 활성 계좌 보유 종목 ∪ 발행·초안 목표 종목(중복 제거). **PRICE_REFRESH 대상:** 요청 범위(대시보드=사용자 전체, 계좌·포트폴리오=해당 범위) 종목 중 60초 캐시가 지난 것. 종목을 제공자 한도에 맞는 묶음(task)으로 나눈다. 필요한 통화의 환율도 함께.
+**PRICE_SYNC 대상:** 활성 계좌 보유 종목 ∪ 발행·초안 목표 종목(중복 제거). **PRICE_REFRESH 대상:** 요청 범위(대시보드=사용자 전체, 계좌·포트폴리오=해당 범위, INSTRUMENT=거래 입력에서 고른 종목 하나) 종목 중 60초 캐시가 지난 것. 종목을 제공자 한도에 맞는 묶음(task)으로 나눈다. 필요한 통화의 환율도 함께.
 
 **설정값:** maxAttempts 3, connect/response timeout 5초/30초, 묶음 크기는 제공자 한도에서 계산. 요청마다 설정 버전·파라미터 사본 저장. 운영자 변경 UI는 어드민 문서 A6.
 

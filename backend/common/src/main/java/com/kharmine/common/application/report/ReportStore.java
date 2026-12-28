@@ -1,0 +1,177 @@
+package com.kharmine.common.application.report;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 추가 리포트·태그 저장소 (DB 6장). 구현은 persistence 패키지.
+ * 사용자 자원을 찾는 메서드는 모두 소유자 조건을 쿼리에 포함하고, 삭제된 리포트는 돌려주지 않는다.
+ */
+public interface ReportStore {
+
+    enum ReportStatus {
+        ACTIVE,
+        ARCHIVED,
+        DELETED
+    }
+
+    enum Sort {
+        /** 최근 발행순(기본). 미발행은 맨 뒤. */
+        PUBLISHED_DESC,
+        UPDATED_DESC,
+        TITLE_ASC
+    }
+
+    enum TagMatch {
+        ALL,
+        ANY
+    }
+
+    record ReportRow(
+            UUID id,
+            UUID portfolioId,
+            String portfolioName,
+            boolean portfolioArchived,
+            UUID ownerUserId,
+            ReportStatus status,
+            Integer latestRevisionNo,
+            String latestTitle,
+            String latestSummary,
+            Instant latestPublishedAt,
+            Integer planVersionNoAtPublish,
+            String sortTitle,
+            boolean hasUnpublishedDraft,
+            int version,
+            Instant createdAt,
+            Instant updatedAt) {
+    }
+
+    record DraftRow(
+            UUID reportId, Integer baseRevisionNo, String title, String summary, String bodyMarkdown, int version,
+            Instant updatedAt) {
+    }
+
+    /** 발행본. 본문은 여기 없고 {@code bodyObjectKey}의 파일에 있다. */
+    record RevisionRow(
+            UUID id,
+            UUID reportId,
+            int revisionNo,
+            String title,
+            String summary,
+            String bodyObjectKey,
+            String bodySha256,
+            int bodyChars,
+            String outlineJson,
+            int readingMinutes,
+            UUID planVersionId,
+            Integer planVersionNo,
+            Instant createdAt) {
+    }
+
+    record TagRow(UUID id, String displayName, String normalizedName, int version, int reportCount) {
+    }
+
+    record InstrumentRef(UUID instrumentId, String symbol, String name, String market) {
+    }
+
+    /**
+     * 목록 조건. {@code portfolioIds}가 null이면 내 모든 포트폴리오. 남의 태그·포트폴리오 ID는 소유자 조건 때문에 0건이 된다.
+     */
+    record ListQuery(
+            UUID ownerUserId,
+            Collection<UUID> portfolioIds,
+            ReportStatus status,
+            List<UUID> tagIds,
+            TagMatch tagMatch,
+            UUID instrumentId,
+            Sort sort) {
+    }
+
+    /** keyset 위치: 정렬 키(시각 또는 제목)와 id. */
+    record Position(Instant time, String title, UUID id) {
+    }
+
+    // --- 리포트 ---
+
+    int countNotDeleted(UUID portfolioId);
+
+    void insertReport(UUID id, UUID portfolioId, UUID ownerUserId, String sortTitle, Instant now);
+
+    Optional<ReportRow> findReport(UUID reportId, UUID ownerUserId);
+
+    /** SELECT … FOR UPDATE. 리포트를 바꾸는 트랜잭션은 포트폴리오 행 다음에 이 행을 잠근다. */
+    Optional<ReportRow> lockReport(UUID reportId, UUID ownerUserId);
+
+    boolean updateStatus(UUID reportId, ReportStatus status, int expectedVersion, Instant now);
+
+    /** 태그·관련 종목처럼 리포트 행 밖의 속성이 바뀌었을 때 버전과 수정 시각만 올린다. */
+    boolean touch(UUID reportId, int expectedVersion, Instant now);
+
+    void markDeleted(UUID reportId, Instant now);
+
+    /** 초안이 저장됐다. 한 번도 발행하지 않았으면 정렬용 제목도 초안 제목을 따른다. */
+    void draftSaved(UUID reportId, String draftTitle, Instant now);
+
+    void published(UUID reportId, int revisionNo, String title, String summary, Instant now);
+
+    /**
+     * 목록 한 쪽. {@code from}이 null이면 처음부터, 아니면 그 위치 다음(또는 {@code backwards}면 그 앞)부터다.
+     * 결과는 항상 정렬 순서대로 돌려준다.
+     */
+    List<ReportRow> list(ListQuery query, Position from, boolean backwards, int limit);
+
+    // --- 초안 ---
+
+    void insertDraft(DraftRow draft);
+
+    Optional<DraftRow> findDraft(UUID reportId);
+
+    Optional<DraftRow> lockDraft(UUID reportId);
+
+    boolean updateDraft(DraftRow draft, int expectedVersion);
+
+    // --- 리비전 ---
+
+    void insertRevision(RevisionRow revision, UUID createdBy);
+
+    Optional<RevisionRow> findRevision(UUID reportId, int revisionNo);
+
+    /** 최근 것부터. {@code beforeRevisionNo}가 있으면 그보다 작은 번호만. */
+    List<RevisionRow> listRevisions(UUID reportId, Integer beforeRevisionNo, int limit);
+
+    List<String> objectKeysOf(UUID reportId);
+
+    // --- 관련 종목 ---
+
+    void replaceInstruments(UUID reportId, Collection<UUID> instrumentIds);
+
+    Map<UUID, List<InstrumentRef>> instrumentsOf(Collection<UUID> reportIds);
+
+    // --- 태그 ---
+
+    int countTags(UUID ownerUserId);
+
+    Optional<TagRow> findTagByName(UUID ownerUserId, String normalizedName);
+
+    Optional<TagRow> findTag(UUID tagId, UUID ownerUserId);
+
+    Optional<TagRow> lockTag(UUID tagId, UUID ownerUserId);
+
+    void insertTag(UUID id, UUID ownerUserId, String displayName, String normalizedName, Instant now);
+
+    boolean renameTag(UUID tagId, String displayName, String normalizedName, int expectedVersion, Instant now);
+
+    /** 리포트에서 모두 떼고 태그를 지운다. 리포트는 남는다. */
+    void deleteTag(UUID tagId);
+
+    /** {@code prefix}가 있으면 정규화 이름의 접두 일치. 사용 횟수 많은 순, 같으면 이름순. */
+    List<TagRow> listTags(UUID ownerUserId, String normalizedPrefix);
+
+    void replaceTags(UUID reportId, UUID ownerUserId, Collection<UUID> tagIds);
+
+    Map<UUID, List<TagRow>> tagsOf(Collection<UUID> reportIds);
+}

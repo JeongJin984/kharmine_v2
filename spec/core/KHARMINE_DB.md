@@ -75,7 +75,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 
 ## 4. 계좌·종목·시세
 
-계좌·보유·거래는 사용자가 직접 입력한다(CORE 6). 외부에서는 시세·종목 마스터·환율만 받는다(CORE 13).
+계좌·보유·거래는 사용자가 직접 입력하거나 불러온 잔고를 확인하고 저장한다(CORE 6·6.1). 불러오기용 테이블은 없고, 증권사 키를 담는 컬럼을 만들지 않는다(INV-21). 서비스가 스스로 외부에서 받는 것은 시세·종목 마스터·환율뿐이다(CORE 13).
 
 ### asset_account
 사용자가 만드는 기록용 계좌. 실제 증권계좌와 연결되지 않는다.
@@ -133,7 +133,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | instrument_id | BINARY(16) | FK→instrument | SECURITY면 NN |
 | cash_currency | char(3) | | CASH면 NN |
 | created_at | DATETIME(6) | NN | 해당 종목·통화 첫 거래 입력 시 생성 |
-| | | CK(kind별 null 규칙), U(account_id, instrument_id), U(account_id, cash_currency), IX(account_id, kind) | |
+| | | CK(kind별 null 규칙), U(account_id, instrument_id), U(account_id, cash_currency), IX(account_id, kind), IX(owner_user_id, kind) | 소유자 전체 보유 조회용 |
 
 ### holding_current (파생)
 원장 합계의 캐시. 원장과 같은 트랜잭션에서 갱신하고, 불일치하면 원장으로 다시 만든다(INV-09).
@@ -164,7 +164,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | account_id | BINARY(16) | NN, FK→asset_account | 복합 FK로 소유자 일치 |
 | current_revision_id | BINARY(16) | FK→ledger_entry_revision | 최신 리비전 |
 | deleted | boolean | NN | 삭제도 리비전으로 기록 |
-| | | IX(account_id, deleted) | |
+| | | IX(account_id, deleted), IX(owner_user_id, updated_at) | 뒤 인덱스는 어드민의 마지막 입력 시각용 |
 
 ### ledger_entry_revision (불변)
 | 컬럼 | 타입 | 제약 | 설명 |
@@ -209,7 +209,10 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | asset_slot_id | BINARY(16) | NN | FK(asset_slot_id, owner_user_id)→asset_slot |
 | valid_from | DATETIME(6) | NN | |
 | valid_to | DATETIME(6) | | null이면 활성 |
-| active_slot_id | BINARY(16) | 생성 컬럼 `IF(valid_to IS NULL, asset_slot_id, NULL)` STORED, U | 활성 배정 1개 보장(MySQL은 부분 인덱스가 없음) |
+| quantity | DECIMAL(28,10) | CHECK > 0 | 배정한 수량·금액. null이면 전량 |
+| average_cost | DECIMAL(28,10) | CHECK ≥ 0 | 이 포트폴리오에 담은 평균 단가(상장 통화). 현금이거나 모르면 null (V0082) |
+| active_slot_id | BINARY(16) | 생성 컬럼 `IF(valid_to IS NULL, asset_slot_id, NULL)` STORED, U(active_slot_id, portfolio_id) | 포트폴리오마다 활성 배정 1개 |
+| whole_slot_id | BINARY(16) | 생성 컬럼 `IF(valid_to IS NULL AND quantity IS NULL, asset_slot_id, NULL)` STORED, U | 전량 배정은 슬롯당 1개. 일부 합계 ≤ 보유는 애플리케이션이 계좌 잠금으로 보장 |
 | | | CK(valid_to IS NULL OR valid_to >= valid_from), IX(portfolio_id, valid_from, valid_to) | |
 
 ### portfolio_plan_draft
@@ -329,10 +332,14 @@ ALTER TABLE portfolio_allocation
   ADD CONSTRAINT fk_allocation_slot_owner      FOREIGN KEY (asset_slot_id, owner_user_id) REFERENCES asset_slot (id, owner_user_id),
   ADD CONSTRAINT ck_allocation_interval CHECK (valid_to IS NULL OR valid_to >= valid_from);
 
--- MySQL에는 부분 인덱스(WHERE)가 없으므로 생성 컬럼 + UNIQUE로 "활성 배정 1개"를 보장한다.
+-- MySQL에는 부분 인덱스(WHERE)가 없으므로 생성 컬럼 + UNIQUE로 보장한다(V0081).
 ALTER TABLE portfolio_allocation
+  ADD COLUMN quantity DECIMAL(28,10) NULL,
+  ADD CONSTRAINT ck_allocation_quantity CHECK (quantity IS NULL OR quantity > 0),
   ADD COLUMN active_slot_id BINARY(16) AS (IF(valid_to IS NULL, asset_slot_id, NULL)) STORED,
-  ADD CONSTRAINT uq_asset_slot_active_allocation UNIQUE (active_slot_id);
+  ADD COLUMN whole_slot_id BINARY(16) AS (IF(valid_to IS NULL AND quantity IS NULL, asset_slot_id, NULL)) STORED,
+  ADD CONSTRAINT uq_allocation_active_slot_portfolio UNIQUE (active_slot_id, portfolio_id),
+  ADD CONSTRAINT uq_allocation_whole_slot UNIQUE (whole_slot_id);
 ```
 
 asset_slot·ledger_entry와 asset_account의 소유자 일치도 같은 복합 FK 방식으로 강제한다.

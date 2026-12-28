@@ -1,0 +1,171 @@
+.page-title, .section-heading, .account-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.page-title { justify-content: space-between; margin-bottom: 18px; }
+.page-title h1, .page-title p, .page-title .actions, .section-heading :is(h2,h3) { margin: 0; }
+.page-title p { margin-top: 4px; }
+.action {
+  padding: 9px 15px;
+  color: var(--text-sub);
+  background: white;
+  border: 1px solid var(--input-line);
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.action:hover { text-decoration: none; border-color: var(--accent); }
+.action.primary { color: white; background: var(--accent); border-color: var(--accent); }
+.action.primary::before { content: "＋"; margin-right: 6px; }
+.action.primary:hover { background: var(--accent-hover); }
+
+.metrics, .portfolio-grid { display: grid; gap: 14px; }
+.metrics { grid-template-columns: 1.35fr repeat(3, 1fr); }
+.metric, .portfolio-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  background: white;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.metric { font-size: 13px; color: var(--muted); position: relative; }
+.metric strong { color: var(--text); font-size: 24px; letter-spacing: -.03em; line-height: 1.3; }
+.metric small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.metric > span { margin-top: auto; font-size: 12px; }
+.metric progress {
+  width: 48px;
+  height: 6px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  position: absolute;
+  top: 25px;
+  right: 18px;
+  background: var(--line-soft);
+  accent-color: var(--accent);
+}
+.metric progress::-webkit-progress-bar { background: var(--line-soft); }
+.metric progress::-webkit-progress-value { background: var(--accent); }
+.balance { background: #096960; border-color: #096960; color: #d5f5ed; }
+.balance strong, .balance a { color: white; }
+.balance a span { float: right; font-size: 16px; line-height: 1; }
+.dashboard .section-heading > a { margin-left: auto; font-weight: 600; font-size: 13px; }
+.dashboard .section-heading > a::after { content: " ›"; }
+.account-strip.card { margin: 14px 0 24px; padding: 16px 20px; }
+.account-strip p { font-size: 14px; margin: 12px 0 0; }
+.account-links:not(:empty) { margin-top: 12px; }
+.account-links a { font-size: 14px; font-weight: 600; }
+.account-links a + a { border-left: 1px solid var(--line); padding-left: 14px; }
+.account-links span { font-weight: 400; margin-left: 5px; }
+.portfolio-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
+.portfolio-card.card { margin: 0; padding: 18px 20px; gap: 16px; }
+.portfolio-card h3 { font-size: 16px; }
+.portfolio-card .badge { margin-left: auto; }
+.portfolio-card strong { font-size: 21px; letter-spacing: -.02em; text-align: right; margin-top: auto; }
+.portfolio-card .section-heading:last-child { border-top: 1px solid var(--line-soft); padding-top: 12px; }
+
+@media (max-width: 960px) {
+  .metrics, .portfolio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .portfolio-grid { grid-template-columns: 1fr; }
+  .metrics { gap: 8px; }
+  .metric { padding: 12px; }
+  .metric strong { font-size: 19px; }
+  .metric progress { position: static; width: 100%; height: 4px; }
+  .account-strip .muted { font-size: 12px; }
+  .account-links { flex-direction: column; align-items: stretch; }
+  .account-links a + a { padding-left: 0; border: 0; }
+  .page-title .actions { flex: 1 1 100%; }
+  .action { flex: auto; text-align: center; padding-inline: 8px; }
+}
+
+.account-picker {
+  width: min(400px, 92%);
+  padding: 20px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text);
+}
+.account-picker::backdrop { background: #10212b66; }
+.account-picker h2 { margin: 0 0 16px; }
+.account-picker a {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 14px 4px;
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+}
+.account-picker button.secondary { margin-top: 14px; width: 100%; }
+.mobile-label { display: none; }
+
+@media (max-width: 640px) {
+  .drift-summary thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .drift-summary, .drift-summary tbody { display: block; }
+  .drift-summary .drift-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    align-items: center;
+    padding: 12px;
+    gap: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .drift-row td { border: 0; padding: 0; text-align: left; white-space: normal; }
+  .drift-row td:nth-child(1), .drift-row td:nth-child(2) { grid-column: 1 / 3; }
+  .drift-row td:nth-child(2) { font-weight: 600; }
+  .drift-row td:nth-child(3) { grid-column: 1; }
+  .drift-row td:nth-child(5) { text-align: right; white-space: nowrap; }
+  .drift-row td:last-child { grid-column: 3; grid-row: 1; text-align: right; }
+  .mobile-label { display: inline; font-size: 12px; color: var(--muted); }
+}
+
+.first-visit {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  background: #e4f5f1;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.first-visit > div { padding: 40px; }
+.first-visit h2 { margin: 0; font-size: 23px; }
+.first-visit p { color: #385951; line-height: 1.75; margin: 10px 0 22px; }
+.first-visit .action { display: inline-block; }
+.first-visit > svg { position: absolute; z-index: -1; right: 0; bottom: 0; width: 76%; mask-image: linear-gradient(90deg, transparent, black 26%); }
+.setup-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.setup-steps li {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.setup-steps h3 { color: var(--text); font-size: 16px; }
+.setup-steps h3::before {
+  counter-increment: step;
+  content: "0" counter(step);
+  color: var(--accent);
+  margin-right: 10px;
+}
+@media (max-width: 760px) {
+  .first-visit > div { padding: 24px 22px 21%; }
+  .first-visit > svg { width: 100%; mask-image: none; }
+  .first-visit h2 { font-size: 20px; }
+  .setup-steps { grid-template-columns: 1fr; gap: 10px; }
+  .setup-steps li { padding: 16px 20px; }
+}

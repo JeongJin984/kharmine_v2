@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: kharmine-worker
+  config:
+    import: classpath:kharmine-common.yml
+  main:
+    web-application-type: none
+    # 웹 서버가 없어도 프로세스가 끝나지 않게 한다. 큐 폴링은 M2에서 추가한다.
+    keep-alive: true
+  batch:
+    job:
+      # 기동 시 자동 실행 끔 (ARCH 12.1).
+      enabled: false
+    jdbc:
+      # BATCH_* 스키마는 Flyway가 만든다 (DB 9.2).
+      initialize-schema: never
+
+kharmine:
+  report-storage:
+    # 리포트 본문 저장소(S3). 버킷이 비어 있으면 저장소 빈을 만들지 않고, 발행·열람은 503이 된다.
+    # 자격 증명은 여기 두지 않는다. SDK 기본 공급자 체인(환경·IAM 역할)에서만 온다.
+    bucket: ${REPORT_STORAGE_BUCKET:}
+    region: ${REPORT_STORAGE_REGION:us-east-1}
+    # S3 호환 서버(로컬·테스트)를 쓸 때만 지정한다. 실제 AWS에서는 비운다.
+    endpoint: ${REPORT_STORAGE_ENDPOINT:}

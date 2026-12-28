@@ -1,0 +1,2 @@
+# ProductionReadinessGuardTest의 가짜 비밀값(강한 비밀번호 예시). 어디에도 쓰이지 않는다.
+54f8f21a75949019438631f6f4351c93efa73041:backend/common/src/test/java/com/kharmine/common/application/ops/ProductionReadinessGuardTest.java:generic-api-key:16

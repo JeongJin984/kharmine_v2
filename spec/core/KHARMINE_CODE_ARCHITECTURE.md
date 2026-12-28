@@ -36,9 +36,9 @@
 | D-02 | MySQL = 원천·세션·작업 큐 (D-03 Redis 불필요). DB 선택은 jay 결정(2026-12-21), 원본의 PostgreSQL을 대체 |
 | D-04 | 금액·수량·환율 Decimal. float/double 금지 |
 | D-05 | UTC Instant 저장, 서비스 날짜·화면 시간대 별도 |
-| D-14 | API는 저장 데이터만 조회. 화면 조회 중 시세 제공자 호출 금지 |
+| D-14 | API는 저장 데이터만 조회. 화면 조회 중 시세 제공자 호출 금지. 예외는 계좌 불러오기 하나(8.2) |
 | D-18 | 데이터 검증 통과와 배치 코드 종료를 별도 판단 |
-| D-20 | 외부 연동은 `MarketDataAdapter` 하나. 증권사 계좌 어댑터 없음(jay 2026-12-21) |
+| D-20 | 운영자 키로 하는 외부 연동은 `MarketDataAdapter` 하나. 사용자 키로 하는 잔고 조회는 `BrokerAccountReader`로 분리(jay 2026-12-28, ADR 0020) |
 | D-21 | 발행된 리포트 본문은 S3, 메타·목차·태그·초안은 MySQL(jay 2026-12-21). 목록·필터·페이지네이션은 DB만으로 처리 |
 
 ## 3. 배포 구조
@@ -96,7 +96,7 @@ kharmine/
 
 - **모듈 규칙:** 모듈은 서비스(실행 단위) 기준으로 최소한만 둔다. 의존 방향은 `core → common`, `admin → common`, `worker → common`뿐이다. core·admin·worker끼리 서로 의존하지 않는다(core는 admin 없이 빌드·테스트·동작). 세션 인증 주체 등 프로세스 간에 공유하는 직렬화 클래스는 common에 둔다. 계층 경계는 모듈 대신 common 안의 패키지로 나눈다: `domain`(순수 규칙·계산, Spring·JPA·외부 DTO 모름) ← `application`(유스케이스·트랜잭션) ← `persistence`·`integrations`(어댑터). 이 의존 방향은 ArchUnit 테스트로 강제하고 CI에서 실패시킨다. 시세 제공자·S3 코드는 `integrations` 패키지에만 둔다. api(core)·worker는 같은 유스케이스를 쓰고, core가 worker 클래스를 직접 실행하지 않는다. 큐 요청과 업무 변경은 원자적. 프런트는 서버 계산값만 표시(초안 입력 검증 제외). Controller에 계산·원장 합산 금지.
 - **로컬 실행:** `./scripts/dev-init.sh` → `docker compose --profile dev up --build` → `./scripts/bootstrap-dev-user.sh` → `./scripts/verify.sh`. dev-init은 기존 .env 덮어쓰기 금지. bootstrap은 대화형 입력(명령줄 인수·로그에 비밀번호 금지), 고정 admin/admin 금지. 외부 키 없이 P0 전체 동작. DB·Mailpit 포트는 localhost 바인딩. reset은 local + 재확인, 운영 불가.
-- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_MODE=MOCK, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키, 비밀 저장소 참조), REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
+- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키의 위치, `file:` 경로. 로컬은 `.env`의 LS_SEC_APP_KEY·LS_SEC_APP_SECRET을 Compose secret 파일로 worker에만 연결), LS_SEC_OVERSEAS_ENABLED=true, ACCOUNT_IMPORT_ENABLED(계좌 불러오기, core만. 코드 기본 false, 로컬 Compose는 true. 운영·공개 주소에서 true면 시작 실패), REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
 - **CI:** 포맷·정적 검사 → 프런트 타입 → 도메인 단위 → MySQL 통합 → API 계약 → 프런트 컴포넌트 → 모의 E2E → 빌드 → 의존성·비밀값 검사. 불변조건 테스트 실패 시 빌드 실패. 실제 시세 제공자 네트워크는 CI 의존성 아님.
 - 테스트 수준·대상은 `KHARMINE_TEST.md` 6장.
 - CI에서 테스트를 실행하지 못했으면 `미실행`과 이유를 기록하고 통과로 쓰지 않는다. live sandbox 계약 테스트는 별도 승인 환경.
@@ -115,22 +115,31 @@ kharmine/
   - **캐시:** `price_current.last_fetched_at`이 60초 이내인 종목은 건너뜀(DB `market_data_setting.price_cache_ttl_seconds`, 기본 60, 어드민 A6에서 변경).
   - **single-flight:** 같은 종목이 이미 대기·진행 중이면 새로 부르지 않고 그 결과를 기다린다(종목별 진행 표시를 DB에 둠).
   - **전역 한도:** 워커(1개, D-01) 메모리에 제공자 한도의 토큰 버킷 하나(전 사용자 공유, 예: `t1102` 10건/초). 23:59 PRICE_SYNC도 같은 버킷을 쓰되 화면 요청을 먼저 처리한다(우선순위 큐).
-  - **사용자 한도:** 버튼 30초 1회, 화면 열기 요청은 같은 범위 10초 안 중복이면 합친다.
+  - **사용자 한도:** 버튼 30초 1회, 화면 열기 요청은 같은 범위 10초 안 중복이면 합친다. 앞선 요청에 없는 종목·통화가 지금 필요하면 중복이 아니다.
   - 프런트는 `refreshId`를 1~2초 간격으로 조회(최대 30초)하고, 끝나면 해당 화면 데이터를 다시 불러온다.
 - **키:** 운영자 키 1쌍을 비밀 저장소 참조(`MARKET_DATA_APP_KEY_REF`, `MARKET_DATA_APP_SECRET_REF`)로 주입한다. DB·로그·응답·화면에 두지 않는다. 키 로테이션은 설정 교체 + 재시작.
 - **MockMarketDataAdapter(`MOCK`):** fixture + 주입 `Clock`으로 결정적 가격·환율. `KHARMINE_TEST.md` 2장 장애 시나리오 재현.
 
 ### 8.1 LS증권 시세 (`LS_SEC`, 첫 후보)
 
-> 2026-12 기준 공개 자료로 확인한 내용이다. 구현 전에 LS OPEN API 공식 가이드(openapi.ls-sec.co.kr)로 다시 확인하고, 다른 점은 ADR에 기록한다. **계좌·잔고·체결 TR은 쓰지 않는다.**
+> 2026-12-28 공식 TR 명세(`tr-guides.json`)로 확인했다. 확인하지 못한 점은 ADR 0017에 있다. 운영자 키로는 **계좌·잔고·체결 TR을 부르지 않는다**(코드가 막는다).
 
-- **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 시세 경로 `/stock/market-data`(해외 `/overseas-stock/market-data`는 미확인). 실시간 WebSocket은 범위 밖.
+- **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 경로는 TR마다 다르다: `t1102` `/stock/market-data`, `t8436` `/stock/etc`, `t3521` `/stock/investinfo`, `g3101`·`g3190` `/overseas-stock/market-data`. 실시간 WebSocket은 범위 밖.
 - **토큰:** `POST /oauth2/token`, form-urlencoded `grant_type=client_credentials`, `appkey`, `appsecretkey`, `scope=oob`. 응답 `expires_in`은 86400이지만 공식 안내는 "익일 07시까지"이므로 07:00 KST 전후 만료로 가정. 워커가 발급·메모리 캐시, PRICE_SYNC 시작 시 새로 확인.
 - **요청 헤더:** `authorization: Bearer <token>`, `content-type: application/json; charset=utf-8`, `tr_cd`, `tr_cont`(연속조회 Y/N), `tr_cont_key`.
-- **사용 TR:** `t1102` 현재가 → `getPrices`(price_type LAST, 장 마감 후면 종가로 저장 여부는 확인 필요), `t8436` 종목 마스터 → INSTRUMENT_SYNC(`provider_instrument_map`, KRX MIC `XKRX`).
-- **초당 한도:** `t1102` 10건/초(공개 자료 기준). 어댑터에 토큰 버킷, 재시도가 한도를 넘지 않게. 한도 초과 응답은 429와 같이 처리.
-- **미확인:** 환율 제공 여부(없으면 별도 환율 제공자 필요), 해외 종목 시세, 약관상 시세 재표시 허용(GATE-02·05).
+- **사용 TR:** `t1102` 현재가 → `getPrices`(price_type LAST. 가격 시각이 응답에 없어 받은 시각을 asOf로 쓴다), `t8436` 종목 마스터 → INSTRUMENT_SYNC(`provider_instrument_map`, KRX MIC `XKRX`), `t3521` 환율 → `getFxRates`(달러 `USDKRWSMBS`, 엔 `JPYKRWCOMP`, 위안 `CNYKRWCOMP`. 원화 직접 고시만 쓴다. 유로는 고시일이 없어 미지원). 나스닥은 `g3101` 현재가와 `g3190` 종목 목록(기본으로 켬, jay 2026-12-28. 뉴욕·아멕스는 미지원).
+- **초당 한도(공식 명세):** `t1102`·`g3101`·`g3190` 10, `t8436` 2, `t3521` 1. 어댑터가 TR마다 앞 응답 뒤에 간격을 둔다. 한도 초과 응답은 429와 같이 처리. 거부된 토큰은 새로 받아 한 번만 다시 부른다.
+- **미확인:** 약관상 시세 재표시 허용(GATE-02·05).
 - **매핑:** 가격 문자열 → `BigDecimal`(부동소수점 파싱 금지). 응답 원문은 저장하지 않는다.
+
+### 8.2 계좌 불러오기 (`BrokerAccountReader`, ADR 0020)
+
+- **흐름:** `POST /account-imports/preview`(키 → 잔고, 저장 없음) → 화면 → `POST /account-imports`(보유 목록만, 키 없음). 두 요청을 잇는 서버 상태는 없다.
+- **요청 스레드에서 부른다.** worker에 넘기려면 키를 `job_*`에 써야 하므로 쓰지 않는다. DB 트랜잭션 밖에서 부르고, 동시 4건·사용자당 분당 5회로 제한한다. 구현은 core에만 빈으로 만든다(admin·worker에는 없다).
+- **키:** 요청마다 새 클라이언트를 만들고 버린다. 요청 DTO와 `Credentials`의 `toString`은 값을 내지 않는다. 멱등키를 받지 않아 본문 해시도 남지 않는다. 발급한 토큰은 폐기(`/oauth2/revoke`)하지 않고 버린다: 같은 앱키의 다른 프로그램 토큰에 어떤 영향이 있는지 명세에 없다.
+- **LS TR(2026-12-28 공식 명세):** `t0424`(`/stock/accno`, 초당 2, 체결기준 `chegb=2`, 평균단가 `prcgb=1`, 현금은 `sunamt1` 추정 D2예수금), `COSOQ00201`(`/overseas-stock/accno`, 초당 1, 통화 ALL). 계좌번호·계좌명·비밀번호 항목은 읽지 않는다.
+- **화면:** 키는 입력 컴포넌트의 상태에만 둔다. `type=password`는 브라우저가 저장을 권하므로 쓰지 않고 글자만 가린다.
+- **미확인:** 실제 계좌 응답(필드 값의 모양, 해외 미신청 계좌의 오류, 해외 외화 예수금의 결제 기준).
 
 ## 9. 개발 진행
 
@@ -143,7 +152,7 @@ kharmine/
 | M0 저장소 | 구조(backend 모듈 4개 + ArchUnit 의존 규칙)·버전 고정·Compose·Flyway·core/worker/web 골격·ADR·진행표·Decimal/시간/오류/인증 경계 | 빈 DB 마이그레이션, 전 서비스 기동, 단위·통합 테스트 각 1개+ 통과, 외부 키 불필요 |
 | M1 인증·소유권 | 가입·확인·로그인·세션·CSRF, 매 요청 상태 확인, 소유권 공통 정책 (권한 모델은 어드민 A1과 함께) | AT-01~05, 09. 가짜 JWT·프런트 전용 검사 없음, 기본 비밀번호 커밋 없음 |
 | M2 원장·시세 | 기록용 계좌·종목 카탈로그·거래 원장·보유 캐시, 정정 리비전, MockMarketDataAdapter, 큐·lease·Batch, 23:59 PRICE_SYNC·INSTRUMENT_SYNC, 장애 시나리오 | 입력한 데이터 UI 조회, AT-11~14, 30~43, 54~56, 63~67. 가격 실패≠0원, 보유=원장 합계 |
-| M3 포트폴리오 | 전량 배정·이동·보관, 초안·불변 버전, 투자 논리 리포트·추가 리포트(편집·미리보기·전용 뷰어·태그·목록 페이지네이션, 본문 S3), 안전 Markdown·점검, 현재·과거 평가, 품질 표시 | AT-15~29, 45, 58, 68~80 + 속성 테스트, fixture 45/25/20/10 · +5/−5/0/0 |
+| M3 포트폴리오 | 전량·일부 배정·이동·보관, 초안·불변 버전, 투자 논리 리포트·추가 리포트(편집·미리보기·전용 뷰어·태그·목록 페이지네이션, 본문 S3), 안전 Markdown·점검, 현재·과거 평가, 품질 표시 | AT-15~29, 45, 58, 68~80 + 속성 테스트, fixture 45/25/20/10 · +5/−5/0/0 |
 | M4 커뮤니티 | 글·댓글·신고·차단·숨김, 가명 DTO, 동의·라벨(본인 입력 기준), 만료·철회 억제 | AT-25, 46~51, 금융정보 누출 없음 |
 | M5 Admin | 어드민 아키텍처 문서 3장 | |
 | M6 P0 인수 | 전체 E2E, 비밀·의존성·접근 검사, 쿼리 검토, README·OpenAPI·결과 정리 | 필수 AT 통과, README만으로 재현, 미통과 게이트·BLOCKED_EXTERNAL 명시 |
@@ -155,7 +164,7 @@ kharmine/
 
 ## 10. 보안 구현
 
-- **비밀번호:** Argon2id(64 MiB, 반복 3, 병렬 1).
+- **비밀번호:** Argon2id(64 MiB, 반복 3, 병렬 1). 한 번에 64 MiB를 쓰므로 프로세스당 동시 계산은 2개로 묶고, 5초 안에 차례가 오지 않으면 429 `RATE_LIMITED`. 계산은 DB 트랜잭션 밖에서 한다.
 - **세션 쿠키:** `HttpOnly`, 운영 `Secure`, `SameSite=Lax`, `Path=/`. 로그인 시 세션 ID 회전. 세션은 Spring Session JDBC.
 - **브라우저 저장:** `localStorage`에 토큰 저장 금지. 금융·세션·개인화 커뮤니티 응답 `Cache-Control: no-store`.
 - **CSRF 유지**(SPA라고 끄지 않음). `GET /api/v1/csrf-token`으로 토큰·헤더명 발급, 로그인·로그아웃 후 재요청.
@@ -199,7 +208,7 @@ interface MarketDataAdapter {
 
 **스케줄 `DAILY_PRICE_SYNC_KST`:** 23:59:00 `Asia/Seoul`(cron `0 59 23 * * *`). 중복 방지 키 `(scheduleId, scheduledForInstant)`, 최초 요청의 설정 버전 보존. 재시작 시 누락 탐지·자동 보충 48시간. **`DAILY_INSTRUMENT_SYNC`:** 하루 1회(기본 07:30 KST). **`DAILY_REPORT_STORAGE_GC`:** 하루 1회(기본 04:00 KST). **`DAILY_HOUSEKEEPING`:** 하루 1회(기본 04:30 KST). 단계: `holding_current` 대 원장 검증·재생성(12.2) → 끝난 작업 정리(DB 9.1 보관 기간) → 만료 `idempotency_record`·`verification_token` 삭제 → 끊긴 `user_session_activity` 정리. **ACCOUNT_DELETION**은 스케줄이 아니라 탈퇴 요청마다 1건(trigger_source SYSTEM), 실패하면 재시작.
 
-**PRICE_SYNC 대상:** 활성 계좌 보유 종목 ∪ 발행·초안 목표 종목(중복 제거). **PRICE_REFRESH 대상:** 요청 범위(대시보드=사용자 전체, 계좌·포트폴리오=해당 범위) 종목 중 60초 캐시가 지난 것. 종목을 제공자 한도에 맞는 묶음(task)으로 나눈다. 필요한 통화의 환율도 함께.
+**PRICE_SYNC 대상:** 활성 계좌 보유 종목 ∪ 발행·초안 목표 종목(중복 제거). **PRICE_REFRESH 대상:** 요청 범위(대시보드=사용자 전체, 계좌·포트폴리오=해당 범위, INSTRUMENT=거래 입력에서 고른 종목 하나) 종목 중 60초 캐시가 지난 것. 종목을 제공자 한도에 맞는 묶음(task)으로 나눈다. 필요한 통화의 환율도 함께.
 
 **설정값:** maxAttempts 3, connect/response timeout 5초/30초, 묶음 크기는 제공자 한도에서 계산. 요청마다 설정 버전·파라미터 사본 저장. 운영자 변경 UI는 어드민 문서 A6.
 
@@ -219,7 +228,10 @@ interface MarketDataAdapter {
 
 ### 12.4 도메인 트랜잭션
 
-- **배정·이동:** 소유 확인 → 슬롯 행 잠금(`SELECT … FOR UPDATE`) → 기존 배정 확인 → 있으면 명시적 이동인지 확인 → 이전 `validTo` + 새 배정 → 같은 트랜잭션에 평가 요청 저장 → 고유 제약 위반은 `409 ALLOCATION_CONFLICT`.
+- **배정·이동:** 소유 확인 → 계좌 → 포트폴리오(ID 순) → 슬롯·배정 행 잠금(`SELECT … FOR UPDATE`) → 기존 배정·남은 수량 확인(전량과 일부는 배타, 일부 합계 ≤ 보유 아니면 `422 ALLOCATION_EXCEEDED`) → 있으면 명시적 이동인지 확인 → 이전 `validTo` + 새 배정 → 같은 트랜잭션에 평가 요청 저장 → 고유 제약 위반은 `409 ALLOCATION_CONFLICT`.
+- **거래와 일부 배정:** 거래 트랜잭션이 보유를 다시 계산한 뒤 `AllocationShares`가 줄어든 슬롯마다 사용자가 고른 만큼 배정을 줄이고(이전 배정 종료 + 남은 수량으로 새 배정) 합계 ≤ 보유를 확인한다. 하나라도 어긋나면 거래까지 되돌린다(ADR 0022).
+- **매수·입금을 바로 담기:** `LedgerService.record`가 계좌 → 관련 포트폴리오(ID 순)를 먼저 잠그고, 거래를 기록한 뒤 같은 트랜잭션에서 `AllocationShares.addPurchase`로 몫을 맞춘다(ADR 0023).
+- **수익률:** 담은 단가는 `portfolio_allocation.average_cost`에 두고, 거래와 배정이 바뀌는 트랜잭션에서 맞춘다. 수익률은 `PortfolioReturns`가 읽을 때 계산하며 스냅샷·입력 해시에는 넣지 않는다(ADR 0024).
 - **평가 스냅샷 저장 항목:** `ownerUserId, portfolioId, valuationAt, allocationIds, planVersionId, ledgerRevisionWatermarks(계좌별 ledger_generation), priceSnapshotIds, fxSnapshotIds, calculationVersion, inputHash, generatedAt, priceAsOfMin/Max, 상태`. 작업 시작 시 입력 고정. 최신 포인터 갱신은 원장·가격 generation·계획·배정 버전의 원자적 비교(오래된 작업이 덮어쓰기 금지).
 - 모의 시세는 fixture + 주입 `Clock`으로 결정적.
 

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('지연·누락 종목')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('시세', '지연·누락 종목')}"></div>
+<main>
+    <h1>지연·누락 종목</h1>
+    <p class="lead">가격 기준시각이 36시간보다 오래됐거나, 마지막 성공 뒤에 실패했거나, 보유 중인데 가격이 없는 종목입니다(최대
+        <span th:text="${limit}">200</span>개). 가격이 없는 종목은 0원으로 계산하지 않습니다.</p>
+    <nav class="tabs" aria-label="시세 화면">
+        <a th:href="@{/admin/market-data}">현황</a>
+        <a th:href="@{/admin/market-data/stale}" class="current" aria-current="page">지연·누락 종목</a>
+        <a th:href="@{/admin/market-data/unmapped}">매핑 실패</a>
+    </nav>
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">지연·누락 종목</caption>
+            <thead><tr><th>시장</th><th>종목</th><th>이름</th><th>가격 기준시각</th><th>마지막 성공</th><th>마지막 실패</th><th>사유</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${rows}">
+                <td th:text="${r.venueMic}">XKRX</td><td><code th:text="${r.symbol}">000000</code></td><td th:text="${r.name}">이름</td>
+                <td th:text="${@fmt.dt(r.priceAsOf)}">–</td><td th:text="${@fmt.dt(r.lastSuccessAt)}">–</td><td th:text="${@fmt.dt(r.lastFailureAt)}">–</td>
+                <td>
+                    <span th:if="${r.mappingStatus == 'UNSUPPORTED'}" class="status st-SUSPENDED">지원 안 함(평가 제외)</span>
+                    <span th:if="${r.mappingStatus == 'OPEN'}" class="status st-OPEN">매핑 문제</span>
+                    <span th:if="${r.mappingStatus != 'UNSUPPORTED' and r.mappingStatus != 'OPEN'}"
+                          th:text="${r.priceAsOf == null} ? '가격 없음(MISSING)' : (${r.lastFailureAt != null and (r.lastSuccessAt == null or r.lastFailureAt.isAfter(r.lastSuccessAt))} ? '갱신 실패' : '기준시각 오래됨')">사유</span>
+                </td>
+            </tr>
+            <tr th:if="${rows.isEmpty()}"><td colspan="7" class="empty">지연·누락 종목이 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</div>
+</div>
+</body>
+</html>

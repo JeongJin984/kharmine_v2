@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('스케줄')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('배치', '스케줄')}"></div>
+<main>
+    <h1>스케줄</h1>
+    <p class="lead">batch:read로 보고 batch:configure로 바꿉니다. 바꾼 설정은 이후 요청부터 적용되고 실행 중인 작업에는 영향이 없습니다.
+        시세 제공자·키는 서버 설정이라 여기서 바꿀 수 없습니다. 임의 cron·SQL·URL 입력란은 없습니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">스케줄 목록</caption>
+            <thead><tr><th>스케줄</th><th>작업</th><th>사용</th><th>시각</th><th>시간대</th><th class="r">최대 시도</th>
+                <th>다음 실행</th><th>마지막 회차</th><th class="r">설정 버전</th></tr></thead>
+            <tbody>
+            <tr th:each="s : ${schedules}">
+                <td><a th:href="@{/admin/schedules/{id}(id=${s.id})}" th:text="${s.name}">이름</a></td>
+                <td th:text="${@fmt.jobType(s.jobType)}">유형</td>
+                <td><span class="status" th:classappend="${s.enabled} ? 'st-ACTIVE' : 'st-SUSPENDED'" th:text="${s.enabled} ? '켜짐' : '꺼짐'">켜짐</span></td>
+                <td th:text="${#temporals.format(s.localRunTime, 'HH:mm')}">23:59</td>
+                <td th:text="${s.timezone}">Asia/Seoul</td>
+                <td class="r" th:text="${s.maxAttempts}">3</td>
+                <td th:text="${nextRuns.containsKey(s.id)} ? ${@fmt.dt(nextRuns.get(s.id))} : '–'">–</td>
+                <td><a th:if="${s.lastFiringRequestId != null}" th:href="@{/admin/jobs/{id}(id=${s.lastFiringRequestId})}" th:text="${@fmt.dt(s.lastFiringAt)}">–</a>
+                    <span th:unless="${s.lastFiringRequestId != null}">–</span></td>
+                <td class="r" th:text="${s.configVersion}">1</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <section class="panel">
+        <h2>화면 시세 갱신 설정</h2>
+        <table class="kv">
+            <tr><th>화면 시세 캐시</th><td th:text="${setting.priceCacheTtlSeconds} + '초'">60초</td></tr>
+            <tr><th>갱신 버튼 간격(사용자당)</th><td th:text="${setting.refreshButtonCooldownSeconds} + '초'">30초</td></tr>
+            <tr><th>마지막 변경</th><td th:text="${@fmt.dt(setting.updatedAt)} + (${setting.updatedByNickname} != null ? ' · ' + ${setting.updatedByNickname} : ' · 초기 설정')">–</td></tr>
+        </table>
+        <form th:if="${permissions.contains('batch:configure')}" method="post" th:action="@{/admin/schedules/market-data-setting}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${setting.version}">
+            <div class="grid-2">
+                <label for="ttl">화면 시세 캐시(초, <span th:text="${limits.minTtl} + '~' + ${limits.maxTtl}">30~600</span>)
+                    <input id="ttl" name="priceCacheTtlSeconds" type="number" required th:min="${limits.minTtl}" th:max="${limits.maxTtl}" th:value="${setting.priceCacheTtlSeconds}"></label>
+                <label for="cooldown">갱신 버튼 간격(사용자당, 초, <span th:text="${limits.minCooldown} + '~' + ${limits.maxCooldown}">10~300</span>)
+                    <input id="cooldown" name="refreshButtonCooldownSeconds" type="number" required th:min="${limits.minCooldown}" th:max="${limits.maxCooldown}" th:value="${setting.refreshButtonCooldownSeconds}"></label>
+            </div>
+            <label th:replace="~{admin/layout :: reason('setting-reason')}"></label>
+            <p class="note">재인증이 필요합니다. 제공자 호출 한도가 항상 우선합니다.</p>
+            <button type="submit">저장</button>
+        </form>
+        <p class="note" th:unless="${permissions.contains('batch:configure')}">batch:configure 권한이 없어 읽기만 할 수 있습니다.</p>
+        <h3>변경 이력</h3>
+        <table>
+            <thead><tr><th>일시</th><th class="r">버전</th><th class="r">캐시(초)</th><th class="r">버튼 간격(초)</th><th>작업자</th><th>사유</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${settingRevisions}">
+                <td th:text="${@fmt.dt(r.createdAt)}">–</td><td class="r" th:text="${r.version}">1</td>
+                <td class="r" th:text="${r.priceCacheTtlSeconds}">60</td><td class="r" th:text="${r.refreshButtonCooldownSeconds}">30</td>
+                <td th:text="${r.actorNickname} ?: '시스템'">운영자</td><td class="prewrap" th:text="${r.reason}">사유</td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,225 @@
+# 로컬 개발용. 외부 키 없이 전부 뜬다. 실행: ./scripts/dev-init.sh 후 docker compose --profile dev up --build
+name: kharmine
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-local}
+  DB_URL: ${DB_URL:?run scripts/dev-init.sh first}
+  DB_USERNAME: ${DB_USERNAME:?}
+  DB_PASSWORD: ${DB_PASSWORD:?}
+  SESSION_IDLE_TIMEOUT: ${SESSION_IDLE_TIMEOUT:-30m}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+  SESSION_ABSOLUTE_TIMEOUT: ${SESSION_ABSOLUTE_TIMEOUT:-12h}
+  APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:-http://localhost:8088}
+  # 로컬 메일은 Mailpit으로 간다.
+  MAIL_HOST: mailpit
+  MAIL_PORT: "1025"
+  MAIL_FROM: ${MAIL_FROM:-no-reply@kharmine.invalid}
+  # web(nginx)이 붙여 주는 X-Forwarded-For만 믿는다. api·admin 포트는 localhost에만 열려 있다.
+  FORWARD_HEADERS_STRATEGY: native
+  # 시세 제공자(MOCK 또는 LS_SEC). 키는 worker에만, 비밀 파일로 준다.
+  MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-MOCK}
+  BATCH_SCHEDULER_ENABLED: ${BATCH_SCHEDULER_ENABLED:-true}
+  # 운영자 2단계 인증. 로컬은 선택, 운영은 필수(ADR 0018).
+  ADMIN_MFA_REQUIRED: ${ADMIN_MFA_REQUIRED:-false}
+
+# 리포트 본문 저장소(S3 호환, ADR 0002). api·worker·seed만 받는다. admin에는 주지 않는다(ARCH 5.1).
+# 로컬 키는 dev-init.sh가 무작위로 만든 값이고, 운영에서는 IAM 역할을 쓴다.
+x-report-storage-env: &report-storage-env
+  REPORT_STORAGE_BUCKET: ${REPORT_STORAGE_BUCKET:-kharmine-reports-local}
+  REPORT_STORAGE_REGION: ${REPORT_STORAGE_REGION:-us-east-1}
+  REPORT_STORAGE_ENDPOINT: ${REPORT_STORAGE_ENDPOINT:-http://objectstore:8333}
+  AWS_ACCESS_KEY_ID: ${OBJECTSTORE_ACCESS_KEY:?}
+  AWS_SECRET_ACCESS_KEY: ${OBJECTSTORE_SECRET_KEY:?}
+
+# 지표 전용 관리 포트(/actuator/prometheus). Compose 네트워크 안에서만 보이고 호스트에는 열지 않는다 (ADR 0015).
+x-metrics-port: &metrics-port "9090"
+
+x-backend-build: &backend-build
+  context: ./backend
+
+services:
+  mysql:
+    image: mysql:9.7.4
+    profiles: [dev]
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?run scripts/dev-init.sh first}
+      MYSQL_DATABASE: kharmine
+      MYSQL_USER: ${DB_MIGRATION_USERNAME:?}
+      MYSQL_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      KHARMINE_RUNTIME_USER: ${DB_USERNAME:?}
+      KHARMINE_RUNTIME_PASSWORD: ${DB_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # 초기화 중인 임시 서버는 TCP를 열지 않으므로, TCP 응답이 곧 준비 완료다.
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping --protocol=tcp -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  migrate:
+    # core 이미지를 migrate 프로필로 실행해 Flyway만 적용하고 끝낸다 (ARCH 3장).
+    build:
+      <<: *backend-build
+      target: api
+    profiles: [dev]
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: migrate
+      DB_USERNAME: ${DB_MIGRATION_USERNAME:?}
+      DB_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      DB_MIGRATION_USERNAME: ${DB_MIGRATION_USERNAME:?}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      # 마이그레이션 뒤 이 계정에 테이블별 권한을 준다(audit_log는 추가만).
+      DB_RUNTIME_USERNAME: ${DB_USERNAME:?}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    # 로컬 데모 데이터: migrate 다음에 core 이미지를 seed 프로필로 실행하고 끝낸다.
+    # 띄울 때마다 실행되며 여러 번 실행해도 결과가 같다. APP_ENV=local|test가 아니면 실패한다.
+    build:
+      <<: *backend-build
+      target: api
+    profiles: [dev]
+    environment:
+      <<: [*backend-env, *report-storage-env]
+      SPRING_PROFILES_ACTIVE: seed
+      # 데모 사용자 비밀번호. dev-init.sh가 무작위로 만든다. 없으면 데모 사용자를 만들지 않는다.
+      DEV_SEED_USER_PASSWORD: ${DEV_SEED_USER_PASSWORD:-}
+      # 로컬 관리자(선택, ADR 0009). 셋 다 비우면 만들지 않는다.
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_NICKNAME: ${BOOTSTRAP_ADMIN_NICKNAME:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      objectstore:
+        condition: service_started
+    restart: "no"
+
+  api:
+    build:
+      <<: *backend-build
+      target: api
+    profiles: [dev]
+    restart: on-failure:3
+    environment:
+      <<: [*backend-env, *report-storage-env]
+      METRICS_PORT: *metrics-port
+      # 계좌 불러오기(ADR 0020). localhost에서만 켤 수 있다.
+      ACCOUNT_IMPORT_ENABLED: ${ACCOUNT_IMPORT_ENABLED:-true}
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      objectstore:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  admin:
+    build:
+      <<: *backend-build
+      target: admin
+    profiles: [dev]
+    restart: on-failure:3
+    environment:
+      <<: *backend-env
+      METRICS_PORT: *metrics-port
+      ADMIN_MFA_KEY_REF: file:/run/secrets/admin_mfa_key
+    secrets:
+      - admin_mfa_key
+    ports:
+      - "127.0.0.1:${ADMIN_HOST_PORT:-8081}:8081"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  worker:
+    # 공개 포트 없음. 작업은 DB 큐로만 받는다 (ARCH 3장).
+    build:
+      <<: *backend-build
+      target: worker
+    profiles: [dev]
+    restart: on-failure:3
+    environment:
+      <<: [*backend-env, *report-storage-env]
+      METRICS_PORT: *metrics-port
+      # 키의 위치만 준다. 값은 환경변수에 넣지 않는다(ARCH 8장).
+      MARKET_DATA_APP_KEY_REF: file:/run/secrets/market_data_app_key
+      MARKET_DATA_APP_SECRET_REF: file:/run/secrets/market_data_app_secret
+      LS_SEC_OVERSEAS_ENABLED: ${LS_SEC_OVERSEAS_ENABLED:-true}
+    secrets:
+      - market_data_app_key
+      - market_data_app_secret
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      objectstore:
+        condition: service_started
+
+  web:
+    build:
+      context: ./frontend
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8088}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_HOST_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_HOST_PORT:-1025}:1025"
+
+  objectstore:
+    # S3 호환 서버 (ADR 0002). 리포트 본문 저장은 M3에서 쓴다.
+    image: chrislusf/seaweedfs:4.59
+    profiles: [dev]
+    environment:
+      AWS_ACCESS_KEY_ID: ${OBJECTSTORE_ACCESS_KEY:?}
+      AWS_SECRET_ACCESS_KEY: ${OBJECTSTORE_SECRET_KEY:?}
+    ports:
+      - "127.0.0.1:${OBJECTSTORE_HOST_PORT:-8333}:8333"
+    volumes:
+      - objectstore-data:/data
+
+# .env의 값을 worker 컨테이너의 /run/secrets 파일로만 연결한다. 비어 있으면 파일이 생기지 않는다(MOCK은 필요 없다).
+secrets:
+  market_data_app_key:
+    environment: LS_SEC_APP_KEY
+  market_data_app_secret:
+    environment: LS_SEC_APP_SECRET
+  # admin 컨테이너에만 연결한다.
+  admin_mfa_key:
+    environment: ADMIN_MFA_SECRET_KEY
+
+volumes:
+  mysql-data:
+  objectstore-data:

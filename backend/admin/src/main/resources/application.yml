@@ -1,0 +1,40 @@
+# 세션·쿠키·DB 설정은 common의 kharmine-common.yml에 있다(api·admin 공용).
+spring:
+  application:
+    name: kharmine-admin
+  config:
+    import: classpath:kharmine-common.yml
+  batch:
+    job:
+      # admin은 Job을 실행하지 않는다. 실행 기록만 JobRepository로 읽는다 (ARCH 12.1).
+      enabled: false
+    jdbc:
+      # BATCH_* 스키마는 Flyway가 만든다 (DB 9.2).
+      initialize-schema: never
+  autoconfigure:
+    exclude:
+      # 임시 비밀번호를 가진 기본 사용자를 만들지 않는다. 로그인은 AdminAuthController가 직접 처리한다.
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
+kharmine:
+  admin:
+    mfa:
+      # 운영에서는 true가 아니면 시작을 막는다 (ADR 0018).
+      required: ${ADMIN_MFA_REQUIRED:false}
+      # 비밀 암호화 키의 위치(file:). 켜져 있으면 필요하다.
+      key-ref: ${ADMIN_MFA_KEY_REF:}
+
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  health:
+    mail:
+      enabled: false

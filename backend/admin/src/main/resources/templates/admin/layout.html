@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!-- 공통 레이아웃 조각. 사용자 입력은 이스케이프되는 th:text로만 출력한다(이스케이프하지 않는 출력은 쓰지 않는다, admin ARCH 2장). 외부 CDN을 쓰지 않는다.
+     디자인 방향(ui/README, 2026-12-22): 공공기관형 실무 화면. 남색 상단바, 그룹별 좌측 메뉴, 경로 표시, 칸마다 테두리가 있는 표. -->
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title th:text="${title} + ' · Kharmine 운영 관리'">Kharmine 운영 관리</title>
+    <link rel="stylesheet" th:href="@{/admin/assets/admin.css}">
+    <script th:src="@{/admin/assets/admin.js}" defer></script>
+</head>
+<body>
+
+<!-- 상단바. signedIn이면 작업자·재인증 남은 시간·로그아웃을 보여 준다. -->
+<header th:fragment="header(signedIn)" class="top">
+    <b class="brand">Kharmine 운영 관리</b>
+    <span class="top-note">관리자 전용 · 모든 변경은 감사 로그에 기록됩니다</span>
+    <span class="top-spacer"></span>
+    <th:block th:if="${signedIn and operator != null}">
+        <span class="top-user"><span th:text="${operator.nickname}">운영자</span>
+            (<span th:text="${#strings.listJoin(operator.roleSummary, ', ')}">관리자</span>)</span>
+        <span class="top-reauth" th:if="${operator.reauthenticationSecondsLeft > 0}"
+              th:attr="data-seconds-left=${operator.reauthenticationSecondsLeft}">재인증 유효
+            <span class="countdown" th:text="${operator.reauthenticationSecondsLeft / 60} + '분'">4분</span></span>
+        <a class="top-reauth" th:unless="${operator.reauthenticationSecondsLeft > 0}"
+           th:href="@{/admin/reauthenticate(returnTo=${currentPath})}">비밀번호 다시 확인</a>
+        <a class="top-reauth" th:if="${mfaRequired}" th:href="@{/admin/mfa}">2단계 인증</a>
+    </th:block>
+    <form th:if="${signedIn}" th:action="@{/admin/logout}" method="post" class="inline">
+        <button type="submit">로그아웃</button>
+    </form>
+</header>
+
+<!-- 좌측 메뉴. 보유 권한에 맞는 항목만 서버에서 고른다(서버 접근 규칙과 같은 기준). -->
+<nav th:fragment="nav" class="side" aria-label="관리 메뉴">
+    <th:block th:each="group : ${menu}">
+        <div class="side-group" th:text="${group.label}">그룹</div>
+        <a th:each="item : ${group.items}" th:href="@{${item.href}}" th:text="${item.label}"
+           th:classappend="${item.current} ? 'current'" th:attr="aria-current=${item.current} ? 'page' : null">메뉴</a>
+    </th:block>
+    <p class="side-note">보유 권한에 맞는 메뉴만 보입니다. 서버도 같은 기준으로 막습니다.</p>
+</nav>
+
+<!-- 경로 표시: 운영 관리 > 그룹 > 화면 -->
+<div th:fragment="breadcrumb(group, page)" class="breadcrumb">
+    <span>운영 관리</span> &gt; <span th:text="${group}">그룹</span> &gt; <span th:text="${page}">화면</span>
+</div>
+
+<!-- 처리 결과. 오류는 문구와 오류 코드를 함께 보여 준다. -->
+<div th:fragment="flash" class="flash-area">
+    <p class="flash success" role="status" th:if="${flashSuccess}" th:text="${flashSuccess}">완료</p>
+    <p class="flash info" role="status" th:if="${flashInfo}" th:text="${flashInfo}">안내</p>
+    <p class="flash error" role="alert" th:if="${flashError}">
+        <span th:text="${flashError}">오류</span> <small th:text="${flashErrorCode}">CODE</small>
+    </p>
+</div>
+
+<!-- 모든 폼에 넣는 일회용 제출 토큰. CSRF 숨김 필드는 Thymeleaf가 자동으로 넣는다. -->
+<input th:fragment="token" type="hidden" name="submitToken" th:value="${submitToken}">
+
+<!-- 사유 입력(필수). -->
+<label th:fragment="reason(id)" th:for="${id}">사유 (필수)
+    <textarea th:id="${id}" name="reason" rows="2" maxlength="1000" required
+              placeholder="감사 로그에 남습니다"></textarea>
+</label>
+
+</body>
+</html>

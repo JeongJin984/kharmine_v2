@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('세션')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('사용자', '세션')}"></div>
+<main>
+    <h1>활성 세션</h1>
+    <p class="lead">"로그인돼 있음"은 유효한 세션이 있다는 뜻이고, "온라인"은 최근
+        <span th:text="${onlineCutoffMinutes}">5</span>분 안에 활동한 세션이 있다는 뜻입니다(화면을 보고 있다는 보장은 아닙니다).</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <div class="summary-cards">
+        <div class="card"><div class="card-label">온라인 사용자</div><div class="card-value" th:text="${onlineUsers}">0</div></div>
+    </div>
+
+    <nav class="tabs" aria-label="보기">
+        <a th:href="@{/admin/sessions}" th:classappend="${!onlineOnly} ? 'current'" th:attr="aria-current=${!onlineOnly} ? 'page' : null">로그인돼 있음 (전체)</a>
+        <a th:href="@{/admin/sessions(online='true')}" th:classappend="${onlineOnly} ? 'current'" th:attr="aria-current=${onlineOnly} ? 'page' : null">온라인만</a>
+    </nav>
+
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">세션 목록(사용자별로 모음)</caption>
+            <thead><tr><th>사용자</th><th>로그인</th><th>마지막 활동</th><th>절대 만료</th><th>IP(가림)</th><th>기기</th><th>종료</th></tr></thead>
+            <tbody>
+            <tr th:each="s : ${sessions.items}">
+                <td><a th:if="${permissions.contains('user:read')}" th:href="@{/admin/users/{id}(id=${s.userId})}" th:text="${s.nickname}">닉네임</a>
+                    <span th:unless="${permissions.contains('user:read')}" th:text="${s.nickname}">닉네임</span></td>
+                <td th:text="${@fmt.dt(s.authenticatedAt)}">–</td>
+                <td th:text="${@fmt.dt(s.lastSeenAt)}">–</td>
+                <td th:text="${@fmt.dt(s.absoluteExpiresAt)}">–</td>
+                <td th:text="${s.maskedIp}">1.2.*.*</td>
+                <td th:text="${s.userAgentSummary}">Chrome · Windows</td>
+                <td>
+                    <form th:if="${permissions.contains('session:revoke:any')}" class="row-form" method="post"
+                          th:action="@{/admin/sessions/{id}/revoke(id=${s.managementId})}"
+                          data-confirm="이 세션을 종료할까요? 그 기기에서 바로 로그아웃됩니다.">
+                        <input th:replace="~{admin/layout :: token}">
+                        <input name="reason" required maxlength="1000" placeholder="사유 (필수)" aria-label="세션 종료 사유">
+                        <button type="submit" class="secondary danger">종료</button>
+                    </form>
+                </td>
+            </tr>
+            <tr th:if="${sessions.items.isEmpty()}"><td colspan="7" class="empty">세션이 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="pager" aria-label="쪽 이동">
+        <a th:if="${sessions.hasPrevious()}" th:href="@{/admin/sessions(online=${onlineOnly} ? 'true' : null,page=${sessions.page - 1})}">‹ 이전</a>
+        <span th:text="${sessions.page} + '쪽'">1쪽</span>
+        <a th:if="${sessions.hasNext}" th:href="@{/admin/sessions(online=${onlineOnly} ? 'true' : null,page=${sessions.page + 1})}">다음 ›</a>
+    </nav>
+</main>
+</div>
+</div>
+</body>
+</html>

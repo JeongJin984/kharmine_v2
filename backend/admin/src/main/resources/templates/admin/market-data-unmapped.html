@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('매핑 실패')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('시세', '매핑 실패')}"></div>
+<main>
+    <h1>매핑 실패</h1>
+    <p class="lead">현재 제공자 종목 코드와 연결되지 않았거나 모호한 종목입니다(최대 <span th:text="${limit}">200</span>개).
+        이름이 비슷하다고 자동으로 연결하지 않습니다. 운영자가 코드를 직접 연결하거나 "지원 안 함"으로 표시합니다.
+        지원 안 함으로 표시한 종목은 평가에서 그 종목만 빠집니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <nav class="tabs" aria-label="시세 화면">
+        <a th:href="@{/admin/market-data}">현황</a>
+        <a th:href="@{/admin/market-data/stale}">지연·누락 종목</a>
+        <a th:href="@{/admin/market-data/unmapped}" class="current" aria-current="page">매핑 실패</a>
+    </nav>
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">매핑 실패 종목</caption>
+            <thead><tr><th>문제</th><th>시장</th><th>종목</th><th>이름</th><th>후보(참고용)</th><th>처리</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${rows}">
+                <td><span class="status st-OPEN" th:text="${r.issueType}">UNMAPPED_INSTRUMENT</span><br>
+                    <small th:text="${r.issueId == null} ? '보유 종목 · 코드 없음' : ${@fmt.dt(r.createdAt)}">–</small></td>
+                <td th:text="${r.venueMic} ?: '–'">XKRX</td>
+                <td><code th:text="${r.symbol} ?: ${r.providerInstrumentId}">000000</code></td>
+                <td th:text="${r.name} ?: '–'">이름</td>
+                <td class="json" th:text="${r.candidatesJson} ?: '–'">–</td>
+                <td>
+                    <th:block th:if="${permissions.contains('batch:configure') and r.instrumentId != null}">
+                        <form class="row-form" method="post" th:action="@{/admin/market-data/mappings}">
+                            <input th:replace="~{admin/layout :: token}">
+                            <input type="hidden" name="instrumentId" th:value="${r.instrumentId}">
+                            <input type="hidden" name="action" value="MAP">
+                            <input name="providerInstrumentId" required maxlength="64" placeholder="제공자 코드" aria-label="제공자 종목 코드">
+                            <input name="reason" required maxlength="1000" placeholder="사유 (필수)" aria-label="연결 사유">
+                            <button type="submit" class="secondary">연결</button>
+                        </form>
+                        <form class="row-form" method="post" th:action="@{/admin/market-data/mappings}"
+                              data-confirm="이 제공자에서 지원 안 함으로 표시할까요? 평가에서 이 종목이 빠집니다.">
+                            <input th:replace="~{admin/layout :: token}">
+                            <input type="hidden" name="instrumentId" th:value="${r.instrumentId}">
+                            <input type="hidden" name="action" value="UNSUPPORTED">
+                            <input name="reason" required maxlength="1000" placeholder="사유 (필수)" aria-label="지원 안 함 사유">
+                            <button type="submit" class="secondary danger">지원 안 함</button>
+                        </form>
+                    </th:block>
+                    <span th:unless="${permissions.contains('batch:configure')}" class="note">batch:configure 필요</span>
+                    <span th:if="${r.instrumentId == null}" class="note">내부 종목 없음 — 종목 마스터 갱신 후 다시 확인</span>
+                </td>
+            </tr>
+            <tr th:if="${rows.isEmpty()}"><td colspan="6" class="empty">매핑 실패 종목이 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="note">연결·지원 안 함 처리는 재인증이 필요하고 사유는 감사 로그에 남습니다.</p>
+
+    <section class="panel">
+        <h2>최근 처리</h2>
+        <table>
+            <thead><tr><th>처리 시각</th><th>결과</th><th>종목</th><th>제공자 코드</th><th>처리자</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${resolved}">
+                <td th:text="${@fmt.dt(r.resolvedAt)}">–</td>
+                <td><span class="status" th:classappend="${'st-' + r.status}" th:text="${r.status}">MAPPED</span></td>
+                <td><code th:text="${r.symbol}">000000</code></td><td><code th:text="${r.providerInstrumentId} ?: '–'">–</code></td>
+                <td th:text="${r.resolverNickname}">운영자</td>
+            </tr>
+            <tr th:if="${resolved.isEmpty()}"><td colspan="5" class="empty">아직 없음</td></tr>
+            </tbody>
+        </table>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

@@ -1,16 +1,19 @@
 ﻿term,term_ko,category,definition,reference
 Provider,시세 제공자,연동,"시세·종목 마스터·환율을 주는 외부 제공자. P0 MOCK, P1 첫 후보 LS_SEC. 설정으로 교체 가능","CORE 13, ARCH 8"
 Account,계좌(기록용),도메인,사용자가 만드는 보유 기록 묶음. 실제 증권계좌와 연결되지 않음. 이름·기관명(자유 입력)·메모,CORE 6
+Account Import,계좌 불러오기,도메인,"사용자가 넣은 증권사 키로 잔고를 한 번 읽어 보여 주고, 사용자가 고르면 계좌 하나와 포트폴리오 하나로 저장하는 기능. 키는 저장하지 않음","CORE 6.1, ARCH 8.2"
 Instrument,종목,도메인,시장·상장 단위 종목. MIC+코드+통화+자산 종류로 식별. 티커 문자열만으로 식별하지 않음,CORE 4
 MIC,시장 식별 코드,도메인,거래소(시장) 식별 코드. 종목 식별의 일부,CORE 4
 AssetSlot,자산 슬롯,도메인,"배정 단위. SECURITY=계좌+종목, CASH=계좌+현금통화. 슬롯 ID는 불변",CORE 7
-Allocation,배정,도메인,AssetSlot 전체를 포트폴리오에 귀속하는 논리적 배정. 슬롯당 활성 배정 최대 1개,CORE 7
+Allocation,배정,도메인,"AssetSlot의 전량 또는 일부 수량·금액을 포트폴리오에 귀속하는 논리적 배정. 전량은 슬롯당 1개, 일부는 포트폴리오당 1개",CORE 7
 Portfolio,포트폴리오,도메인,계좌와 독립적인 투자 목적별 묶음. 상태 DRAFT/ACTIVE/ARCHIVED,CORE 7
-Unallocated Asset,미배정 자산,도메인,어떤 포트폴리오에도 배정되지 않은 보유 자산,CORE 7
+Unallocated Asset,미배정 자산,도메인,어떤 포트폴리오에도 배정되지 않은 보유 자산(일부만 배정했으면 남은 수량),CORE 7
 Target Key,구성 항목 키,도메인,목표 비중 항목 식별자. SECURITY:{instrumentId} 또는 CASH:{currency},CORE 8
 Target Weight,목표 비중,도메인,"항목별 목표 %. 0~100, 소수 6자리, 발행 시 합계 정확히 100",CORE 8
 Drift,이탈폭,도메인,현재 비중 - 목표 비중. 단위 %p(퍼센트포인트),CORE 9
 Tolerance,허용 이탈폭,도메인,이탈폭 허용 범위. 기본 ±3%p. abs(이탈폭) > 허용폭이면 범위 밖,CORE 8
+AverageCost,담은 단가,도메인,배정마다 두는 평균 매입 단가(상장 통화). 자산의 평균 단가와 다를 수 있음,CORE 7
+Return,수익률,도메인,담은 단가 대비 비율(%). 현금·환율 변동·수수료·배당·실현손익 제외,CORE 9
 driftState,이탈 상태,상태값,IN_BAND / OUT_OF_BAND / UNVERIFIED / NOT_CALCULABLE,CORE 9
 Plan Draft,계획 초안,도메인,포트폴리오당 1개인 공유 초안. 목표·Markdown·변경 사유. 발행 전 저장 가능,CORE 8
 PlanVersion,계획 버전,도메인,목표 비중·허용 이탈폭·Markdown 투자 논리를 묶은 불변 발행본,CORE 8

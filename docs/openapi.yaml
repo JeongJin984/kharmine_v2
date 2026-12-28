@@ -1,0 +1,6788 @@
+# 자동 생성 파일. 다시 만들기: OPENAPI_WRITE=1 ./gradlew :core:test --tests '*OpenApiContractIT'
+openapi: 3.1.0
+info:
+  title: Kharmine 사용자 REST API
+  version: '1'
+  description: '이 파일은 컨트롤러에서 만든다. 직접 고치지 않는다(다시 만들기: docs/test-results.md). 규칙과 오류 코드의 뜻은 spec/core/KHARMINE_REST_API.md가 기준이다. 금액·수량·비율은 Decimal 문자열이고, null은 값이 없다는 뜻이다(0이 아니다).'
+servers:
+- url: /api/v1
+security:
+- session: []
+paths:
+  /account-imports:
+    post:
+      operationId: AccountImport_save
+      summary: 계좌 불러오기 2단계 `{broker, name, holdings[{instrumentId, quantity, averageCost?}], cash[{currency, amount}]}`. 계좌 하나와 그 계좌 전체가 배정된 포트폴리오 하나를 원자적으로 만든다. 키는 받지 않는다
+      x-conditions: '`account:manage:own`·`transaction:write:own`·`portfolio:write:own`, I'
+      parameters:
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SaveResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /account-imports/preview:
+    post:
+      operationId: AccountImport_preview
+      summary: 계좌 불러오기 1단계 `{broker, appKey, appSecret}`. 증권사 잔고를 한 번 읽어 보여 주고 저장하지 않는다. 키는 응답과 함께 버린다. 사용자당 분당 5회. `no-store`
+      x-conditions: '`account:manage:own`·`transaction:write:own`·`portfolio:write:own`'
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PreviewResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /accounts:
+    get:
+      operationId: Account_list
+      summary: 본인 기록용 계좌 목록(`status` 필터)
+      x-conditions: '`account:read:own`'
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AccountResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Account_create
+      summary: 계좌 만들기 `{name, institutionLabel?, memo?, tradeAffectsCashDefault}`
+      x-conditions: '`account:manage:own`, I'
+      parameters:
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /accounts/{accountId}:
+    delete:
+      operationId: Account_delete
+      summary: 삭제(거래·배정 이력 포함, 재계산 요청)
+      x-conditions: '`account:manage:own`, R, M'
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      operationId: Account_detail
+      summary: 계좌 상세·보유·현금·마지막 입력일
+      x-conditions: '`account:read:own`'
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountDetailResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Account_update
+      summary: 이름·기관명·메모·기본값 변경, `{"status":"ARCHIVED"}` 보관, `{"status":"ACTIVE"}` 보관 해제(활성 20개 초과면 422 `ACCOUNT_LIMIT_EXCEEDED`)
+      x-conditions: '`account:manage:own`, M'
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: {}
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /allocations/{allocationId}:
+    delete:
+      operationId: Portfolio_end
+      summary: 활성 배정 종료
+      x-conditions: M
+      parameters:
+      - name: allocationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Portfolio_change
+      summary: '하나만 지정: `{"portfolioId": "…"}` 본인 다른 포트폴리오로 이동(같은 자산의 일부 배정이 있으면 합침), `{"quantity": "30"}` 수량 변경, `{"whole": true}` 전량으로 변경'
+      x-conditions: M, I
+      parameters:
+      - name: allocationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeAllocationRequest'
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/ChangeAllocationRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AllocationResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /asset-slots:
+    get:
+      operationId: Account_slots
+      summary: 배정 가능한 슬롯 목록
+      x-conditions: '`account:read:own`'
+      parameters:
+      - name: accountId
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/HoldingResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /assets:
+    get:
+      operationId: MarketData_assets
+      summary: '`view=ACCOUNT|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. 항목마다 `allocations`(quantity가 null이면 전량)·`unallocatedQuantity`·`allocationStatus`(ALLOCATED·PARTIAL·UNALLOCATED), 종목이면 `averageCost`(이동평균 단가)·`returnPct`(그 대비 수익률 %). `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다'
+      x-conditions: '`account:read:own`'
+      parameters:
+      - name: view
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: accountId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: institutionLabel
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: market
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: currency
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: instrumentId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: allocationStatus
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AssetsResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /comments/{commentId}:
+    delete:
+      operationId: Community_deleteComment
+      summary: 본인 댓글 삭제
+      x-conditions: '`comment:delete:own`'
+      parameters:
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Community_updateComment
+      summary: 본인 댓글 수정
+      x-conditions: '`comment:update:own`, M'
+      parameters:
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentPatch'
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/CommentPatch'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /community-reports:
+    post:
+      operationId: Community_report
+      summary: 신고(대상 유형·ID·사유 코드·설명). 동일 미처리 신고는 새로 만들지 않고 기존 리소스를 200으로 반환. `/reports`는 포트폴리오 리포트 경로라 따로 둔다
+      x-conditions: '`community-report:create`, I'
+      parameters:
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommunityReportResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommunityReportResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /csrf-token:
+    get:
+      operationId: Csrf_csrfToken
+      summary: 현재 세션 CSRF 토큰과 헤더 이름. 캐시 금지
+      x-conditions: 없음
+      security: []
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CsrfResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /email-verification-requests:
+    post:
+      operationId: Registration_resend
+      summary: 확인 메일 재발송. 계정 존재 여부와 무관하게 같은 응답
+      x-conditions: 없음
+      security: []
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Empty'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /email-verifications:
+    post:
+      operationId: Registration_verify
+      summary: 확인 토큰 제출
+      x-conditions: 없음
+      security: []
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountStatusResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /instruments:
+    get:
+      operationId: Account_instruments
+      summary: 종목 카탈로그 검색(시장·코드·이름)
+      x-conditions: 로그인
+      parameters:
+      - name: market
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/InstrumentResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /instruments/{instrumentId}/quote:
+    get:
+      operationId: MarketData_quote
+      summary: 종목의 저장된 마지막 가격·기준시각·최신성(받은 적 없으면 null·MISSING). 제공자를 부르지 않는다
+      x-conditions: 로그인
+      parameters:
+      - name: instrumentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QuoteResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /market-data/refreshes:
+    post:
+      operationId: MarketData_refresh
+      summary: 시세 갱신 요청 `{"scope":"DASHBOARD"|"ASSETS"|"ACCOUNT"|"PORTFOLIO"|"INSTRUMENT","targetId"?,"trigger":"PAGE_OPEN"|"BUTTON"}`. 서버가 범위에서 종목을 정한다. `INSTRUMENT`는 고른 종목 하나(보유하지 않아도 됨, 사용자당 분당 20회). 60초 안에 받은 종목은 건너뜀. 버튼은 사용자당 30초 1회(초과 429)
+      x-conditions: 로그인
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '202':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RefreshResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /market-data/refreshes/{refreshId}:
+    get:
+      operationId: MarketData_refreshStatus
+      summary: '진행 상태 `QUEUED/RUNNING/DONE/PARTIAL/FAILED`, 갱신된 종목 수, 재계산 작업 ID. `refreshId` = PRICE_REFRESH `job_request` ID(본인 것만). 상태 매핑: QUEUED→QUEUED, RUNNING·STOP_REQUESTED→RUNNING, SUCCEEDED→DONE, PARTIAL_FAILED→PARTIAL, 그 밖→FAILED'
+      x-conditions: 로그인
+      parameters:
+      - name: refreshId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RefreshResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /market-data/status:
+    get:
+      operationId: MarketData_status
+      summary: 시세 구분(MOCK/LIVE)·마지막 갱신 시각·최신성, `pastFxRateDate`(내 외화 자산의 환율이 오늘 고시가 아니면 그 고시일, 아니면 null)(제공자 이름·키 미포함)
+      x-conditions: 로그인
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StatusResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me:
+    get:
+      operationId: Me_me
+      summary: 본인 프로필·상태·권한·라벨 설정
+      x-conditions: 로그인
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Me_changeNickname
+      summary: 닉네임 수정
+      x-conditions: 로그인, M
+      parameters:
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NicknamePatch'
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/NicknamePatch'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/badge-preferences:
+    get:
+      operationId: Community_badgePreferences
+      summary: 라벨 공개 설정
+      x-conditions: '`badge:manage:own`'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BadgePreferenceResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: Community_updateBadgePreferences
+      summary: 전역 공개 여부·종목별 숨김 교체
+      x-conditions: '`badge:manage:own`, M'
+      parameters:
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BadgePreferenceRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BadgePreferenceResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/blocks:
+    get:
+      operationId: Community_blocks
+      summary: 차단 목록
+      x-conditions: '`block:manage:own`'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/BlockResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/blocks/{publicProfileId}:
+    delete:
+      operationId: Community_unblock
+      summary: 차단 해제
+      x-conditions: '`block:manage:own`'
+      parameters:
+      - name: publicProfileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: Community_block
+      summary: 차단(멱등)
+      x-conditions: '`block:manage:own`'
+      parameters:
+      - name: publicProfileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/jobs/{jobRequestId}:
+    get:
+      operationId: MarketData_job
+      summary: 본인에게 귀속된 재계산 작업 상태
+      x-conditions: 로그인
+      parameters:
+      - name: jobRequestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/JobResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/password:
+    put:
+      operationId: Password_change
+      summary: 현재 비밀번호 확인 후 변경
+      x-conditions: 로그인
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/sessions:
+    delete:
+      operationId: Me_terminateOthers
+      summary: 현재 세션 외 전부 종료
+      x-conditions: 로그인
+      parameters:
+      - name: scope
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      operationId: Me_sessions
+      summary: 본인 세션 목록
+      x-conditions: 로그인
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SessionResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/sessions/{sessionManagementId}:
+    delete:
+      operationId: Me_terminate
+      summary: 본인 세션 하나 종료
+      x-conditions: 로그인
+      parameters:
+      - name: sessionManagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/withdrawal-requests:
+    post:
+      operationId: Me_withdraw
+      summary: 탈퇴 요청. 라벨 중단, 삭제 작업 생성
+      x-conditions: 로그인, R, I
+      parameters:
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '202':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WithdrawalResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /password-reset-requests:
+    post:
+      operationId: Password_request
+      summary: 재설정 메일 요청. 항상 같은 응답
+      x-conditions: 없음
+      security: []
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetRequest'
+      responses:
+        '202':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Empty'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /password-resets:
+    post:
+      operationId: Password_reset
+      summary: 일회용 토큰 + 새 비밀번호. 성공 시 전 세션 폐기
+      x-conditions: 없음
+      security: []
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetConfirmation'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Empty'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios:
+    get:
+      operationId: Portfolio_list
+      summary: 본인 목록
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PortfolioResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Portfolio_create
+      summary: 생성. 버전 0의 빈 초안도 함께 생성, `ETag` 반환
+      x-conditions: I
+      parameters:
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PortfolioResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}:
+    get:
+      operationId: Portfolio_detail
+      summary: 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount`
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: accountId
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PortfolioDetailResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Portfolio_update
+      summary: 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요)
+      x-conditions: M
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: {}
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PortfolioResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/allocations:
+    get:
+      operationId: Portfolio_allocations
+      summary: 현재·과거 배정(`?active=true`)
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: active
+        in: query
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AllocationResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Portfolio_allocate
+      summary: '여러 슬롯 배정(원자적). `assetSlotIds`는 전량, `shares: [{assetSlotId, quantity}]`는 그 수량·금액만큼. 전량 배정이 있거나 이 포트폴리오에 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`, 미배정 수량보다 많으면 422 `ALLOCATION_EXCEEDED`'
+      x-conditions: I
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocateRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AllocationResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/plan-draft:
+    get:
+      operationId: Portfolio_draft
+      summary: '현재 초안(없으면 명시적 빈 상태), `ETag: "draft-vN"`'
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DraftResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: Portfolio_saveDraft
+      summary: 초안 전체 저장. 합계 100이 아니어도 저장 가능
+      x-conditions: M
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DraftResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/plans:
+    get:
+      operationId: Portfolio_versions
+      summary: 발행 버전 목록
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PlanSummary'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Portfolio_publish
+      summary: '계획 발행: 초안을 불변 계획 버전으로 생성. 응답 planVersionId·versionNumber·effectiveFrom·recalculationRequestId'
+      x-conditions: M(초안 ETag), I
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublishedResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/plans/{versionNumber}:
+    get:
+      operationId: Portfolio_version
+      summary: '특정 버전(편집·복원용 원문: reportTitle·reportSummary·thesisMarkdown·targets)'
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlanDetailResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/plans/{versionNumber}/report:
+    get:
+      operationId: Portfolio_report
+      summary: '리포트 뷰어용 읽기 모델. 아래 표 참고. 불변이라 `ETag: "plan-vN"`, `Cache-Control: private, no-store`'
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/reports:
+    get:
+      operationId: Report_listOfPortfolio
+      summary: 포트폴리오 리포트 목록. `pinned`(현재 계획의 투자 논리 요약, 첫 페이지에만, 없으면 null) + `items` + `nextCursor`·`prevCursor`. 쿼리는 아래 목록 규칙
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: tag
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - name: tagMatch
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: instrumentId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportListResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Report_create
+      summary: '생성. 본문 `{template: ANALYSIS 또는 REVIEW 또는 BLANK, tags: [이름…], instrumentIds: […]}`(템플릿 값은 저장 안 함). 없는 태그 이름은 만든다. `ETag` 반환. 한도 초과 `422 REPORT_LIMIT_EXCEEDED`·`TAG_LIMIT_EXCEEDED`'
+      x-conditions: I
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportCreateRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportDetailResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/reviews:
+    get:
+      operationId: Portfolio_reviews
+      summary: 점검 기록 목록
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ReviewResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Portfolio_addReview
+      summary: 점검 기록 작성(수정 불가, 정정은 새 기록)
+      x-conditions: I
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReviewResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/snapshots:
+    get:
+      operationId: Portfolio_snapshots
+      summary: 평가 이력. 금액을 비운 스냅샷은 금액 `null` + `redactionReason`(`ACCOUNT_DELETED`·`USER_WITHDRAWN`)
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SnapshotResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/snapshots/{snapshotId}:
+    get:
+      operationId: Portfolio_snapshot
+      summary: 평가 상세·입력 요약
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SnapshotDetailResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /posts:
+    get:
+      operationId: Community_posts
+      summary: '`boardType`·`instrumentId`·`q`(검색)·`sort`·cursor'
+      x-conditions: '`post:read`'
+      parameters:
+      - name: boardType
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: instrumentId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PostResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Community_createPost
+      summary: 글 작성
+      x-conditions: '`post:create`, I'
+      parameters:
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PostResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /posts/{postId}:
+    delete:
+      operationId: Community_deletePost
+      summary: 본인 글 삭제
+      x-conditions: '`post:delete:own`'
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      operationId: Community_post
+      summary: 글 + 현재 공개 라벨
+      x-conditions: '`post:read`'
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PostResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Community_updatePost
+      summary: 본인 글 수정
+      x-conditions: '`post:update:own`, M'
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostPatch'
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/PostPatch'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PostResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /posts/{postId}/comments:
+    get:
+      operationId: Community_comments
+      summary: 댓글(부모 글 접근 범위 적용)
+      x-conditions: '`post:read`'
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CommentResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Community_createComment
+      summary: 댓글 작성(대댓글은 `parentCommentId`, 1단계)
+      x-conditions: '`comment:create`, I'
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reauthentications:
+    post:
+      operationId: Session_reauthenticate
+      summary: 민감 작업 전 비밀번호 재확인(5분 유효)
+      x-conditions: 로그인
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReauthenticationResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /report-tags:
+    get:
+      operationId: Report_tags
+      summary: 내 태그 목록. `?q=`(접두 일치, 자동 완성), 항목 `tagId, name, reportCount`, 기본 정렬 `-reportCount,name`
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TagResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /report-tags/{tagId}:
+    delete:
+      operationId: Report_deleteTag
+      summary: 태그 삭제(리포트에서 떼고 리포트는 남김)
+      x-conditions: M
+      parameters:
+      - name: tagId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Report_renameTag
+      summary: 이름 바꾸기. 정규화 후 같은 이름이 있으면 `409 TAG_CONFLICT`
+      x-conditions: M
+      parameters:
+      - name: tagId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameTagRequest'
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/RenameTagRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reports:
+    get:
+      operationId: Report_listAll
+      summary: 내 전체 추가 리포트. 같은 목록 규칙 + `portfolioId`(여러 개) 필터
+      parameters:
+      - name: portfolioId
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - name: tag
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - name: tagMatch
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: instrumentId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportListResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reports/{reportId}:
+    delete:
+      operationId: Report_delete
+      summary: 삭제(되돌릴 수 없음, 파일은 30일 뒤 정리)
+      x-conditions: M
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      operationId: Report_get
+      summary: '메타 + 최신 발행본 읽기 모델(`?revision=N`이면 그 리비전). 필드는 투자 논리 리포트와 같고 `targets` 대신 `tags[{tagId, name}], instruments[], revisionNumber, planVersionNumberAtPublish, previousRevisionNumber, nextRevisionNumber`. 발행본이 없으면 `latestRevision: null`. 본문은 서버가 S3에서 읽어 넣는다(저장소 장애 `503 REPORT_STORAGE_UNAVAILABLE`)'
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: revision
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportDetailResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Report_update
+      summary: '`tags`(전체 교체, 이름 목록)·`instrumentIds` 변경, `{"status":"ARCHIVED"}` 또는 `{"status":"ACTIVE"}` 보관·해제. 리비전을 만들지 않음'
+      x-conditions: M
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: {}
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportDetailResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reports/{reportId}/draft:
+    get:
+      operationId: Report_draft
+      summary: '초안, `ETag: "draft-vN"`'
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportDraftResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: Report_saveDraft
+      summary: 초안 저장(제목 없어도 저장 가능, DB 저장)
+      x-conditions: M
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportDraftRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportDraftResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reports/{reportId}/revisions:
+    get:
+      operationId: Report_revisions
+      summary: 리비전 목록(본문 없음, keyset)
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/RevisionItem'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Report_publish
+      summary: '발행: 본문을 S3에 올린 뒤 불변 리비전 생성. 제목 필수. 그때의 계획 버전을 기록. 응답 revisionNumber·publishedAt. S3 실패 `503 REPORT_STORAGE_UNAVAILABLE`(리비전 안 생김, 같은 멱등키로 재시도 가능)'
+      x-conditions: M(초안 ETag), I
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportPublishedResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /sessions:
+    post:
+      operationId: Session_login
+      summary: 로그인. 세션 ID 회전, 이후 CSRF 토큰 재요청
+      x-conditions: 없음
+      security: []
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LoginResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /sessions/current:
+    delete:
+      operationId: Session_logout
+      summary: 로그아웃
+      x-conditions: 로그인
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /transactions:
+    get:
+      operationId: Transaction_list
+      summary: 최신 리비전 목록(keyset). 종목 거래는 symbol·instrumentName 포함. 필터 accountId·instrumentId·entryType·기간
+      x-conditions: '`transaction:read:own`'
+      parameters:
+      - name: accountId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: instrumentId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: entryType
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TransactionResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: Transaction_create
+      summary: '거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션). 나눠 배정한 자산이 줄면 `allocationReductions: [{allocationId, quantity}]`로 어느 배정에서 줄일지 정하고, 줄인 뒤에도 배정 합계가 보유보다 많으면 422 `ALLOCATION_EXCEEDED`(정정·삭제도 같다). 매수·입금에 `portfolioId`를 주면 산 수량(입금액)을 그 포트폴리오의 몫에 더한다(한 트랜잭션). `portfolioQuantity`를 함께 주면 몫을 그 수량으로 맞춘다. 다른 포트폴리오에 전량 배정된 자산이면 409 `ALLOCATION_CONFLICT`이고, `fixWholeAllocation=true`면 그 배정을 사기 전 수량으로 고정하고 담는다'
+      x-conditions: '`transaction:write:own`, I'
+      parameters:
+      - name: idempotencyKey
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TransactionWriteResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /transactions/previews:
+    post:
+      operationId: Transaction_preview
+      summary: 저장 전 결과 보유·현금 미리보기(저장 안 함). `tradeAmount` = 수량 × 단가, 현금이 모자라면 `cashShortfall`. 외화면 저장된 환율 `fxRate`·`fxRateAsOf`와 모자란 금액(입금이면 입금액)의 원화 `cashNeededKrw`. 나눠 배정한 자산이 줄면 `allocationImpacts`에 자산별 미배정 수량·배정 목록·더 줄여야 하는 수량
+      x-conditions: '`transaction:write:own`'
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LedgerPreviewResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /transactions/{entryId}:
+    delete:
+      operationId: Transaction_delete
+      summary: 삭제(삭제 리비전)
+      x-conditions: '`transaction:write:own`, M'
+      parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: Transaction_correct
+      summary: 정정(새 리비전)
+      x-conditions: '`transaction:write:own`, M'
+      parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TransactionWriteResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /transactions/{entryId}/revisions:
+    get:
+      operationId: Transaction_revisions
+      summary: 정정·삭제 이력
+      x-conditions: '`transaction:read:own`'
+      parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TransactionResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users:
+    post:
+      operationId: Registration_signUp
+      summary: 가입(이메일·비밀번호·닉네임) + 확인 메일 발송
+      x-conditions: 비로그인
+      security: []
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUpRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountStatusResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: KHARMINE_SESSION
+  schemas:
+    AccountDetailResponse:
+      type: object
+      properties:
+        account:
+          anyOf:
+          - $ref: '#/components/schemas/AccountResponse'
+          - type: 'null'
+        holdings:
+          type: array
+          items:
+            $ref: '#/components/schemas/HoldingResponse'
+        lastEntryDate:
+          type:
+          - string
+          - 'null'
+          format: date
+      required:
+      - account
+      - holdings
+      - lastEntryDate
+    AccountRequest:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+        institutionLabel:
+          type:
+          - string
+          - 'null'
+        memo:
+          type:
+          - string
+          - 'null'
+        tradeAffectsCashDefault:
+          type:
+          - boolean
+          - 'null'
+    AccountResponse:
+      type: object
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        institutionLabel:
+          type:
+          - string
+          - 'null'
+        memo:
+          type:
+          - string
+          - 'null'
+        tradeAffectsCashDefault:
+          type: boolean
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ACTIVE
+          - ARCHIVED
+          - null
+        version:
+          type: integer
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - name
+      - institutionLabel
+      - memo
+      - tradeAffectsCashDefault
+      - status
+      - version
+      - createdAt
+    AccountStatusResponse:
+      type: object
+      properties:
+        accountStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PENDING_VERIFICATION
+          - ACTIVE
+          - SUSPENDED
+          - WITHDRAWAL_PENDING
+          - WITHDRAWN
+          - null
+      required:
+      - accountStatus
+    AllocateRequest:
+      type: object
+      properties:
+        assetSlotIds:
+          type: array
+          items:
+            type: string
+        shares:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShareRequest'
+    AllocationResponse:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        accountId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        accountName:
+          type:
+          - string
+          - 'null'
+        key:
+          type:
+          - string
+          - 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SECURITY
+          - CASH
+          - null
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        validFrom:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        validTo:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+      required:
+      - allocationId
+      - portfolioId
+      - assetSlotId
+      - accountId
+      - accountName
+      - key
+      - kind
+      - instrumentId
+      - symbol
+      - name
+      - currency
+      - quantity
+      - validFrom
+      - validTo
+      - version
+    AssetAllocation:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioName:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+      required:
+      - allocationId
+      - portfolioId
+      - portfolioName
+      - quantity
+    AssetItem:
+      type: object
+      properties:
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        accountId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        accountName:
+          type:
+          - string
+          - 'null'
+        institutionLabel:
+          type:
+          - string
+          - 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SECURITY
+          - CASH
+          - null
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        instrumentName:
+          type:
+          - string
+          - 'null'
+        market:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        averageCost:
+          type:
+          - string
+          - 'null'
+        returnPct:
+          type:
+          - string
+          - 'null'
+        price:
+          type:
+          - string
+          - 'null'
+        priceAsOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        fxRate:
+          type:
+          - string
+          - 'null'
+        valueKrw:
+          type:
+          - string
+          - 'null'
+        calculationStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - COMPLETE
+          - INCOMPLETE
+          - ZERO_VALUE
+          - UNSUPPORTED
+          - null
+        freshness:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FRESH
+          - STALE
+          - MISSING
+          - null
+        priceSource:
+          type:
+          - string
+          - 'null'
+          enum:
+          - MOCK
+          - LIVE
+          - MIXED
+          - null
+        lastEntryDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        allocationStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ALLOCATED
+          - PARTIAL
+          - UNALLOCATED
+          - null
+        unallocatedQuantity:
+          type:
+          - string
+          - 'null'
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetAllocation'
+      required:
+      - assetSlotId
+      - accountId
+      - accountName
+      - institutionLabel
+      - kind
+      - instrumentId
+      - symbol
+      - instrumentName
+      - market
+      - currency
+      - quantity
+      - averageCost
+      - returnPct
+      - price
+      - priceAsOf
+      - fxRate
+      - valueKrw
+      - calculationStatus
+      - freshness
+      - priceSource
+      - lastEntryDate
+      - allocationStatus
+      - unallocatedQuantity
+      - allocations
+    AssetsResponse:
+      type: object
+      properties:
+        view:
+          type:
+          - string
+          - 'null'
+        valuedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetItem'
+        instruments:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstrumentItem'
+        filteredSubtotal:
+          anyOf:
+          - $ref: '#/components/schemas/SummaryResponse'
+          - type: 'null'
+        unfilteredSummary:
+          anyOf:
+          - $ref: '#/components/schemas/SummaryResponse'
+          - type: 'null'
+      required:
+      - view
+      - valuedAt
+      - items
+      - instruments
+      - filteredSubtotal
+      - unfilteredSummary
+    AuthorResponse:
+      type: object
+      properties:
+        publicProfileId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        nickname:
+          type:
+          - string
+          - 'null'
+      required:
+      - publicProfileId
+      - nickname
+    BadgePreferenceRequest:
+      type: object
+      properties:
+        enabled:
+          type:
+          - boolean
+          - 'null'
+        hiddenInstrumentIds:
+          type: array
+          items:
+            type: string
+    BadgePreferenceResponse:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        hiddenInstrumentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        version:
+          type: integer
+      required:
+      - enabled
+      - hiddenInstrumentIds
+      - version
+    BadgeResponse:
+      type: object
+      properties:
+        code:
+          type:
+          - string
+          - 'null'
+          enum:
+          - HOLDING_DECLARED
+          - HIGH_WEIGHT_DECLARED
+          - null
+        text:
+          type:
+          - string
+          - 'null'
+        tooltip:
+          type:
+          - string
+          - 'null'
+        calculatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        demo:
+          type: boolean
+      required:
+      - code
+      - text
+      - tooltip
+      - calculatedAt
+      - demo
+    BlockResponse:
+      type: object
+      properties:
+        publicProfileId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        nickname:
+          type:
+          - string
+          - 'null'
+        blockedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - publicProfileId
+      - nickname
+      - blockedAt
+    ChangeAllocationRequest:
+      type: object
+      properties:
+        portfolioId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        whole:
+          type:
+          - boolean
+          - 'null'
+    CommentPatch:
+      type: object
+      properties:
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+    CommentRequest:
+      type: object
+      properties:
+        parentCommentId:
+          type:
+          - string
+          - 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+    CommentResponse:
+      type: object
+      properties:
+        commentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        postId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        parentCommentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - VISIBLE
+          - HIDDEN
+          - DELETED
+          - null
+        author:
+          anyOf:
+          - $ref: '#/components/schemas/AuthorResponse'
+          - type: 'null'
+        badges:
+          type: array
+          items:
+            $ref: '#/components/schemas/BadgeResponse'
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        editedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        mine:
+          type: boolean
+        blockedAuthor:
+          type: boolean
+        version:
+          type: integer
+      required:
+      - commentId
+      - postId
+      - parentCommentId
+      - bodyMarkdown
+      - status
+      - author
+      - badges
+      - createdAt
+      - editedAt
+      - mine
+      - blockedAuthor
+      - version
+    CommunityInstrumentResponse:
+      type: object
+      properties:
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+      required:
+      - instrumentId
+      - symbol
+      - name
+    CommunityReportResponse:
+      type: object
+      properties:
+        reportId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        targetType:
+          type:
+          - string
+          - 'null'
+          enum:
+          - POST
+          - COMMENT
+          - null
+        targetId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reasonCode:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SPAM
+          - ABUSE
+          - PERSONAL_INFO
+          - OTHER
+          - null
+        status:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - reportId
+      - targetType
+      - targetId
+      - reasonCode
+      - status
+      - createdAt
+    CreateRequest:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+        description:
+          type:
+          - string
+          - 'null'
+    CsrfResponse:
+      type: object
+      properties:
+        token:
+          type:
+          - string
+          - 'null'
+        headerName:
+          type:
+          - string
+          - 'null'
+      required:
+      - token
+      - headerName
+    DraftRequest:
+      type: object
+      properties:
+        basePlanVersionNumber:
+          type:
+          - integer
+          - 'null'
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetRequest'
+        defaultTolerancePp:
+          type:
+          - string
+          - 'null'
+        reportTitle:
+          type:
+          - string
+          - 'null'
+        reportSummary:
+          type:
+          - string
+          - 'null'
+        thesisMarkdown:
+          type:
+          - string
+          - 'null'
+        changeReason:
+          type:
+          - string
+          - 'null'
+    DraftResponse:
+      type: object
+      properties:
+        version:
+          type: integer
+        basePlanVersionNumber:
+          type:
+          - integer
+          - 'null'
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetResponse'
+        targetWeightSum:
+          type:
+          - string
+          - 'null'
+        defaultTolerancePp:
+          type:
+          - string
+          - 'null'
+        reportTitle:
+          type:
+          - string
+          - 'null'
+        reportSummary:
+          type:
+          - string
+          - 'null'
+        thesisMarkdown:
+          type:
+          - string
+          - 'null'
+        changeReason:
+          type:
+          - string
+          - 'null'
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - version
+      - basePlanVersionNumber
+      - targets
+      - targetWeightSum
+      - defaultTolerancePp
+      - reportTitle
+      - reportSummary
+      - thesisMarkdown
+      - changeReason
+      - updatedAt
+    EmailRequest:
+      type: object
+      properties:
+        email:
+          type:
+          - string
+          - 'null'
+    Empty:
+      type: object
+      properties: {}
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum:
+              - AUTHENTICATION_REQUIRED
+              - INVALID_CREDENTIALS
+              - FORBIDDEN
+              - CSRF_INVALID
+              - REAUTHENTICATION_REQUIRED
+              - RESOURCE_NOT_FOUND
+              - VERSION_CONFLICT
+              - PRECONDITION_REQUIRED
+              - RATE_LIMITED
+              - LAST_IAM_ADMIN_REQUIRED
+              - PROVIDER_NOT_IMPLEMENTED
+              - INVALID_REQUEST
+              - INTERNAL_ERROR
+              - ACCOUNT_LIMIT_EXCEEDED
+              - BROKER_CREDENTIALS_REJECTED
+              - BROKER_UNAVAILABLE
+              - NEGATIVE_HOLDING
+              - NEGATIVE_CASH
+              - IDEMPOTENCY_KEY_REUSED
+              - NO_ELIGIBLE_TARGETS
+              - JOB_ALREADY_RUNNING
+              - ACCOUNT_ARCHIVED
+              - ALLOCATION_CONFLICT
+              - ALLOCATION_EXCEEDED
+              - PORTFOLIO_ARCHIVED
+              - TAG_CONFLICT
+              - TARGET_WEIGHT_SUM_INVALID
+              - UNSUPPORTED_ASSET_BASIS
+              - HISTORICAL_INPUT_UNAVAILABLE
+              - REPORT_INVALID
+              - REPORT_LIMIT_EXCEEDED
+              - TAG_LIMIT_EXCEEDED
+              - PORTFOLIO_LIMIT_EXCEEDED
+              - REPORT_INTEGRITY_FAILED
+              - REPORT_STORAGE_UNAVAILABLE
+              - NICKNAME_CONFLICT
+              - TOKEN_INVALID
+              - EMAIL_NOT_VERIFIED
+              - ACCOUNT_SUSPENDED
+              - INVALID_JOB_STATE
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties:
+                type: string
+          required:
+          - code
+          - message
+        meta:
+          type: object
+          properties:
+            requestId:
+              type:
+              - string
+              - 'null'
+          required:
+          - requestId
+      required:
+      - error
+      - meta
+    HoldingResponse:
+      type: object
+      properties:
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        accountId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SECURITY
+          - CASH
+          - null
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        instrumentName:
+          type:
+          - string
+          - 'null'
+        market:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        averageCost:
+          type:
+          - string
+          - 'null'
+        lastEntryDate:
+          type:
+          - string
+          - 'null'
+          format: date
+      required:
+      - assetSlotId
+      - accountId
+      - kind
+      - instrumentId
+      - symbol
+      - instrumentName
+      - market
+      - currency
+      - quantity
+      - averageCost
+      - lastEntryDate
+    ImpactAllocation:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioName:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+      required:
+      - allocationId
+      - portfolioId
+      - portfolioName
+      - quantity
+    ImpactResponse:
+      type: object
+      properties:
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SECURITY
+          - CASH
+          - null
+        unallocatedQuantity:
+          type:
+          - string
+          - 'null'
+        decrease:
+          type:
+          - string
+          - 'null'
+        remainingReduction:
+          type:
+          - string
+          - 'null'
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImpactAllocation'
+      required:
+      - assetSlotId
+      - kind
+      - unallocatedQuantity
+      - decrease
+      - remainingReduction
+      - allocations
+    InstrumentItem:
+      type: object
+      properties:
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SECURITY
+          - CASH
+          - null
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        instrumentName:
+          type:
+          - string
+          - 'null'
+        market:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        averageCost:
+          type:
+          - string
+          - 'null'
+        returnPct:
+          type:
+          - string
+          - 'null'
+        valuation:
+          anyOf:
+          - $ref: '#/components/schemas/SummaryResponse'
+          - type: 'null'
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetItem'
+      required:
+      - kind
+      - instrumentId
+      - symbol
+      - instrumentName
+      - market
+      - currency
+      - quantity
+      - averageCost
+      - returnPct
+      - valuation
+      - accounts
+    InstrumentResponse:
+      type: object
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        market:
+          type:
+          - string
+          - 'null'
+        symbol:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        assetType:
+          type:
+          - string
+          - 'null'
+        fractionalAllowed:
+          type: boolean
+      required:
+      - id
+      - market
+      - symbol
+      - name
+      - currency
+      - assetType
+      - fractionalAllowed
+    ItemResponse:
+      type: object
+      properties:
+        key:
+          type:
+          - string
+          - 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SECURITY
+          - CASH
+          - null
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        market:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        valueKrw:
+          type:
+          - string
+          - 'null'
+        targetWeightPct:
+          type:
+          - string
+          - 'null'
+        currentWeightPct:
+          type:
+          - string
+          - 'null'
+        driftPp:
+          type:
+          - string
+          - 'null'
+        tolerancePp:
+          type:
+          - string
+          - 'null'
+        driftState:
+          type:
+          - string
+          - 'null'
+          enum:
+          - IN_BAND
+          - OUT_OF_BAND
+          - UNVERIFIED
+          - NOT_CALCULABLE
+          - null
+        averageCost:
+          type:
+          - string
+          - 'null'
+        returnPct:
+          type:
+          - string
+          - 'null'
+      required:
+      - key
+      - kind
+      - instrumentId
+      - symbol
+      - name
+      - market
+      - currency
+      - valueKrw
+      - targetWeightPct
+      - currentWeightPct
+      - driftPp
+      - tolerancePp
+      - driftState
+      - averageCost
+      - returnPct
+    JobResponse:
+      type: object
+      properties:
+        jobRequestId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        jobType:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PRICE_REFRESH
+          - PRICE_SYNC
+          - INSTRUMENT_SYNC
+          - PORTFOLIO_RECALCULATE
+          - BADGE_REBUILD
+          - REPORT_STORAGE_GC
+          - ACCOUNT_DELETION
+          - HOUSEKEEPING
+          - null
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - QUEUED
+          - RUNNING
+          - SUCCEEDED
+          - PARTIAL_FAILED
+          - FAILED
+          - STOP_REQUESTED
+          - STOPPED
+          - CANCELLED
+          - RECOVERY_REQUIRED
+          - null
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - jobRequestId
+      - jobType
+      - status
+      - createdAt
+      - updatedAt
+    LedgerPreviewResponse:
+      type: object
+      properties:
+        resultingQuantity:
+          type:
+          - string
+          - 'null'
+        resultingCash:
+          type:
+          - string
+          - 'null'
+        cashCurrency:
+          type:
+          - string
+          - 'null'
+        tradeAmount:
+          type:
+          - string
+          - 'null'
+        cashShortfall:
+          type:
+          - string
+          - 'null'
+        cashNeededKrw:
+          type:
+          - string
+          - 'null'
+        fxRate:
+          type:
+          - string
+          - 'null'
+        fxRateAsOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        allocationImpacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImpactResponse'
+      required:
+      - resultingQuantity
+      - resultingCash
+      - cashCurrency
+      - tradeAmount
+      - cashShortfall
+      - cashNeededKrw
+      - fxRate
+      - fxRateAsOf
+      - allocationImpacts
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type:
+          - string
+          - 'null'
+        password:
+          type:
+          - string
+          - 'null'
+    LoginResponse:
+      type: object
+      properties:
+        userId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        nickname:
+          type:
+          - string
+          - 'null'
+        sessionManagementId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      required:
+      - userId
+      - nickname
+      - sessionManagementId
+    MeResponse:
+      type: object
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        email:
+          type:
+          - string
+          - 'null'
+        nickname:
+          type:
+          - string
+          - 'null'
+        accountStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PENDING_VERIFICATION
+          - ACTIVE
+          - SUSPENDED
+          - WITHDRAWAL_PENDING
+          - WITHDRAWN
+          - null
+        communityRestrictedUntil:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        permissions:
+          type: array
+          items:
+            type: string
+        version:
+          type: integer
+      required:
+      - id
+      - email
+      - nickname
+      - accountStatus
+      - communityRestrictedUntil
+      - permissions
+      - version
+    Meta:
+      type: object
+      properties:
+        requestId:
+          type:
+          - string
+          - 'null'
+      required:
+      - requestId
+    NicknamePatch:
+      type: object
+      properties:
+        nickname:
+          type:
+          - string
+          - 'null'
+    OutlineResponse:
+      type: object
+      properties:
+        level:
+          type: integer
+        text:
+          type:
+          - string
+          - 'null'
+        anchor:
+          type:
+          - string
+          - 'null'
+      required:
+      - level
+      - text
+      - anchor
+    PasswordChange:
+      type: object
+      properties:
+        currentPassword:
+          type:
+          - string
+          - 'null'
+        newPassword:
+          type:
+          - string
+          - 'null'
+      required:
+      - currentPassword
+      - newPassword
+    PasswordRequest:
+      type: object
+      properties:
+        password:
+          type:
+          - string
+          - 'null'
+    PinnedThesis:
+      type: object
+      properties:
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        versionNumber:
+          type: integer
+        title:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        effectiveFrom:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        readingMinutes:
+          type: integer
+      required:
+      - portfolioId
+      - versionNumber
+      - title
+      - summary
+      - effectiveFrom
+      - readingMinutes
+    PlanDetailResponse:
+      type: object
+      properties:
+        versionNumber:
+          type: integer
+        effectiveFrom:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        changeReason:
+          type:
+          - string
+          - 'null'
+        defaultTolerancePp:
+          type:
+          - string
+          - 'null'
+        reportTitle:
+          type:
+          - string
+          - 'null'
+        reportSummary:
+          type:
+          - string
+          - 'null'
+        thesisMarkdown:
+          type:
+          - string
+          - 'null'
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetResponse'
+      required:
+      - versionNumber
+      - effectiveFrom
+      - changeReason
+      - defaultTolerancePp
+      - reportTitle
+      - reportSummary
+      - thesisMarkdown
+      - targets
+    PlanSummary:
+      type: object
+      properties:
+        versionNumber:
+          type: integer
+        effectiveFrom:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        title:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        readingMinutes:
+          type: integer
+        changeReason:
+          type:
+          - string
+          - 'null'
+        defaultTolerancePp:
+          type:
+          - string
+          - 'null'
+      required:
+      - versionNumber
+      - effectiveFrom
+      - title
+      - summary
+      - readingMinutes
+      - changeReason
+      - defaultTolerancePp
+    PortfolioDetailResponse:
+      type: object
+      properties:
+        portfolio:
+          anyOf:
+          - $ref: '#/components/schemas/PortfolioResponse'
+          - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemResponse'
+        holdings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortfolioHoldingResponse'
+        partialView:
+          type: boolean
+        draftVersion:
+          type: integer
+      required:
+      - portfolio
+      - items
+      - holdings
+      - partialView
+      - draftVersion
+    PortfolioHoldingResponse:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        accountId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        key:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        price:
+          type:
+          - string
+          - 'null'
+        priceAsOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        fxRate:
+          type:
+          - string
+          - 'null'
+        valueKrw:
+          type:
+          - string
+          - 'null'
+        calculationStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - COMPLETE
+          - INCOMPLETE
+          - ZERO_VALUE
+          - UNSUPPORTED
+          - null
+        freshness:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FRESH
+          - STALE
+          - MISSING
+          - null
+        excluded:
+          type: boolean
+      required:
+      - allocationId
+      - assetSlotId
+      - accountId
+      - key
+      - quantity
+      - price
+      - priceAsOf
+      - fxRate
+      - valueKrw
+      - calculationStatus
+      - freshness
+      - excluded
+    PortfolioResponse:
+      type: object
+      properties:
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        description:
+          type:
+          - string
+          - 'null'
+        baseCurrency:
+          type:
+          - string
+          - 'null'
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - DRAFT
+          - ACTIVE
+          - ARCHIVED
+          - null
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+        currentPlan:
+          anyOf:
+          - $ref: '#/components/schemas/PlanSummary'
+          - type: 'null'
+        valuation:
+          anyOf:
+          - $ref: '#/components/schemas/ValuationResponse'
+          - type: 'null'
+      required:
+      - portfolioId
+      - name
+      - description
+      - baseCurrency
+      - status
+      - createdAt
+      - version
+      - currentPlan
+      - valuation
+    PostPatch:
+      type: object
+      properties:
+        title:
+          type:
+          - string
+          - 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+    PostRequest:
+      type: object
+      properties:
+        boardType:
+          type:
+          - string
+          - 'null'
+        instrumentId:
+          type:
+          - string
+          - 'null'
+        title:
+          type:
+          - string
+          - 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+    PostResponse:
+      type: object
+      properties:
+        postId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        boardType:
+          type:
+          - string
+          - 'null'
+          enum:
+          - GENERAL
+          - INSTRUMENT
+          - THESIS
+          - null
+        instrument:
+          anyOf:
+          - $ref: '#/components/schemas/CommunityInstrumentResponse'
+          - type: 'null'
+        title:
+          type:
+          - string
+          - 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - VISIBLE
+          - HIDDEN
+          - DELETED
+          - null
+        author:
+          anyOf:
+          - $ref: '#/components/schemas/AuthorResponse'
+          - type: 'null'
+        badges:
+          type: array
+          items:
+            $ref: '#/components/schemas/BadgeResponse'
+        commentCount:
+          type: integer
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        editedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        mine:
+          type: boolean
+        blockedAuthor:
+          type: boolean
+        version:
+          type: integer
+      required:
+      - postId
+      - boardType
+      - instrument
+      - title
+      - bodyMarkdown
+      - status
+      - author
+      - badges
+      - commentCount
+      - createdAt
+      - editedAt
+      - mine
+      - blockedAuthor
+      - version
+    PreviewCashResponse:
+      type: object
+      properties:
+        currency:
+          type:
+          - string
+          - 'null'
+        amount:
+          type:
+          - string
+          - 'null'
+      required:
+      - currency
+      - amount
+    PreviewHoldingResponse:
+      type: object
+      properties:
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        market:
+          type:
+          - string
+          - 'null'
+        symbol:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        averageCost:
+          type:
+          - string
+          - 'null'
+        unsupportedReason:
+          type:
+          - string
+          - 'null'
+          enum:
+          - CREDIT
+          - NOT_A_STOCK
+          - UNKNOWN_INSTRUMENT
+          - FRACTIONAL_QUANTITY
+          - null
+      required:
+      - instrumentId
+      - market
+      - symbol
+      - name
+      - currency
+      - quantity
+      - averageCost
+      - unsupportedReason
+    PreviewRequest:
+      type: object
+      properties:
+        broker:
+          type:
+          - string
+          - 'null'
+        appKey:
+          type:
+          - string
+          - 'null'
+        appSecret:
+          type:
+          - string
+          - 'null'
+    PreviewResponse:
+      type: object
+      properties:
+        broker:
+          type:
+          - string
+          - 'null'
+          enum:
+          - LS_SEC
+          - null
+        holdings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreviewHoldingResponse'
+        cash:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreviewCashResponse'
+        overseasRead:
+          type: boolean
+      required:
+      - broker
+      - holdings
+      - cash
+      - overseasRead
+    PublishedResponse:
+      type: object
+      properties:
+        planVersionId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        versionNumber:
+          type: integer
+        effectiveFrom:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        recalculationRequestId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      required:
+      - planVersionId
+      - versionNumber
+      - effectiveFrom
+      - recalculationRequestId
+    QuoteResponse:
+      type: object
+      properties:
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        currency:
+          type:
+          - string
+          - 'null'
+        price:
+          type:
+          - string
+          - 'null'
+        priceAsOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        freshness:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FRESH
+          - STALE
+          - MISSING
+          - null
+        priceSource:
+          type:
+          - string
+          - 'null'
+          enum:
+          - MOCK
+          - LIVE
+          - MIXED
+          - null
+      required:
+      - instrumentId
+      - currency
+      - price
+      - priceAsOf
+      - freshness
+      - priceSource
+    ReauthenticationResponse:
+      type: object
+      properties:
+        validUntil:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - validUntil
+    ReductionRequest:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+    RefreshRequest:
+      type: object
+      properties:
+        scope:
+          type:
+          - string
+          - 'null'
+        targetId:
+          type:
+          - string
+          - 'null'
+        trigger:
+          type:
+          - string
+          - 'null'
+    RefreshResponse:
+      type: object
+      properties:
+        refreshId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          type:
+          - string
+          - 'null'
+        targetCount:
+          type: integer
+        updatedCount:
+          type: integer
+        failedCount:
+          type: integer
+        skippedCount:
+          type: integer
+        recalculationJobId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      required:
+      - refreshId
+      - status
+      - targetCount
+      - updatedCount
+      - failedCount
+      - skippedCount
+      - recalculationJobId
+    RenameTagRequest:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+    ReportCreateRequest:
+      type: object
+      properties:
+        template:
+          type:
+          - string
+          - 'null'
+        tags:
+          type: array
+          items:
+            type: string
+        instrumentIds:
+          type: array
+          items:
+            type: string
+    ReportDetailResponse:
+      type: object
+      properties:
+        report:
+          anyOf:
+          - $ref: '#/components/schemas/ReportItem'
+          - type: 'null'
+        latestRevision:
+          anyOf:
+          - $ref: '#/components/schemas/RevisionResponse'
+          - type: 'null'
+      required:
+      - report
+      - latestRevision
+    ReportDraftRequest:
+      type: object
+      properties:
+        baseRevisionNumber:
+          type:
+          - integer
+          - 'null'
+        reportTitle:
+          type:
+          - string
+          - 'null'
+        reportSummary:
+          type:
+          - string
+          - 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+    ReportDraftResponse:
+      type: object
+      properties:
+        version:
+          type: integer
+        baseRevisionNumber:
+          type:
+          - integer
+          - 'null'
+        reportTitle:
+          type:
+          - string
+          - 'null'
+        reportSummary:
+          type:
+          - string
+          - 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - version
+      - baseRevisionNumber
+      - reportTitle
+      - reportSummary
+      - bodyMarkdown
+      - updatedAt
+    ReportInstrumentResponse:
+      type: object
+      properties:
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        market:
+          type:
+          - string
+          - 'null'
+      required:
+      - instrumentId
+      - symbol
+      - name
+      - market
+    ReportItem:
+      type: object
+      properties:
+        reportId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioName:
+          type:
+          - string
+          - 'null'
+        title:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagResponse'
+        instruments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportInstrumentResponse'
+        latestRevisionNumber:
+          type:
+          - integer
+          - 'null'
+        latestPublishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        planVersionNumberAtPublish:
+          type:
+          - integer
+          - 'null'
+        hasUnpublishedDraft:
+          type: boolean
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ACTIVE
+          - ARCHIVED
+          - DELETED
+          - null
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+      required:
+      - reportId
+      - portfolioId
+      - portfolioName
+      - title
+      - summary
+      - tags
+      - instruments
+      - latestRevisionNumber
+      - latestPublishedAt
+      - planVersionNumberAtPublish
+      - hasUnpublishedDraft
+      - status
+      - updatedAt
+      - version
+    ReportListResponse:
+      type: object
+      properties:
+        pinned:
+          anyOf:
+          - $ref: '#/components/schemas/PinnedThesis'
+          - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportItem'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+        prevCursor:
+          type:
+          - string
+          - 'null'
+      required:
+      - pinned
+      - items
+      - nextCursor
+      - prevCursor
+    ReportPublishedResponse:
+      type: object
+      properties:
+        reportId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        revisionNumber:
+          type: integer
+        publishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        planVersionNumberAtPublish:
+          type:
+          - integer
+          - 'null'
+      required:
+      - reportId
+      - revisionNumber
+      - publishedAt
+      - planVersionNumberAtPublish
+    ReportRequest:
+      type: object
+      properties:
+        targetType:
+          type:
+          - string
+          - 'null'
+        targetId:
+          type:
+          - string
+          - 'null'
+        reasonCode:
+          type:
+          - string
+          - 'null'
+        description:
+          type:
+          - string
+          - 'null'
+    ReportResponse:
+      type: object
+      properties:
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioName:
+          type:
+          - string
+          - 'null'
+        versionNumber:
+          type: integer
+        effectiveFrom:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        changeReason:
+          type:
+          - string
+          - 'null'
+        title:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        thesisMarkdown:
+          type:
+          - string
+          - 'null'
+        outline:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutlineResponse'
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetResponse'
+        readingMinutes:
+          type: integer
+        previousVersionNumber:
+          type:
+          - integer
+          - 'null'
+        nextVersionNumber:
+          type:
+          - integer
+          - 'null'
+      required:
+      - portfolioId
+      - portfolioName
+      - versionNumber
+      - effectiveFrom
+      - changeReason
+      - title
+      - summary
+      - thesisMarkdown
+      - outline
+      - targets
+      - readingMinutes
+      - previousVersionNumber
+      - nextVersionNumber
+    ResetConfirmation:
+      type: object
+      properties:
+        token:
+          type:
+          - string
+          - 'null'
+        newPassword:
+          type:
+          - string
+          - 'null'
+      required:
+      - token
+      - newPassword
+    ResetRequest:
+      type: object
+      properties:
+        email:
+          type:
+          - string
+          - 'null'
+    ReviewRequest:
+      type: object
+      properties:
+        planVersionNumber:
+          type:
+          - integer
+          - 'null'
+        decision:
+          type:
+          - string
+          - 'null'
+        supportingEvidenceMarkdown:
+          type:
+          - string
+          - 'null'
+        opposingEvidenceMarkdown:
+          type:
+          - string
+          - 'null'
+        nextCheckAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        correctionOfReviewId:
+          type:
+          - string
+          - 'null'
+    ReviewResponse:
+      type: object
+      properties:
+        reviewId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        planVersionNumber:
+          type: integer
+        reviewedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        decision:
+          type:
+          - string
+          - 'null'
+        supportingEvidenceMarkdown:
+          type:
+          - string
+          - 'null'
+        opposingEvidenceMarkdown:
+          type:
+          - string
+          - 'null'
+        nextCheckAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        correctionOfReviewId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      required:
+      - reviewId
+      - portfolioId
+      - planVersionNumber
+      - reviewedAt
+      - decision
+      - supportingEvidenceMarkdown
+      - opposingEvidenceMarkdown
+      - nextCheckAt
+      - correctionOfReviewId
+    RevisionItem:
+      type: object
+      properties:
+        revisionNumber:
+          type: integer
+        publishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        title:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        readingMinutes:
+          type: integer
+        planVersionNumberAtPublish:
+          type:
+          - integer
+          - 'null'
+      required:
+      - revisionNumber
+      - publishedAt
+      - title
+      - summary
+      - readingMinutes
+      - planVersionNumberAtPublish
+    RevisionResponse:
+      type: object
+      properties:
+        revisionNumber:
+          type: integer
+        publishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        title:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+        outline:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutlineResponse'
+        readingMinutes:
+          type: integer
+        planVersionNumberAtPublish:
+          type:
+          - integer
+          - 'null'
+        previousRevisionNumber:
+          type:
+          - integer
+          - 'null'
+        nextRevisionNumber:
+          type:
+          - integer
+          - 'null'
+      required:
+      - revisionNumber
+      - publishedAt
+      - title
+      - summary
+      - bodyMarkdown
+      - outline
+      - readingMinutes
+      - planVersionNumberAtPublish
+      - previousRevisionNumber
+      - nextRevisionNumber
+    SaveCashRequest:
+      type: object
+      properties:
+        currency:
+          type:
+          - string
+          - 'null'
+        amount:
+          type:
+          - string
+          - 'null'
+    SaveHoldingRequest:
+      type: object
+      properties:
+        instrumentId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        averageCost:
+          type:
+          - string
+          - 'null'
+    SaveRequest:
+      type: object
+      properties:
+        broker:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        holdings:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaveHoldingRequest'
+        cash:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaveCashRequest'
+    SaveResponse:
+      type: object
+      properties:
+        portfolioId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      required:
+      - portfolioId
+    SessionResponse:
+      type: object
+      properties:
+        sessionManagementId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        current:
+          type: boolean
+        authenticatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        lastSeenAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        maskedIp:
+          type:
+          - string
+          - 'null'
+        userAgentSummary:
+          type:
+          - string
+          - 'null'
+      required:
+      - sessionManagementId
+      - current
+      - authenticatedAt
+      - lastSeenAt
+      - maskedIp
+      - userAgentSummary
+    ShareRequest:
+      type: object
+      properties:
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+    SignUpRequest:
+      type: object
+      properties:
+        email:
+          type:
+          - string
+          - 'null'
+        password:
+          type:
+          - string
+          - 'null'
+        nickname:
+          type:
+          - string
+          - 'null'
+    SnapshotDetailResponse:
+      type: object
+      properties:
+        snapshot:
+          anyOf:
+          - $ref: '#/components/schemas/SnapshotResponse'
+          - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemResponse'
+        inputs:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: integer
+      required:
+      - snapshot
+      - items
+      - inputs
+    SnapshotResponse:
+      type: object
+      properties:
+        snapshotId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        valuationAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        planVersionNumber:
+          type:
+          - integer
+          - 'null'
+        totalValueKrw:
+          type:
+          - string
+          - 'null'
+        knownValueKrw:
+          type:
+          - string
+          - 'null'
+        calculationStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - COMPLETE
+          - INCOMPLETE
+          - ZERO_VALUE
+          - UNSUPPORTED
+          - null
+        freshness:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FRESH
+          - STALE
+          - MISSING
+          - null
+        priceSource:
+          type:
+          - string
+          - 'null'
+          enum:
+          - MOCK
+          - LIVE
+          - MIXED
+          - null
+        priceAsOfMin:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        priceAsOfMax:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        unknownAssetSlotIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        excludedAssetSlotIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        redactionReason:
+          type:
+          - string
+          - 'null'
+        redactedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - snapshotId
+      - valuationAt
+      - createdAt
+      - planVersionNumber
+      - totalValueKrw
+      - knownValueKrw
+      - calculationStatus
+      - freshness
+      - priceSource
+      - priceAsOfMin
+      - priceAsOfMax
+      - unknownAssetSlotIds
+      - excludedAssetSlotIds
+      - redactionReason
+      - redactedAt
+    StatusResponse:
+      type: object
+      properties:
+        priceSource:
+          type:
+          - string
+          - 'null'
+          enum:
+          - MOCK
+          - LIVE
+          - null
+        lastUpdatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        lastFailureAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        freshness:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FRESH
+          - STALE
+          - MISSING
+          - null
+        pastFxRateDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        refreshButtonCooldownSeconds:
+          type: integer
+      required:
+      - priceSource
+      - lastUpdatedAt
+      - lastFailureAt
+      - freshness
+      - pastFxRateDate
+      - refreshButtonCooldownSeconds
+    SummaryResponse:
+      type: object
+      properties:
+        totalValueKrw:
+          type:
+          - string
+          - 'null'
+        knownValueKrw:
+          type:
+          - string
+          - 'null'
+        calculationStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - COMPLETE
+          - INCOMPLETE
+          - ZERO_VALUE
+          - UNSUPPORTED
+          - null
+        freshness:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FRESH
+          - STALE
+          - MISSING
+          - null
+        priceSource:
+          type:
+          - string
+          - 'null'
+          enum:
+          - MOCK
+          - LIVE
+          - MIXED
+          - null
+        unknownAssetSlotIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - totalValueKrw
+      - knownValueKrw
+      - calculationStatus
+      - freshness
+      - priceSource
+      - unknownAssetSlotIds
+    TagResponse:
+      type: object
+      properties:
+        tagId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        reportCount:
+          type:
+          - integer
+          - 'null'
+        version:
+          type:
+          - integer
+          - 'null'
+      required:
+      - tagId
+      - name
+      - reportCount
+      - version
+    TargetRequest:
+      type: object
+      properties:
+        key:
+          type:
+          - string
+          - 'null'
+        targetWeightPct:
+          type:
+          - string
+          - 'null'
+        tolerancePp:
+          type:
+          - string
+          - 'null'
+    TargetResponse:
+      type: object
+      properties:
+        key:
+          type:
+          - string
+          - 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - SECURITY
+          - CASH
+          - null
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        label:
+          type:
+          - string
+          - 'null'
+        targetWeightPct:
+          type:
+          - string
+          - 'null'
+        tolerancePp:
+          type:
+          - string
+          - 'null'
+      required:
+      - key
+      - kind
+      - instrumentId
+      - symbol
+      - name
+      - currency
+      - label
+      - targetWeightPct
+      - tolerancePp
+    TokenRequest:
+      type: object
+      properties:
+        token:
+          type:
+          - string
+          - 'null'
+    TransactionRequest:
+      type: object
+      properties:
+        accountId:
+          type:
+          - string
+          - 'null'
+        entryType:
+          type:
+          - string
+          - 'null'
+        tradeDate:
+          type:
+          - string
+          - 'null'
+        instrumentId:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        unitPrice:
+          type:
+          - string
+          - 'null'
+        feeAmount:
+          type:
+          - string
+          - 'null'
+        taxAmount:
+          type:
+          - string
+          - 'null'
+        cashAmount:
+          type:
+          - string
+          - 'null'
+        affectsCash:
+          type:
+          - boolean
+          - 'null'
+        depositShortfall:
+          type:
+          - boolean
+          - 'null'
+        allocationReductions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReductionRequest'
+        portfolioId:
+          type:
+          - string
+          - 'null'
+        portfolioQuantity:
+          type:
+          - string
+          - 'null'
+        fixWholeAllocation:
+          type:
+          - boolean
+          - 'null'
+        adjustmentTarget:
+          type:
+          - string
+          - 'null'
+        note:
+          type:
+          - string
+          - 'null'
+    TransactionResponse:
+      type: object
+      properties:
+        entryId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        accountId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        revisionNo:
+          type: integer
+        deleted:
+          type: boolean
+        version:
+          type: integer
+        entryType:
+          type:
+          - string
+          - 'null'
+          enum:
+          - OPENING_POSITION
+          - BUY
+          - SELL
+          - CASH_IN
+          - CASH_OUT
+          - DIVIDEND
+          - FEE
+          - TAX
+          - ADJUSTMENT
+          - null
+        tradeDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        instrumentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        symbol:
+          type:
+          - string
+          - 'null'
+        instrumentName:
+          type:
+          - string
+          - 'null'
+        currency:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+        unitPrice:
+          type:
+          - string
+          - 'null'
+        feeAmount:
+          type:
+          - string
+          - 'null'
+        taxAmount:
+          type:
+          - string
+          - 'null'
+        cashAmount:
+          type:
+          - string
+          - 'null'
+        affectsCash:
+          type: boolean
+        adjustmentTarget:
+          type:
+          - string
+          - 'null'
+        note:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revisedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - entryId
+      - accountId
+      - revisionNo
+      - deleted
+      - version
+      - entryType
+      - tradeDate
+      - instrumentId
+      - symbol
+      - instrumentName
+      - currency
+      - quantity
+      - unitPrice
+      - feeAmount
+      - taxAmount
+      - cashAmount
+      - affectsCash
+      - adjustmentTarget
+      - note
+      - createdAt
+      - revisedAt
+    TransactionWriteResponse:
+      type: object
+      properties:
+        transaction:
+          anyOf:
+          - $ref: '#/components/schemas/TransactionResponse'
+          - type: 'null'
+        changedHoldings:
+          type: array
+          items:
+            $ref: '#/components/schemas/HoldingResponse'
+        recalculationJobId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      required:
+      - transaction
+      - changedHoldings
+      - recalculationJobId
+    ValuationResponse:
+      type: object
+      properties:
+        valuationAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        totalValueKrw:
+          type:
+          - string
+          - 'null'
+        knownValueKrw:
+          type:
+          - string
+          - 'null'
+        calculationStatus:
+          type:
+          - string
+          - 'null'
+          enum:
+          - COMPLETE
+          - INCOMPLETE
+          - ZERO_VALUE
+          - UNSUPPORTED
+          - null
+        freshness:
+          type:
+          - string
+          - 'null'
+          enum:
+          - FRESH
+          - STALE
+          - MISSING
+          - null
+        priceSource:
+          type:
+          - string
+          - 'null'
+          enum:
+          - MOCK
+          - LIVE
+          - MIXED
+          - null
+        priceAsOfMin:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        priceAsOfMax:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        unknownAssetSlotIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        excludedAssetSlotIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        outOfBandCount:
+          type: integer
+        snapshotId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        recalculationPending:
+          type: boolean
+        profitKrw:
+          type:
+          - string
+          - 'null'
+        returnPct:
+          type:
+          - string
+          - 'null'
+        returnExcludedCount:
+          type: integer
+      required:
+      - valuationAt
+      - totalValueKrw
+      - knownValueKrw
+      - calculationStatus
+      - freshness
+      - priceSource
+      - priceAsOfMin
+      - priceAsOfMax
+      - unknownAssetSlotIds
+      - excludedAssetSlotIds
+      - outOfBandCount
+      - snapshotId
+      - recalculationPending
+      - profitKrw
+      - returnPct
+      - returnExcludedCount
+    WithdrawalResponse:
+      type: object
+      properties:
+        withdrawalRequestId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          type:
+          - string
+          - 'null'
+        requestedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - withdrawalRequestId
+      - status
+      - requestedAt

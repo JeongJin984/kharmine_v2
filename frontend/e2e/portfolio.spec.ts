@@ -1,0 +1,123 @@
+import { expect, test } from "@playwright/test";
+import { buy, signUpAndLogIn } from "./helpers";
+
+// 거래 입력 → 포트폴리오 생성 → 배정 → 투자 논리 발행 → 리포트 뷰어 → 이탈 확인 → 추가 리포트 발행 (S06~S09, S15~S18).
+// 기준 fixture와 같은 구성: X 4,500,000 / Y 2,500,000 / Z 2,000,000 / 현금 1,000,000, 목표 40/30/20/10.
+test("allocate assets, publish a plan and see drift against targets, then publish a tagged report", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await signUpAndLogIn(page, request);
+
+  await page.getByRole("link", { name: "계좌", exact: true }).click();
+  await page.getByLabel("이름 (1~40자)").fill("E2E 계좌");
+  await page.getByRole("button", { name: "계좌 만들기" }).click();
+  await page.getByRole("link", { name: "E2E 계좌" }).click();
+  await page.getByLabel("유형").selectOption("CASH_IN");
+  await page.getByLabel("금액").fill("10000000");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "현금 (KRW)" })).toBeVisible();
+  await buy(page, "KHX", "가상종목 X", "90", "50000");
+  await buy(page, "KHY", "가상종목 Y", "50", "50000");
+  await buy(page, "KHZ", "가상종목 Z", "20", "100000");
+
+  // 포트폴리오 만들기.
+  await page.getByRole("link", { name: "포트폴리오", exact: true }).click();
+  await expect(page.getByText("아직 포트폴리오가 없습니다")).toBeVisible();
+  await page.getByLabel("이름").fill("E2E 장기 성장");
+  await page.getByRole("button", { name: "새 포트폴리오" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E 장기 성장" })).toBeVisible();
+  await expect(page.getByText("배정된 자산이 없습니다.")).toBeVisible();
+
+  // 슬롯 4개를 전량 배정한다.
+  await page.getByRole("link", { name: "배정", exact: true }).click();
+  await expect(page.getByText("여러 포트폴리오에 나눌 수 있습니다")).toBeVisible();
+  const available = page.getByRole("region", { name: "배정 가능한 슬롯" });
+  await expect(available.getByRole("checkbox")).toHaveCount(4);
+  for (const box of await available.getByRole("checkbox").all()) {
+    await box.check();
+  }
+  await page.getByRole("button", { name: "선택 슬롯 배정 (4)" }).click();
+  const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
+  await expect(mine.getByRole("button", { name: "해제" })).toHaveCount(4);
+
+  // 개요: 계획이 없으면 목표·이탈 없이 현재 비중만 나온다.
+  await page.getByRole("link", { name: "개요", exact: true }).click();
+  const summary = page.getByRole("region", { name: "평가 요약" });
+  await expect(summary.getByText("10,000,000원")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("row", { name: /가상종목 X/ })).toContainText("계획 없음");
+
+  // 투자 논리 리포트 작성: 합계가 100이 아니면 발행할 수 없다.
+  await page.getByRole("link", { name: "투자 논리·계획" }).click();
+  await page.getByLabel(/리포트 제목/).fill("E2E 투자 논리");
+  await page.getByRole("button", { name: "보유 항목 4개 추가" }).click();
+  await page.getByLabel("가상종목 X (KHX) 목표 비중").fill("40");
+  await page.getByLabel("가상종목 Y (KHY) 목표 비중").fill("30");
+  await page.getByLabel("가상종목 Z (KHZ) 목표 비중").fill("20");
+  await page.getByLabel("현금 (KRW) 목표 비중").fill("5");
+  await page.getByLabel(/본문/).fill(
+    "## 투자 목적\n\n장기 성장.\n\n<script>window.__e2e_xss = true</script>\n\n[나쁜 링크](javascript:window.__e2e_xss=true)\n\n## 핵심 가설\n\nX가 성장한다.\n",
+  );
+  await page.getByRole("button", { name: "발행" }).click();
+  await expect(page.getByRole("alert")).toContainText("합계는 100%");
+  await page.getByLabel("현금 (KRW) 목표 비중").fill("10");
+
+  // 미리보기는 저장하지 않고 이 브라우저에서만 그린다.
+  await page.getByRole("tab", { name: "리포트 미리보기" }).click();
+  await expect(page.getByText("초안 미리보기 — 발행되지 않음")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "목차" }).getByRole("link", { name: "핵심 가설" })).toBeVisible();
+  await page.getByRole("tab", { name: "편집" }).click();
+  await page.getByRole("button", { name: "발행" }).click();
+
+  // 발행하면 리포트 뷰어로 간다. 목표 표가 들어 있고, 본문의 스크립트·위험한 링크는 동작하지 않는다.
+  await expect(page.getByRole("heading", { level: 1, name: "E2E 투자 논리" })).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/plans\/1\/report$/);
+  const targets = page.getByRole("table", { name: "목표 비중" });
+  await expect(targets.getByRole("row", { name: /가상종목 X/ })).toContainText("40");
+  await expect(page.getByText("최초 계획 수립")).toBeVisible();
+  await expect(page.getByRole("link", { name: "나쁜 링크" })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __e2e_xss?: boolean }).__e2e_xss)).toBeUndefined();
+  expect(await page.locator("script").evaluateAll((scripts) => scripts.filter((s) => s.textContent?.includes("__e2e_xss")).length)).toBe(0);
+  await page.getByRole("navigation", { name: "목차" }).getByRole("link", { name: "핵심 가설" }).click();
+  await expect(page).toHaveURL(/#sec-2$/);
+
+  // 현재 평가: 현재 45/25/20/10, 이탈 +5/−5/0/0 %p, X·Y 허용 초과.
+  await page.getByRole("link", { name: "현재 평가 보기" }).click();
+  const rowX = page.getByRole("row", { name: /가상종목 X/ });
+  await expect(rowX).toContainText("+5%p", { timeout: 30_000 });
+  await expect(rowX).toContainText("허용 초과");
+  await expect(rowX).toContainText("4,500,000원");
+  await expect(page.getByRole("row", { name: /가상종목 Y/ })).toContainText("-5%p");
+  const rowZ = page.getByRole("row", { name: /가상종목 Z/ });
+  await expect(rowZ).toContainText("0%p");
+  await expect(rowZ).toContainText("범위 안");
+  await expect(page.getByRole("row", { name: /현금 \(KRW\)/ })).toContainText("범위 안");
+  await expect(summary.getByText("허용 초과 2 / 4 항목")).toBeVisible();
+  await expect(summary.getByText("모의 시세")).toBeVisible();
+
+  // 추가 리포트: 분석 템플릿 + 제안 태그.
+  await page.getByRole("link", { name: "+ 새 리포트" }).click();
+  await page.getByRole("button", { name: "#분석 태그 붙이기" }).click();
+  await page.getByRole("button", { name: "초안 만들기" }).click();
+  await page.getByLabel("제목 (발행 시 필수, 120자)").fill("E2E 분석 리포트");
+  await expect(page.getByLabel(/본문/)).toHaveValue(/## 요약/);
+  await page.getByRole("button", { name: "발행" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E 분석 리포트" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("r1", { exact: true })).toBeVisible();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+
+  // 리포트 목록: 맨 위 고정 투자 논리 + 방금 발행한 리포트. 태그로 거르면 주소에 남는다.
+  await page.getByRole("link", { name: "리포트 목록" }).click();
+  await expect(page.getByRole("region", { name: "투자 논리 리포트" })).toContainText("E2E 투자 논리");
+  const row = page.getByRole("row", { name: /E2E 분석 리포트/ });
+  await expect(row).toContainText("r1");
+  await row.getByRole("button", { name: "#분석" }).click();
+  await expect(page).toHaveURL(/\?tag=[0-9a-f-]{36}$/);
+  await expect(page.getByRole("row", { name: /E2E 분석 리포트/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("row", { name: /E2E 분석 리포트/ })).toBeVisible();
+
+  // 전체 리포트와 태그 관리.
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "리포트", exact: true }).click();
+  await expect(page.getByRole("row", { name: /E2E 분석 리포트/ })).toContainText("E2E 장기 성장");
+  await page.getByRole("link", { name: "태그 관리" }).click();
+  await expect(page.getByRole("row", { name: /#분석/ })).toContainText("1");
+});

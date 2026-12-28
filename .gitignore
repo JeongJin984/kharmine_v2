@@ -1,0 +1,25 @@
+# 비밀값
+.env
+.env.*
+!.env.example
+
+# backend
+backend/.gradle/
+backend/build/
+backend/*/build/
+backend/.kotlin/
+
+# frontend
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+*.tsbuildinfo
+
+# 도구
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

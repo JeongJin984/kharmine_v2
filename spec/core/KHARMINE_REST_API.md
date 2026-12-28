@@ -129,7 +129,7 @@
 | DELETE | `/me/sessions?scope=others` | 로그인 | 204 | 현재 세션 외 전부 종료 |
 | POST | `/me/withdrawal-requests` | 로그인, R, I | 202 | 탈퇴 요청. 라벨 중단, 삭제 작업 생성 |
 
-- 운영 MFA API는 P1에서 추가한다.
+- 운영자 MFA는 어드민 화면(`/admin/mfa`)에만 있다. REST API는 없다.
 
 ### 2.2 계좌·거래·자산·시세
 
@@ -140,21 +140,25 @@
 | GET | `/accounts/{accountId}` | `account:read:own` | 200 | 계좌 상세·보유·현금·마지막 입력일 |
 | PATCH | `/accounts/{accountId}` | `account:manage:own`, M | 200 | 이름·기관명·메모·기본값 변경, `{"status":"ARCHIVED"}` 보관, `{"status":"ACTIVE"}` 보관 해제(활성 20개 초과면 422 `ACCOUNT_LIMIT_EXCEEDED`) |
 | DELETE | `/accounts/{accountId}` | `account:manage:own`, R, M | 204 | 삭제(거래·배정 이력 포함, 재계산 요청) |
-| GET | `/transactions` | `transaction:read:own` | 200 | 최신 리비전 목록(keyset). 필터 accountId·instrumentId·entryType·기간 |
-| POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING` |
-| POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함) |
+| POST | `/account-imports/preview` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own` | 200 | 계좌 불러오기 1단계 `{broker, appKey, appSecret}`. 증권사 잔고를 한 번 읽어 보여 주고 저장하지 않는다. 키는 응답과 함께 버린다. 사용자당 분당 5회. `no-store` |
+| POST | `/account-imports` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own`, I | 201 | 계좌 불러오기 2단계 `{broker, name, holdings[{instrumentId, quantity, averageCost?}], cash[{currency, amount}]}`. 계좌 하나와 그 계좌 전체가 배정된 포트폴리오 하나를 원자적으로 만든다. 키는 받지 않는다 |
+| GET | `/transactions` | `transaction:read:own` | 200 | 최신 리비전 목록(keyset). 종목 거래는 symbol·instrumentName 포함. 필터 accountId·instrumentId·entryType·기간 |
+| POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션). 나눠 배정한 자산이 줄면 `allocationReductions: [{allocationId, quantity}]`로 어느 배정에서 줄일지 정하고, 줄인 뒤에도 배정 합계가 보유보다 많으면 422 `ALLOCATION_EXCEEDED`(정정·삭제도 같다). 매수·입금에 `portfolioId`를 주면 산 수량(입금액)을 그 포트폴리오의 몫에 더한다(한 트랜잭션). `portfolioQuantity`를 함께 주면 몫을 그 수량으로 맞춘다. 다른 포트폴리오에 전량 배정된 자산이면 409 `ALLOCATION_CONFLICT`이고, `fixWholeAllocation=true`면 그 배정을 사기 전 수량으로 고정하고 담는다 |
+| POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함). `tradeAmount` = 수량 × 단가, 현금이 모자라면 `cashShortfall`. 외화면 저장된 환율 `fxRate`·`fxRateAsOf`와 모자란 금액(입금이면 입금액)의 원화 `cashNeededKrw`. 나눠 배정한 자산이 줄면 `allocationImpacts`에 자산별 미배정 수량·배정 목록·더 줄여야 하는 수량 |
 | PATCH | `/transactions/{entryId}` | `transaction:write:own`, M | 200 | 정정(새 리비전) |
 | DELETE | `/transactions/{entryId}` | `transaction:write:own`, M | 204 | 삭제(삭제 리비전) |
 | GET | `/transactions/{entryId}/revisions` | `transaction:read:own` | 200 | 정정·삭제 이력 |
-| GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. `filteredSubtotal`과 `unfilteredSummary` 구분 |
+| GET | `/assets` | `account:read:own` | 200 | `view=ACCOUNT\|INSTRUMENT`, 필터 accountId·institutionLabel·market·currency·instrumentId·allocationStatus. 항목마다 `allocations`(quantity가 null이면 전량)·`unallocatedQuantity`·`allocationStatus`(ALLOCATED·PARTIAL·UNALLOCATED), 종목이면 `averageCost`(이동평균 단가)·`returnPct`(그 대비 수익률 %). `filteredSubtotal`과 `unfilteredSummary` 구분. 수량 0인 항목도 목록에 있고, 합계의 금액·상태·최신성에는 넣지 않는다 |
 | GET | `/asset-slots` | `account:read:own` | 200 | 배정 가능한 슬롯 목록 |
 | GET | `/instruments` | 로그인 | 200 | 종목 카탈로그 검색(시장·코드·이름) |
-| GET | `/market-data/status` | 로그인 | 200 | 시세 구분(MOCK/LIVE)·마지막 갱신 시각·최신성(제공자 이름·키 미포함) |
-| POST | `/market-data/refreshes` | 로그인 | 202 | 시세 갱신 요청 `{"scope":"DASHBOARD"\|"ASSETS"\|"ACCOUNT"\|"PORTFOLIO","targetId"?,"trigger":"PAGE_OPEN"\|"BUTTON"}`. 서버가 범위에서 종목을 정한다. 60초 안에 받은 종목은 건너뜀. 버튼은 사용자당 30초 1회(초과 429) |
+| GET | `/instruments/{instrumentId}/quote` | 로그인 | 200 | 종목의 저장된 마지막 가격·기준시각·최신성(받은 적 없으면 null·MISSING). 제공자를 부르지 않는다 |
+| GET | `/market-data/status` | 로그인 | 200 | 시세 구분(MOCK/LIVE)·마지막 갱신 시각·최신성, `pastFxRateDate`(내 외화 자산의 환율이 오늘 고시가 아니면 그 고시일, 아니면 null)(제공자 이름·키 미포함) |
+| POST | `/market-data/refreshes` | 로그인 | 202 | 시세 갱신 요청 `{"scope":"DASHBOARD"\|"ASSETS"\|"ACCOUNT"\|"PORTFOLIO"\|"INSTRUMENT","targetId"?,"trigger":"PAGE_OPEN"\|"BUTTON"}`. 서버가 범위에서 종목을 정한다. `INSTRUMENT`는 고른 종목 하나(보유하지 않아도 됨, 사용자당 분당 20회). 60초 안에 받은 종목은 건너뜀. 버튼은 사용자당 30초 1회(초과 429) |
 | GET | `/market-data/refreshes/{refreshId}` | 로그인 | 200 | 진행 상태 `QUEUED/RUNNING/DONE/PARTIAL/FAILED`, 갱신된 종목 수, 재계산 작업 ID. `refreshId` = PRICE_REFRESH `job_request` ID(본인 것만). 상태 매핑: QUEUED→QUEUED, RUNNING·STOP_REQUESTED→RUNNING, SUCCEEDED→DONE, PARTIAL_FAILED→PARTIAL, 그 밖→FAILED |
 | GET | `/me/jobs/{jobRequestId}` | 로그인 | 200 | 본인에게 귀속된 재계산 작업 상태 |
 
-- 시세 갱신은 위 `refreshes`로만 요청한다. GET 조회 API는 시세 제공자를 부르지 않는다(1.3). 사용자는 전역 스케줄 작업을 조회할 수 없다. 외부 계좌 연결·앱키 API는 없다(CORE 2 제외 범위).
+- 시세 갱신은 위 `refreshes`로만 요청한다. GET 조회 API는 시세 제공자를 부르지 않는다(1.3). 사용자는 전역 스케줄 작업을 조회할 수 없다.
+- **계좌 불러오기(CORE 6.1):** 요청 스레드에서 증권사를 부르는 유일한 API다. 키를 큐에 넣으면 DB에 저장되므로 worker에 넘기지 않는다. preview는 멱등키를 받지 않는다(키가 든 본문의 해시도 저장하지 않는다). 가져올 수 없는 종목은 `instrumentId=null`과 `unsupportedReason`(`CREDIT`·`NOT_A_STOCK`·`UNKNOWN_INSTRUMENT`·`FRACTIONAL_QUANTITY`), 해외 잔고를 읽지 못했으면 `overseasRead=false`. 꺼진 환경은 `501 PROVIDER_NOT_IMPLEMENTED`.
 - 거래 입력·정정·삭제 응답에는 변경된 보유 요약과 재계산 작업 ID를 넣는다.
 
 ### 2.3 포트폴리오
@@ -165,11 +169,11 @@
 |---|---|---|---|---|
 | POST | `/portfolios` | I | 201 | 생성. 버전 0의 빈 초안도 함께 생성, `ETag` 반환 |
 | GET | `/portfolios` | | 200 | 본인 목록 |
-| GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태 |
+| GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount` |
 | PATCH | `/portfolios/{portfolioId}` | M | 200 | 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요) |
 | GET | `/portfolios/{portfolioId}/allocations` | | 200 | 현재·과거 배정(`?active=true`) |
-| POST | `/portfolios/{portfolioId}/allocations` | I | 201 | 여러 슬롯 전량 배정(원자적). 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT` |
-| PATCH | `/allocations/{allocationId}` | M, I | 200 | `{"portfolioId": "…"}`로 본인 다른 포트폴리오로 이동. 양쪽 포트폴리오·슬롯 잠금 |
+| POST | `/portfolios/{portfolioId}/allocations` | I | 201 | 여러 슬롯 배정(원자적). `assetSlotIds`는 전량, `shares: [{assetSlotId, quantity}]`는 그 수량·금액만큼. 전량 배정이 있거나 이 포트폴리오에 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`, 미배정 수량보다 많으면 422 `ALLOCATION_EXCEEDED` |
+| PATCH | `/allocations/{allocationId}` | M, I | 200 | 하나만 지정: `{"portfolioId": "…"}` 본인 다른 포트폴리오로 이동(같은 자산의 일부 배정이 있으면 합침), `{"quantity": "30"}` 수량 변경, `{"whole": true}` 전량으로 변경 |
 | DELETE | `/allocations/{allocationId}` | M | 204 | 활성 배정 종료 |
 | GET | `/portfolios/{portfolioId}/plan-draft` | | 200 | 현재 초안(없으면 명시적 빈 상태), `ETag: "draft-vN"` |
 | PUT | `/portfolios/{portfolioId}/plan-draft` | M | 200 | 초안 전체 저장. 합계 100이 아니어도 저장 가능 |
@@ -227,7 +231,7 @@
 | POST | `/posts/{postId}/comments` | `comment:create`, I | 201 | 댓글 작성(대댓글은 `parentCommentId`, 1단계) |
 | PATCH | `/comments/{commentId}` | `comment:update:own`, M | 200 | 본인 댓글 수정 |
 | DELETE | `/comments/{commentId}` | `comment:delete:own` | 204 | 본인 댓글 삭제 |
-| POST | `/community-reports` | `community-report:create`, I | 201 | 신고(대상 유형·ID·사유 코드·설명). 동일 미처리 신고는 기존 리소스 반환. `/reports`는 포트폴리오 리포트 경로라 따로 둔다 |
+| POST | `/community-reports` | `community-report:create`, I | 201 / 200 | 신고(대상 유형·ID·사유 코드·설명). 동일 미처리 신고는 새로 만들지 않고 기존 리소스를 200으로 반환. `/reports`는 포트폴리오 리포트 경로라 따로 둔다 |
 | GET | `/me/blocks` | `block:manage:own` | 200 | 차단 목록 |
 | PUT | `/me/blocks/{publicProfileId}` | `block:manage:own` | 204 | 차단(멱등) |
 | DELETE | `/me/blocks/{publicProfileId}` | `block:manage:own` | 204 | 차단 해제 |
@@ -248,7 +252,8 @@
 | `CSRF_INVALID` | 403 | CSRF 검증 실패 |
 | `REAUTHENTICATION_REQUIRED` | 403 | 최근 재인증 필요 |
 | `RESOURCE_NOT_FOUND` | 404 | 없음 또는 접근할 수 없는 비공개 리소스 |
-| `ALLOCATION_CONFLICT` | 409 | 이미 배정된 슬롯 |
+| `ALLOCATION_CONFLICT` | 409 | 이미 배정된 슬롯(전량 배정이 있음, 같은 포트폴리오에 이미 있음) |
+| `ALLOCATION_EXCEEDED` | 422 | 배정 합계가 보유보다 많아짐. 배정이면 details `available`, 항상 모자란 수량 `shortfall` |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | 같은 멱등키로 다른 내용 요청 |
 | `JOB_ALREADY_RUNNING` | 409 | 충돌하는 작업 실행 중 |
 | `TAG_CONFLICT` | 409 | 같은 이름의 태그가 이미 있음 |
@@ -259,7 +264,9 @@
 | `UNSUPPORTED_ASSET_BASIS` | 422 | 미지원 평가 기준 |
 | `HISTORICAL_INPUT_UNAVAILABLE` | 422 | 과거 재계산 자료 부족 |
 | `NEGATIVE_HOLDING` | 422 | 결과 보유 수량이 음수 |
+| `NEGATIVE_CASH` | 422 | 현금을 0 아래로 더 줄임. details `shortfall`·`currency` |
 | `ACCOUNT_LIMIT_EXCEEDED` | 422 | 활성 계좌 20개 초과 |
+| `BROKER_CREDENTIALS_REJECTED` | 422 | 계좌 불러오기: 증권사가 키를 거부 |
 | `REPORT_INVALID` | 422 | 리포트 제목·요약·본문 길이 위반(발행 시 제목 필수) |
 | `REPORT_LIMIT_EXCEEDED` | 422 | 포트폴리오당 추가 리포트 100개 초과 |
 | `TAG_LIMIT_EXCEEDED` | 422 | 사용자당 태그 200개 또는 리포트당 태그 10개 초과 |
@@ -268,6 +275,7 @@
 | `REPORT_INTEGRITY_FAILED` | 500 | 저장된 리포트 파일의 해시 불일치 |
 | `PROVIDER_NOT_IMPLEMENTED` | 501 | 실연동 구현 없음 |
 | `REPORT_STORAGE_UNAVAILABLE` | 503 | 리포트 파일 저장소(S3) 일시 장애 |
+| `BROKER_UNAVAILABLE` | 503 | 계좌 불러오기: 증권사 응답 없음·읽을 수 없는 응답 |
 
 Admin 화면에서 쓰는 오류 코드는 `../admin/KHARMINE_WEB.md` 3장.
 

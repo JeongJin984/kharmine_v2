@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('스케줄 상세')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('배치', '스케줄 상세')}"></div>
+<main th:with="s=${detail.schedule}">
+    <h1 th:text="${s.name}">스케줄</h1>
+    <p class="lead"><a th:href="@{/admin/schedules}">‹ 스케줄 목록</a> · <span th:text="${@fmt.jobType(s.jobType)}">유형</span>
+        · 설정 버전 <span th:text="${s.configVersion}">1</span></p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <section class="panel">
+        <h2>설정</h2>
+        <form th:if="${permissions.contains('batch:configure')}" method="post" th:action="@{/admin/schedules/{id}(id=${s.id})}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="version" th:value="${s.version}">
+            <label class="check"><input type="checkbox" name="enabled" value="true" th:checked="${s.enabled}"> 사용</label>
+            <div class="grid-2">
+                <label for="time">실행 시각 (<span th:text="${s.timezone}">Asia/Seoul</span>, P0 고정)
+                    <input id="time" name="localRunTime" type="time" required th:value="${#temporals.format(s.localRunTime, 'HH:mm')}"></label>
+                <label for="attempts">최대 시도(최초 포함, <span th:text="${minAttempts} + '~' + ${maxAttempts}">1~5</span>)
+                    <input id="attempts" name="maxAttempts" type="number" required th:min="${minAttempts}" th:max="${maxAttempts}" th:value="${s.maxAttempts}"></label>
+            </div>
+            <label th:replace="~{admin/layout :: reason('schedule-reason')}"></label>
+            <p class="note">재인증이 필요합니다. 다시 켜면 꺼져 있던 동안의 회차는 되살리지 않습니다. 접속·응답 제한 시간은 서버 설정이라 여기서 바꿀 수 없습니다.</p>
+            <button type="submit">저장</button>
+        </form>
+        <table class="kv" th:unless="${permissions.contains('batch:configure')}">
+            <tr><th>사용</th><td th:text="${s.enabled} ? '켜짐' : '꺼짐'">켜짐</td></tr>
+            <tr><th>실행 시각</th><td th:text="${#temporals.format(s.localRunTime, 'HH:mm')} + ' ' + ${s.timezone}">23:59</td></tr>
+            <tr><th>최대 시도</th><td th:text="${s.maxAttempts}">3</td></tr>
+        </table>
+        <p class="note" th:unless="${permissions.contains('batch:configure')}">batch:configure 권한이 없어 읽기만 할 수 있습니다.</p>
+    </section>
+
+    <section class="panel">
+        <h2>변경 이력</h2>
+        <table>
+            <thead><tr><th>일시</th><th class="r">설정 버전</th><th>사용</th><th>시각</th><th>기본값</th><th>작업자</th><th>사유</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${detail.revisions}">
+                <td th:text="${@fmt.dt(r.createdAt)}">–</td><td class="r" th:text="${r.configVersion}">1</td>
+                <td th:text="${r.enabled} ? '켜짐' : '꺼짐'">켜짐</td>
+                <td th:text="${#temporals.format(r.localRunTime, 'HH:mm')}">23:59</td>
+                <td class="json" th:text="${r.parameterDefaults}">{}</td>
+                <td th:text="${r.actorNickname} ?: '시스템'">운영자</td><td class="prewrap" th:text="${r.reason}">사유</td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

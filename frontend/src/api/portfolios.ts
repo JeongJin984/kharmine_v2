@@ -1,0 +1,338 @@
+// 포트폴리오·배정·계획·점검·평가 이력 API (REST_API 2.3).
+// 금액·비중·이탈은 서버가 계산한 Decimal 문자열 그대로다. 프런트에서 계산하지 않는다.
+import { apiFetch, apiSend } from "./client";
+import type { CalculationStatus, Freshness, PriceSource } from "./ledger";
+
+export type PortfolioStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
+export type DriftState = "IN_BAND" | "OUT_OF_BAND" | "UNVERIFIED" | "NOT_CALCULABLE";
+export type ItemKind = "SECURITY" | "CASH";
+
+export interface PlanSummary {
+  versionNumber: number;
+  effectiveFrom: string;
+  title: string;
+  summary: string | null;
+  readingMinutes: number;
+  changeReason: string;
+  defaultTolerancePp: string;
+}
+
+export interface Valuation {
+  valuationAt: string;
+  totalValueKrw: string | null;
+  knownValueKrw: string | null;
+  calculationStatus: CalculationStatus;
+  freshness: Freshness;
+  priceSource: PriceSource | null;
+  priceAsOfMin: string | null;
+  priceAsOfMax: string | null;
+  unknownAssetSlotIds: string[];
+  excludedAssetSlotIds: string[];
+  outOfBandCount: number;
+  snapshotId: string | null;
+  /** 입력이 바뀌었는데 아직 새 평가가 저장되지 않았으면 true. */
+  recalculationPending: boolean;
+  /** 담은 단가 대비 손익(현재 환율로 환산). 계산할 수 없으면 null. */
+  profitKrw: string | null;
+  returnPct: string | null;
+  /** 담은 단가를 모르거나 지원하지 않아 수익률에서 뺀 종목 수. */
+  returnExcludedCount: number;
+}
+
+export interface Portfolio {
+  portfolioId: string;
+  name: string;
+  description: string | null;
+  baseCurrency: string;
+  status: PortfolioStatus;
+  createdAt: string;
+  version: number;
+  currentPlan: PlanSummary | null;
+  valuation: Valuation;
+}
+
+/** 목표·평가 항목 하나. 같은 종목은 계좌 구분 없이 합친 값이다. */
+export interface PortfolioItem {
+  key: string;
+  kind: ItemKind;
+  instrumentId: string | null;
+  symbol: string | null;
+  name: string | null;
+  market: string | null;
+  currency: string | null;
+  valueKrw: string | null;
+  targetWeightPct: string | null;
+  currentWeightPct: string | null;
+  driftPp: string | null;
+  tolerancePp: string | null;
+  driftState: DriftState;
+  /** 이 포트폴리오에 담은 단가(상장 통화). 현금이거나 모르면 null. */
+  averageCost: string | null;
+  returnPct: string | null;
+}
+
+export interface PortfolioHolding {
+  allocationId: string;
+  assetSlotId: string;
+  accountId: string;
+  key: string;
+  quantity: string;
+  price: string | null;
+  priceAsOf: string | null;
+  fxRate: string | null;
+  valueKrw: string | null;
+  calculationStatus: CalculationStatus;
+  freshness: Freshness;
+  excluded: boolean;
+}
+
+export interface PortfolioDetail {
+  portfolio: Portfolio;
+  items: PortfolioItem[];
+  holdings: PortfolioHolding[];
+  /** 계좌 필터로 일부 구성 자산만 보여 주는 중. 비중은 전체 기준이다. */
+  partialView: boolean;
+  draftVersion: number;
+}
+
+export interface Allocation {
+  allocationId: string;
+  portfolioId: string;
+  assetSlotId: string;
+  accountId: string;
+  accountName: string | null;
+  key: string;
+  kind: ItemKind;
+  instrumentId: string | null;
+  symbol: string | null;
+  name: string | null;
+  currency: string | null;
+  /** null이면 전량 배정. */
+  quantity: string | null;
+  validFrom: string;
+  validTo: string | null;
+  version: number;
+}
+
+export interface PlanTarget {
+  key: string;
+  kind: ItemKind;
+  instrumentId: string | null;
+  symbol: string | null;
+  name: string | null;
+  currency: string | null;
+  label: string;
+  targetWeightPct: string;
+  tolerancePp: string | null;
+}
+
+export interface PlanDraft {
+  version: number;
+  basePlanVersionNumber: number | null;
+  targets: PlanTarget[];
+  targetWeightSum: string;
+  defaultTolerancePp: string;
+  reportTitle: string | null;
+  reportSummary: string | null;
+  thesisMarkdown: string | null;
+  changeReason: string | null;
+  updatedAt: string;
+}
+
+export interface PlanDraftInput {
+  basePlanVersionNumber?: number | null;
+  targets: { key: string; targetWeightPct: string; tolerancePp?: string | null }[];
+  defaultTolerancePp: string;
+  reportTitle: string | null;
+  reportSummary: string | null;
+  thesisMarkdown: string;
+  changeReason: string | null;
+}
+
+export interface PlanDetail {
+  versionNumber: number;
+  effectiveFrom: string;
+  changeReason: string;
+  defaultTolerancePp: string;
+  reportTitle: string;
+  reportSummary: string | null;
+  thesisMarkdown: string;
+  targets: PlanTarget[];
+}
+
+export interface OutlineEntry {
+  level: number;
+  text: string;
+  anchor: string;
+}
+
+/** 투자 논리 리포트 뷰어용 읽기 모델. 시세·평가는 없다. */
+export interface ThesisReport {
+  portfolioId: string;
+  portfolioName: string;
+  versionNumber: number;
+  effectiveFrom: string;
+  changeReason: string;
+  title: string;
+  summary: string | null;
+  thesisMarkdown: string;
+  outline: OutlineEntry[];
+  targets: PlanTarget[];
+  readingMinutes: number;
+  previousVersionNumber: number | null;
+  nextVersionNumber: number | null;
+}
+
+export type ReviewDecision = "KEEP" | "REVISE" | "ABANDON";
+
+export interface Review {
+  reviewId: string;
+  portfolioId: string;
+  planVersionNumber: number;
+  reviewedAt: string;
+  decision: ReviewDecision;
+  supportingEvidenceMarkdown: string | null;
+  opposingEvidenceMarkdown: string | null;
+  nextCheckAt: string | null;
+  correctionOfReviewId: string | null;
+}
+
+export interface Snapshot {
+  snapshotId: string;
+  valuationAt: string;
+  createdAt: string;
+  planVersionNumber: number | null;
+  totalValueKrw: string | null;
+  knownValueKrw: string | null;
+  calculationStatus: CalculationStatus;
+  freshness: Freshness;
+  priceSource: PriceSource | null;
+  unknownAssetSlotIds: string[];
+  excludedAssetSlotIds: string[];
+  /** 금액을 비운 스냅샷이면 사유가 있다(계좌 삭제·탈퇴). */
+  redactionReason: "ACCOUNT_DELETED" | "USER_WITHDRAWN" | null;
+  redactedAt: string | null;
+}
+
+interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+function idempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+const MERGE_PATCH = "application/merge-patch+json";
+
+export async function listPortfolios(): Promise<Portfolio[]> {
+  return (await apiFetch<Page<Portfolio>>("/portfolios")).items;
+}
+
+export function createPortfolio(input: { name: string; description?: string }): Promise<Portfolio> {
+  return apiSend("POST", "/portfolios", input, { "Idempotency-Key": idempotencyKey() });
+}
+
+export function fetchPortfolio(portfolioId: string, accountId?: string): Promise<PortfolioDetail> {
+  return apiFetch(`/portfolios/${portfolioId}${accountId ? `?accountId=${encodeURIComponent(accountId)}` : ""}`);
+}
+
+export function updatePortfolio(
+  portfolio: Pick<Portfolio, "portfolioId" | "version">,
+  changes: { name?: string; description?: string },
+): Promise<Portfolio> {
+  return apiSend("PATCH", `/portfolios/${portfolio.portfolioId}`, changes, {
+    "Content-Type": MERGE_PATCH,
+    "If-Match": `"v${portfolio.version}"`,
+  });
+}
+
+/** 보관. 배정이 모두 끝나고 되돌릴 수 없다. */
+export function archivePortfolio(portfolio: Pick<Portfolio, "portfolioId" | "version">): Promise<Portfolio> {
+  return apiSend("PATCH", `/portfolios/${portfolio.portfolioId}`, { status: "ARCHIVED" }, {
+    "Content-Type": MERGE_PATCH,
+    "If-Match": `"v${portfolio.version}"`,
+    "Idempotency-Key": idempotencyKey(),
+  });
+}
+
+export async function listAllocations(portfolioId: string, activeOnly: boolean): Promise<Allocation[]> {
+  return (await apiFetch<Page<Allocation>>(`/portfolios/${portfolioId}/allocations?active=${activeOnly}`)).items;
+}
+
+/** quantity가 없으면 전량. */
+export async function allocateSlots(portfolioId: string, shares: { assetSlotId: string; quantity?: string }[]): Promise<Allocation[]> {
+  const page = await apiSend<Page<Allocation>>("POST", `/portfolios/${portfolioId}/allocations`, { shares }, {
+    "Idempotency-Key": idempotencyKey(),
+  });
+  return page.items;
+}
+
+/** 셋 중 하나: 다른 포트폴리오로 이동, 수량 변경, 전량으로 변경. */
+export function changeAllocation(
+  allocation: { allocationId: string; version: number },
+  change: { portfolioId: string } | { quantity: string } | { whole: true },
+): Promise<Allocation> {
+  return apiSend("PATCH", `/allocations/${allocation.allocationId}`, change, {
+    "Content-Type": MERGE_PATCH,
+    "If-Match": `"v${allocation.version}"`,
+    "Idempotency-Key": idempotencyKey(),
+  });
+}
+
+export function endAllocation(allocation: Pick<Allocation, "allocationId" | "version">): Promise<void> {
+  return apiSend("DELETE", `/allocations/${allocation.allocationId}`, undefined, {
+    "If-Match": `"v${allocation.version}"`,
+  });
+}
+
+export function fetchPlanDraft(portfolioId: string): Promise<PlanDraft> {
+  return apiFetch(`/portfolios/${portfolioId}/plan-draft`);
+}
+
+export function savePlanDraft(portfolioId: string, version: number, input: PlanDraftInput): Promise<PlanDraft> {
+  return apiSend("PUT", `/portfolios/${portfolioId}/plan-draft`, input, { "If-Match": `"draft-v${version}"` });
+}
+
+export function publishPlan(
+  portfolioId: string,
+  draftVersion: number,
+): Promise<{ planVersionId: string; versionNumber: number; effectiveFrom: string; recalculationRequestId: string | null }> {
+  return apiSend("POST", `/portfolios/${portfolioId}/plans`, undefined, {
+    "If-Match": `"draft-v${draftVersion}"`,
+    "Idempotency-Key": idempotencyKey(),
+  });
+}
+
+export async function listPlans(portfolioId: string): Promise<PlanSummary[]> {
+  return (await apiFetch<Page<PlanSummary>>(`/portfolios/${portfolioId}/plans`)).items;
+}
+
+export function fetchPlan(portfolioId: string, versionNumber: number): Promise<PlanDetail> {
+  return apiFetch(`/portfolios/${portfolioId}/plans/${versionNumber}`);
+}
+
+export function fetchThesisReport(portfolioId: string, versionNumber: number): Promise<ThesisReport> {
+  return apiFetch(`/portfolios/${portfolioId}/plans/${versionNumber}/report`);
+}
+
+export async function listReviews(portfolioId: string): Promise<Review[]> {
+  return (await apiFetch<Page<Review>>(`/portfolios/${portfolioId}/reviews`)).items;
+}
+
+export function addReview(
+  portfolioId: string,
+  input: {
+    decision: ReviewDecision;
+    supportingEvidenceMarkdown?: string;
+    opposingEvidenceMarkdown?: string;
+    nextCheckAt?: string | null;
+    correctionOfReviewId?: string | null;
+  },
+): Promise<Review> {
+  return apiSend("POST", `/portfolios/${portfolioId}/reviews`, input, { "Idempotency-Key": idempotencyKey() });
+}
+
+export async function listSnapshots(portfolioId: string): Promise<Snapshot[]> {
+  return (await apiFetch<Page<Snapshot>>(`/portfolios/${portfolioId}/snapshots`)).items;
+}

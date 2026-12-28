@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('비밀번호 확인')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<main class="narrow">
+    <h1>비밀번호 확인</h1>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <p>계속하려면 비밀번호를 다시 입력해 주세요. 확인은 5분 동안 유효합니다.</p>
+    <p class="error" role="alert" th:if="${errorMessage}">
+        <span th:text="${errorMessage}">오류</span>
+        <small th:text="${errorCode}">CODE</small>
+    </p>
+    <form th:action="@{/admin/reauthenticate}" method="post" class="stack">
+        <input type="hidden" name="returnTo" th:value="${returnTo}">
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">확인</button>
+    </form>
+</main>
+</body>
+</html>

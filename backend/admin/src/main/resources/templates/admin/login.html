@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('로그인')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(false)}"></header>
+<main class="narrow">
+    <h1>운영자 로그인</h1>
+    <p class="error" role="alert" th:if="${errorMessage}">
+        <span th:text="${errorMessage}">오류</span>
+        <small th:text="${errorCode}">CODE</small>
+    </p>
+    <form th:action="@{/admin/login}" method="post" class="stack">
+        <label for="email">이메일</label>
+        <input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">로그인</button>
+    </form>
+</main>
+</body>
+</html>

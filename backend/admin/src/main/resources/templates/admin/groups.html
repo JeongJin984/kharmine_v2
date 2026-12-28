@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('그룹')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('권한', '그룹')}"></div>
+<main>
+    <h1>그룹</h1>
+    <p class="lead">사용자의 권한 = 소속 그룹에 붙은 역할 권한의 합집합입니다. 사용자에게 역할을 직접 주는 경로는 없습니다.
+        모든 변경은 재인증·사유가 필요합니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <p><a th:href="@{/admin/groups/new}">+ 그룹 만들기</a> · <a th:href="@{/admin/roles}">역할 보기</a></p>
+    <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">그룹 목록</caption>
+            <thead><tr><th>그룹</th><th>이름</th><th>역할</th><th class="r">멤버</th><th>비고</th></tr></thead>
+            <tbody>
+            <tr th:each="g : ${groups}">
+                <td><a th:href="@{/admin/groups/{id}(id=${g.id})}" th:text="${g.code}">GROUP</a></td>
+                <td th:text="${g.name}">이름</td>
+                <td th:text="${#strings.listJoin(g.roleCodes, ', ')}">USER</td>
+                <td class="r" th:text="${#numbers.formatInteger(g.memberCount, 1, 'COMMA')}">0</td>
+                <td th:text="${g.code == 'GROUP_MEMBERS'} ? '기본 · 수정 불가' : (${g.builtIn} ? '기본' : '사용자 정의')">기본</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</div>
+</div>
+</body>
+</html>

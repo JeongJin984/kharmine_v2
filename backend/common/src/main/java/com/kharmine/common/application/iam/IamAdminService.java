@@ -1,6 +1,7 @@
 package com.kharmine.common.application.iam;
 
 import com.kharmine.common.application.iam.IamStore.GroupRef;
+import com.kharmine.common.application.identity.MfaStore;
 import com.kharmine.common.application.identity.SessionStore;
 import com.kharmine.common.application.identity.SessionStore.SessionActivity;
 import com.kharmine.common.application.identity.UserAccountStore;
@@ -29,14 +30,17 @@ public class IamAdminService {
     private final IamStore iam;
     private final UserAccountStore users;
     private final SessionStore sessions;
+    private final MfaStore mfa;
     private final AuditLog audit;
     private final Clock clock;
 
     public IamAdminService(
-            IamStore iam, UserAccountStore users, SessionStore sessions, AuditLog audit, Clock clock) {
+            IamStore iam, UserAccountStore users, SessionStore sessions, MfaStore mfa, AuditLog audit,
+            Clock clock) {
         this.iam = iam;
         this.users = users;
         this.sessions = sessions;
+        this.mfa = mfa;
         this.audit = audit;
         this.clock = clock;
     }
@@ -121,6 +125,24 @@ public class IamAdminService {
         audit.success(actorId, "USER_UNSUSPEND", "USER", userId.toString(), why, requestId,
                 Map.of("accountStatus", AccountStatus.SUSPENDED.name()),
                 Map.of("accountStatus", AccountStatus.ACTIVE.name()));
+    }
+
+    /** 휴대폰과 복구 코드를 모두 잃은 운영자의 2단계 인증을 지운다. 그 운영자는 다음 로그인에서 새로 등록한다 (ADR 0018). */
+    @Transactional
+    public void resetMfa(UUID actorId, UUID userId, String reason, String requestId) {
+        iam.lockGuard();
+        String why = requireReason(reason);
+        requirePermission(actorId, Permissions.IAM_MANAGE);
+        if (actorId.equals(userId)) {
+            throw new DomainException(ErrorCode.FORBIDDEN, "본인의 2단계 인증은 초기화할 수 없습니다. 다시 등록해 주세요.");
+        }
+        requireExistingUser(userId);
+        if (!mfa.delete(userId)) {
+            throw new DomainException(ErrorCode.INVALID_REQUEST, "2단계 인증이 등록되지 않은 사용자입니다.");
+        }
+        sessions.terminateAllOfUser(userId, null);
+        audit.success(actorId, "MFA_RESET", "USER", userId.toString(), why, requestId,
+                Map.of("mfaEnrolled", true), Map.of("mfaEnrolled", false));
     }
 
     @Transactional

@@ -20,9 +20,6 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
 
     static final Set<String> ENVIRONMENTS = Set.of("local", "test", "prod");
 
-    /** 관리자 MFA는 P1이다(admin SPEC A1). 구현하면 이 상수를 지우고 실제 설정 검사로 바꾼다. */
-    private static final boolean ADMIN_MFA_IMPLEMENTED = false;
-
     private static final int MIN_SECRET_LENGTH = 16;
     private static final Set<String> DEFAULT_SECRETS = Set.of(
             "admin", "administrator", "password", "changeme", "change-me", "secret", "root", "test", "kharmine",
@@ -61,8 +58,8 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
                 || "MOCK".equals(env.getProperty("MARKET_DATA_MODE", ""))) {
             problems.add("MOCK_MARKET_DATA");
         }
-        if (!ADMIN_MFA_IMPLEMENTED) {
-            problems.add("ADMIN_MFA_NOT_IMPLEMENTED");
+        if (!"true".equals(env.getProperty("ADMIN_MFA_REQUIRED"))) {
+            problems.add("ADMIN_MFA_NOT_REQUIRED");
         }
         String dbPassword = env.getProperty("spring.datasource.password", "");
         if (dbPassword.length() < MIN_SECRET_LENGTH || DEFAULT_SECRETS.contains(dbPassword.toLowerCase(Locale.ROOT))
@@ -75,6 +72,7 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
         // 키는 값이 아니라 비밀 저장소 참조로만, S3는 IAM 역할로만 받는다.
         if (present(env, "MARKET_DATA_APP_KEY") || present(env, "MARKET_DATA_APP_SECRET")
                 || present(env, "LS_SEC_APP_KEY") || present(env, "LS_SEC_APP_SECRET")
+                || present(env, "ADMIN_MFA_SECRET_KEY")
                 || present(env, "AWS_SECRET_ACCESS_KEY")) {
             problems.add("PLAINTEXT_KEY_CONFIGURED");
         }

@@ -168,7 +168,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
 |---|---|---|---|---|
 | 필수 AT 전체(01~80, 어드민 포함) | IMPLEMENTED_MOCK | – | AT마다 이름이 붙은 테스트가 있다. 결과는 `docs/test-results.md` | 시세는 모의 값이다 |
-| AT-57 운영 시작 차단 | IMPLEMENTED | `application/ops/ProductionReadinessGuard.java` | `ProductionReadinessGuardTest`, 컨테이너를 `APP_ENV=prod`로 실행해 거부 확인 | MFA가 없어 P0 코드는 prod로 뜨지 않는다(의도한 동작) |
+| AT-57 운영 시작 차단 | IMPLEMENTED | `application/ops/ProductionReadinessGuard.java` | `ProductionReadinessGuardTest`, 컨테이너를 `APP_ENV=prod`로 실행해 거부 확인 | MFA가 꺼져 있으면 prod로 뜨지 않는다 |
 | AT-59 누출 스캔 | IMPLEMENTED | `core/.../LeakScanIT.java`, `scripts/scan.sh` | `LeakScanIT`, git 이력 검사 0건 | – |
 | 매일 정리 작업(HOUSEKEEPING) | IMPLEMENTED | `HousekeepingService.java`, Flyway V0075·V0076 | `WorkerMaintenanceIT` | – |
 | 의존성·비밀값 검사 | IMPLEMENTED | `scripts/scan.sh`, `scripts/verify.sh` | 0건, 나쁜 입력을 잡는지 대조 확인 | OS 이미지에 수정본 없는 취약점이 남아 있다(`docs/dependencies.md`). 라이선스 검토는 안 함(GATE-12) |
@@ -191,7 +191,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | 06 현금·기업행사 입력 규칙 | BLOCKED_EXTERNAL | 규칙 승인. 기업행사 자동 처리는 없다 |
 | 07 거래 정정·이력 보존 | BLOCKED_EXTERNAL | 리비전 보존은 구현됨. 보존 기간 승인 |
 | 08 개인정보 보유·삭제 | BLOCKED_EXTERNAL | 탈퇴 삭제는 구현됨(ADR 0015). 보유 기간·백업 처리 승인 |
-| 09 관리자 MFA·비밀값 | BLOCKED_EXTERNAL | MFA는 P1. 운영 비밀 저장소 결정 |
+| 09 관리자 MFA·비밀값 | BLOCKED_EXTERNAL | MFA는 구현됨(ADR 0018). 운영 비밀 저장소 결정 |
 | 10 백업·장애 책임 | BLOCKED_EXTERNAL | 백업 방식·담당 결정, 복구 연습 |
 | 11 커뮤니티 신고·사칭·라벨 오인 | BLOCKED_EXTERNAL | 신고·숨김은 구현됨. 운영 기준 승인 |
 | 12 의존성·취약점·라이선스 | BLOCKED_EXTERNAL | 앱 의존성 취약점 0건. OS 이미지와 라이선스 검토 |
@@ -216,7 +216,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 - ADR 0012: M4 결정 중 신고 사유 코드 목록, 라벨 유효 기간 36시간, 원장·계좌 변경 시 다시 계산될 때까지 라벨 숨김, 커뮤니티 제한·남의 글 수정의 오류 코드(`FORBIDDEN` + reason), 신고·차단 횟수 제한 값, 정렬은 최신순만, 차단한 사용자 글의 직접 열람 응답.
 - ADR 0014: M5 결정 중 재인증 뒤 재제출, 사용자 검색 방식, 기본 그룹 규칙, 수동 실행 최대 시도 3 고정, 중지 결과 처리, 시세 설정 폼 경로, 관찰 지표 내보내기 보류.
 - ADR 0015: 탈퇴 삭제 범위의 세부(범위 자체는 확정)와 운영 시작 검사 목록.
-- ADR 0017: 실제 가격·환율의 기준시각, 나스닥을 켜는 조건.
+- ADR 0017: 환율의 기준시각, 나스닥을 켜는 조건.
 - ADR 0016: 거래 응답에 종목 이름 추가, 동시 로그인 제한 값, 화면 열기 합치기의 해석.
 
 ## 이후 마일스톤
@@ -231,4 +231,4 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M7 한도·부분 실패 처리 | IMPLEMENTED | `LsSecClient.java`, `PriceFetcher.java` | `LsSecMarketDataAdapterTest`, `PriceFetcherRetryTest` | 실제 한도 초과 응답은 미확인 |
 | M7 휴장 처리 | IN_PROGRESS | ADR 0017-3·4 | 환율 기준시각만 테스트 | 시장 달력 없음. 휴장일 응답은 실제 키로 확인 |
 | M7 백업 복구 검증 | IN_PROGRESS | `scripts/backup/verify-restore.sh` | 데모 데이터로 통과 | 운영 크기·S3 본문·RPO/RTO(GATE-10) |
-| M7 관리자 MFA | NOT_STARTED | – | – | 스펙에 방식·복구 규칙이 없다. jay 결정 필요 |
+| M7 관리자 MFA | IMPLEMENTED | `AdminMfaService.java`, `admin/security/AdminMfa*.java`, `AdminMfaController.java`, V0079·V0080, ADR 0018 | `AdminMfaIT`, `TotpTest`, `AesGcmMfaSecretCipherTest`, `QrCodeTest` | 운영 키를 둘 비밀 저장소 결정(GATE-09) |

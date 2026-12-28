@@ -25,6 +25,7 @@
             <span class="countdown" th:text="${operator.reauthenticationSecondsLeft / 60} + '분'">4분</span></span>
         <a class="top-reauth" th:unless="${operator.reauthenticationSecondsLeft > 0}"
            th:href="@{/admin/reauthenticate(returnTo=${currentPath})}">비밀번호 다시 확인</a>
+        <a class="top-reauth" th:if="${mfaRequired}" th:href="@{/admin/mfa}">2단계 인증</a>
     </th:block>
     <form th:if="${signedIn}" th:action="@{/admin/logout}" method="post" class="inline">
         <button type="submit">로그아웃</button>

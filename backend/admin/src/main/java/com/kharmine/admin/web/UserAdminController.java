@@ -8,6 +8,7 @@ import com.kharmine.admin.web.support.ReturnPaths;
 import com.kharmine.common.application.admin.AdminDirectory;
 import com.kharmine.common.application.community.CommunityModerationService;
 import com.kharmine.common.application.iam.IamAdminService;
+import com.kharmine.common.application.identity.MfaStore;
 import com.kharmine.common.domain.identity.AccountStatus;
 import com.kharmine.common.security.AuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,13 +32,16 @@ class UserAdminController {
     private final AdminDirectory directory;
     private final IamAdminService iamAdmin;
     private final CommunityModerationService moderation;
+    private final MfaStore mfa;
     private final AdminForms forms;
 
     UserAdminController(
-            AdminDirectory directory, IamAdminService iamAdmin, CommunityModerationService moderation, AdminForms forms) {
+            AdminDirectory directory, IamAdminService iamAdmin, CommunityModerationService moderation, MfaStore mfa,
+            AdminForms forms) {
         this.directory = directory;
         this.iamAdmin = iamAdmin;
         this.moderation = moderation;
+        this.mfa = mfa;
         this.forms = forms;
     }
 
@@ -60,6 +64,7 @@ class UserAdminController {
     String detail(@PathVariable String userId, Model model) {
         UUID id = AdminIds.parse(userId);
         model.addAttribute("detail", directory.user(id).orElseThrow(AdminIds::notFound));
+        model.addAttribute("mfaEnrolled", mfa.isEnrolled(id));
         return "admin/user";
     }
 
@@ -94,6 +99,23 @@ class UserAdminController {
             iamAdmin.unsuspendUser(user.userId(), id, reason, AdminForms.requestId(request));
             return page;
         });
+    }
+
+    @PostMapping("/admin/users/{userId}/mfa-reset")
+    String resetMfa(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable String userId,
+            @RequestParam(required = false) String reason,
+            @RequestParam(name = AdminForms.TOKEN_FIELD, required = false) String token,
+            HttpServletRequest request,
+            RedirectAttributes flash) {
+        UUID id = AdminIds.parse(userId);
+        String page = "/admin/users/" + id;
+        return forms.submit(user, request, token,
+                Submission.reauthenticated(page, "2단계 인증을 초기화했습니다. 기존 세션은 끊겼습니다."), flash, () -> {
+                    iamAdmin.resetMfa(user.userId(), id, reason, AdminForms.requestId(request));
+                    return page;
+                });
     }
 
     @PostMapping("/admin/users/{userId}/community-restriction")

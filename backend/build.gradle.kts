@@ -8,6 +8,7 @@ plugins {
 // Boot BOM이 관리하지 않는 의존성만 여기서 고정한다 (docs/dependencies.md).
 extra["archunitVersion"] = "1.5.1"
 extra["bouncyCastleVersion"] = "1.87"
+extra["zxingVersion"] = "3.5.4"
 extra["awsSdkVersion"] = "2.61.5"
 
 allprojects {

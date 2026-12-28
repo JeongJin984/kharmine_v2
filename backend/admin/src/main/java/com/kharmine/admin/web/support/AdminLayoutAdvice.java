@@ -1,5 +1,6 @@
 package com.kharmine.admin.web.support;
 
+import com.kharmine.admin.security.AdminMfaPolicy;
 import com.kharmine.common.application.identity.AccountService;
 import com.kharmine.common.domain.iam.Permissions;
 import com.kharmine.common.security.AuthenticatedUser;
@@ -61,10 +62,12 @@ public class AdminLayoutAdvice {
     }
 
     private final AccountService accounts;
+    private final AdminMfaPolicy mfa;
     private final Clock clock;
 
-    AdminLayoutAdvice(AccountService accounts, Clock clock) {
+    AdminLayoutAdvice(AccountService accounts, AdminMfaPolicy mfa, Clock clock) {
         this.accounts = accounts;
+        this.mfa = mfa;
         this.clock = clock;
     }
 
@@ -82,6 +85,7 @@ public class AdminLayoutAdvice {
                 .collect(java.util.stream.Collectors.toSet());
         model.addAttribute("menu", visibleMenu(permissions, request.getRequestURI()));
         model.addAttribute("permissions", permissions);
+        model.addAttribute("mfaRequired", mfa.required());
         var profile = accounts.profile(user.userId());
         model.addAttribute("operator", new Operator(
                 profile.account().nickname(), roleSummary(permissions), reauthenticationSecondsLeft(request)));

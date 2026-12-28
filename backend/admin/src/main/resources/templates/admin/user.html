@@ -93,6 +93,17 @@
                 이 상태(<span th:text="${u.status.name()}">상태</span>)에서는 정지·해제를 할 수 없습니다.</p>
         </section>
 
+        <section class="panel" th:if="${mfaEnrolled and permissions.contains('iam:manage')}">
+            <h2>2단계 인증 초기화</h2>
+            <form method="post" th:action="@{/admin/users/{id}/mfa-reset(id=${u.id})}"
+                  data-confirm="이 운영자의 2단계 인증을 초기화할까요? 기존 세션이 모두 끊깁니다.">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('mfa-reset-reason')}"></label>
+                <p class="note">재인증이 필요합니다. 휴대폰과 복구 코드를 모두 잃은 운영자에게만 쓰고, 본인이 맞는지 먼저 확인하세요.</p>
+                <button type="submit" class="danger">초기화</button>
+            </form>
+        </section>
+
         <section class="panel" th:if="${permissions.contains('community:moderate')}">
             <h2>커뮤니티 제한</h2>
             <p class="note">기간 동안 글·댓글 쓰기만 막습니다. 읽기와 자산 기능은 그대로입니다.</p>

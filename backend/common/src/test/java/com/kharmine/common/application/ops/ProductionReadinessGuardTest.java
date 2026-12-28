@@ -10,16 +10,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.mock.env.MockEnvironment;
 
-/** AT-57 운영에서 MOCK 시세·기본 비밀·MFA 미구현 차단. */
+/** AT-57 운영에서 MOCK 시세·기본 비밀·MFA 꺼짐 차단. */
 class ProductionReadinessGuardTest {
 
     private static final String SECRET = "k3Zp-9vQx7-Lm2wT8r";
 
-    /** MFA(코드에 없음)만 빼고 모두 갖춘 운영 설정. */
+    /** 모두 갖춘 운영 설정. */
     private static MockEnvironment production() {
         return new MockEnvironment()
                 .withProperty("APP_ENV", "prod")
                 .withProperty("MARKET_DATA_PROVIDER", "LS_SEC")
+                .withProperty("ADMIN_MFA_REQUIRED", "true")
                 .withProperty("spring.datasource.username", "app")
                 .withProperty("spring.datasource.password", SECRET)
                 .withProperty("server.servlet.session.cookie.secure", "true")
@@ -28,9 +29,13 @@ class ProductionReadinessGuardTest {
     }
 
     @Test
-    @DisplayName("AT-57 다른 설정이 모두 맞아도 관리자 MFA가 없으면 운영으로 뜨지 않는다")
-    void at57_blocksWhileAdminMfaIsMissing() {
-        assertThat(ProductionReadinessGuard.problems(production())).containsExactly("ADMIN_MFA_NOT_IMPLEMENTED");
+    @DisplayName("AT-57 설정이 모두 맞으면 통과하고, 관리자 MFA 설정이 없으면 운영으로 뜨지 않는다")
+    void at57_blocksWhileAdminMfaIsNotRequired() {
+        assertThat(ProductionReadinessGuard.problems(production())).isEmpty();
+        for (String off : new String[] {"false", "", "yes"}) {
+            assertThat(ProductionReadinessGuard.problems(production().withProperty("ADMIN_MFA_REQUIRED", off)))
+                    .containsExactly("ADMIN_MFA_NOT_REQUIRED");
+        }
     }
 
     @ParameterizedTest(name = "AT-57 {0}={1} → {2}")
@@ -44,6 +49,7 @@ class ProductionReadinessGuardTest {
         "BOOTSTRAP_ADMIN_PASSWORD, something, DEVELOPMENT_ACCOUNT_CONFIGURED",
         "MARKET_DATA_APP_KEY, raw-key, PLAINTEXT_KEY_CONFIGURED",
         "MARKET_DATA_APP_SECRET, raw-secret, PLAINTEXT_KEY_CONFIGURED",
+        "ADMIN_MFA_SECRET_KEY, raw-key, PLAINTEXT_KEY_CONFIGURED",
         "AWS_SECRET_ACCESS_KEY, static-key, PLAINTEXT_KEY_CONFIGURED",
         "REPORT_STORAGE_ENDPOINT, http://objectstore:8333, LOCAL_REPORT_STORAGE_ENDPOINT",
         "server.servlet.session.cookie.secure, false, INSECURE_SESSION_COOKIE",

@@ -19,6 +19,8 @@ x-backend-env: &backend-env
   # 시세 제공자(MOCK 또는 LS_SEC). 키는 worker에만, 비밀 파일로 준다.
   MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-MOCK}
   BATCH_SCHEDULER_ENABLED: ${BATCH_SCHEDULER_ENABLED:-true}
+  # 운영자 2단계 인증. 로컬은 선택, 운영은 필수(ADR 0018).
+  ADMIN_MFA_REQUIRED: ${ADMIN_MFA_REQUIRED:-false}
 
 # 리포트 본문 저장소(S3 호환, ADR 0002). api·worker·seed만 받는다. admin에는 주지 않는다(ARCH 5.1).
 # 로컬 키는 dev-init.sh가 무작위로 만든 값이고, 운영에서는 IAM 역할을 쓴다.
@@ -137,6 +139,9 @@ services:
     environment:
       <<: *backend-env
       METRICS_PORT: *metrics-port
+      ADMIN_MFA_KEY_REF: file:/run/secrets/admin_mfa_key
+    secrets:
+      - admin_mfa_key
     ports:
       - "127.0.0.1:${ADMIN_HOST_PORT:-8081}:8081"
     depends_on:
@@ -209,6 +214,9 @@ secrets:
     environment: LS_SEC_APP_KEY
   market_data_app_secret:
     environment: LS_SEC_APP_SECRET
+  # admin 컨테이너에만 연결한다.
+  admin_mfa_key:
+    environment: ADMIN_MFA_SECRET_KEY
 
 volumes:
   mysql-data:

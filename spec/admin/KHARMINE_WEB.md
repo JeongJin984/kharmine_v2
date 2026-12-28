@@ -25,6 +25,11 @@
 | GET | `/admin` | admin:access | 운영 현황(보유 권한별 카드만) |
 | GET | `/admin/reauthenticate?returnTo=…` | admin:access | 비밀번호 재확인 폼(`returnTo`는 `/admin/` 아래 상대 경로만) |
 | POST | `/admin/reauthenticate` | admin:access | 재인증 후 `returnTo`로 리다이렉트(5분 유효) |
+| GET | `/admin/mfa` | admin:access | MFA 코드 입력 폼. 이미 확인했으면 남은 복구 코드 수와 다시 등록 링크. MFA가 꺼져 있으면 404 |
+| POST | `/admin/mfa` | admin:access | 6자리 코드 또는 복구 코드 확인 |
+| GET | `/admin/mfa/setup` | admin:access, R | 등록 폼(QR 코드·직접 입력 키). 등록된 사용자는 코드를 확인한 세션만 |
+| POST | `/admin/mfa/setup` | admin:access, R | 등록하고 복구 코드를 한 번 보여 준다(PRG 예외, ADR 0018) |
+| POST | `/admin/users/{userId}/mfa-reset` | iam:manage, R, 사유 | 다른 운영자의 MFA 초기화, 세션 종료 |
 
 ### 2.2 그룹·역할·권한
 

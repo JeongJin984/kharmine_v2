@@ -129,7 +129,7 @@
 | DELETE | `/me/sessions?scope=others` | 로그인 | 204 | 현재 세션 외 전부 종료 |
 | POST | `/me/withdrawal-requests` | 로그인, R, I | 202 | 탈퇴 요청. 라벨 중단, 삭제 작업 생성 |
 
-- 운영 MFA API는 P1에서 추가한다.
+- 운영자 MFA는 어드민 화면(`/admin/mfa`)에만 있다. REST API는 없다.
 
 ### 2.2 계좌·거래·자산·시세
 

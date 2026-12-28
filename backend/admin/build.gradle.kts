@@ -12,6 +12,9 @@ dependencies {
     // 실행 기록 화면이 단계별 결과를 JobRepository로 읽는다(admin ARCH 1장). admin은 Job을 정의·실행하지 않는다.
     implementation("org.springframework.boot:spring-boot-starter-batch-jdbc")
 
+    // 2단계 인증 등록용 QR 코드. Boot BOM 밖이라 버전을 고정한다 (docs/dependencies.md).
+    implementation("com.google.zxing:core:${rootProject.extra["zxingVersion"]}")
+
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.springframework.boot:spring-boot-starter-test")

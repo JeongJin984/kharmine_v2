@@ -19,6 +19,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
@@ -54,6 +55,7 @@ public class AdminSecurityConfiguration {
             SecurityContextRepository contexts,
             AccountService accounts,
             SessionService sessions,
+            AdminMfaPolicy mfa,
             Clock clock)
             throws Exception {
         http.securityContext(context -> context.securityContextRepository(contexts))
@@ -64,37 +66,44 @@ public class AdminSecurityConfiguration {
                         .requestMatchers("/admin/login", "/admin/assets/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/admin/logout").authenticated()
 
+                        // 2단계 인증 전에 열 수 있는 화면은 이 셋뿐이다. 나머지는 admin(...)이 인증 여부까지 본다.
+                        .requestMatchers("/admin/mfa", "/admin/mfa/setup", "/admin/reauthenticate")
+                        .access((authentication, context) -> new AuthorizationDecision(
+                                isGranted(authentication.get(), Permissions.ADMIN_ACCESS)))
+
                         .requestMatchers("/admin/groups/**", "/admin/roles/**")
-                        .access(admin(Permissions.IAM_MANAGE))
+                        .access(admin(mfa, Permissions.IAM_MANAGE))
 
                         .requestMatchers(HttpMethod.POST, "/admin/users/*/suspend", "/admin/users/*/unsuspend")
-                        .access(admin(Permissions.USER_SUSPEND))
+                        .access(admin(mfa, Permissions.USER_SUSPEND))
+                        .requestMatchers(HttpMethod.POST, "/admin/users/*/mfa-reset")
+                        .access(admin(mfa, Permissions.IAM_MANAGE))
                         .requestMatchers(HttpMethod.POST, "/admin/users/*/community-restriction/**")
-                        .access(admin(Permissions.COMMUNITY_MODERATE))
-                        .requestMatchers(HttpMethod.GET, "/admin/users/**").access(admin(Permissions.USER_READ))
+                        .access(admin(mfa, Permissions.COMMUNITY_MODERATE))
+                        .requestMatchers(HttpMethod.GET, "/admin/users/**").access(admin(mfa, Permissions.USER_READ))
 
                         .requestMatchers(HttpMethod.POST, "/admin/sessions/*/revoke")
-                        .access(admin(Permissions.SESSION_REVOKE_ANY))
+                        .access(admin(mfa, Permissions.SESSION_REVOKE_ANY))
                         .requestMatchers(HttpMethod.GET, "/admin/sessions/**")
-                        .access(admin(Permissions.SESSION_READ_ANY))
+                        .access(admin(mfa, Permissions.SESSION_READ_ANY))
 
                         .requestMatchers("/admin/community-reports/**", "/admin/posts/**", "/admin/comments/**")
-                        .access(admin(Permissions.COMMUNITY_MODERATE))
+                        .access(admin(mfa, Permissions.COMMUNITY_MODERATE))
 
                         .requestMatchers(HttpMethod.GET, "/admin/audit-logs/**")
-                        .access(admin(Permissions.AUDIT_READ))
+                        .access(admin(mfa, Permissions.AUDIT_READ))
 
-                        .requestMatchers(HttpMethod.GET, "/admin/jobs/new").access(admin(Permissions.BATCH_RUN))
-                        .requestMatchers(HttpMethod.POST, "/admin/jobs/**").access(admin(Permissions.BATCH_RUN))
-                        .requestMatchers(HttpMethod.GET, "/admin/jobs/**").access(admin(Permissions.BATCH_READ))
+                        .requestMatchers(HttpMethod.GET, "/admin/jobs/new").access(admin(mfa, Permissions.BATCH_RUN))
+                        .requestMatchers(HttpMethod.POST, "/admin/jobs/**").access(admin(mfa, Permissions.BATCH_RUN))
+                        .requestMatchers(HttpMethod.GET, "/admin/jobs/**").access(admin(mfa, Permissions.BATCH_READ))
 
                         .requestMatchers(HttpMethod.POST, "/admin/schedules/**", "/admin/market-data/**")
-                        .access(admin(Permissions.BATCH_CONFIGURE))
+                        .access(admin(mfa, Permissions.BATCH_CONFIGURE))
                         .requestMatchers(HttpMethod.GET, "/admin/schedules/**", "/admin/market-data/**")
-                        .access(admin(Permissions.BATCH_READ))
+                        .access(admin(mfa, Permissions.BATCH_READ))
 
-                        .requestMatchers("/admin", "/admin/", "/admin/reauthenticate")
-                        .access(admin(Permissions.ADMIN_ACCESS))
+                        .requestMatchers("/admin", "/admin/")
+                        .access(admin(mfa, Permissions.ADMIN_ACCESS))
                         .anyRequest().denyAll())
                 .addFilterBefore(
                         new AccountStateFilter(accounts, sessions, clock), AnonymousAuthenticationFilter.class)
@@ -106,6 +115,13 @@ public class AdminSecurityConfiguration {
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/admin/login"))
                         .accessDeniedHandler((request, response, ex) -> {
+                            if (!(ex instanceof CsrfException)
+                                    && mfa.isPending(request.getSession(false))
+                                    && isGranted(SecurityContextHolder.getContext().getAuthentication(),
+                                            Permissions.ADMIN_ACCESS)) {
+                                response.sendRedirect("/admin/mfa");
+                                return;
+                            }
                             Telemetry.authorizationDenied();
                             request.setAttribute(
                                     AdminPaths.ERROR_CODE_ATTRIBUTE, ex instanceof CsrfException ? "CSRF_INVALID" : "FORBIDDEN");
@@ -115,16 +131,18 @@ public class AdminSecurityConfiguration {
         return http.build();
     }
 
-    /** {@code admin:access}와 화면별 권한을 둘 다 가져야 한다. */
-    private static AuthorizationManager<RequestAuthorizationContext> admin(String permission) {
+    /** {@code admin:access}와 화면별 권한을 둘 다 갖고, 필요하면 2단계 인증까지 마쳐야 한다. */
+    private static AuthorizationManager<RequestAuthorizationContext> admin(AdminMfaPolicy mfa, String permission) {
         return (authentication, context) -> {
             Authentication current = authentication.get();
-            boolean granted = current != null
-                    && current.isAuthenticated()
-                    && has(current, Permissions.ADMIN_ACCESS)
-                    && has(current, permission);
-            return new AuthorizationDecision(granted);
+            return new AuthorizationDecision(isGranted(current, Permissions.ADMIN_ACCESS)
+                    && has(current, permission)
+                    && !mfa.isPending(context.getRequest().getSession(false)));
         };
+    }
+
+    private static boolean isGranted(Authentication current, String permission) {
+        return current != null && current.isAuthenticated() && has(current, permission);
     }
 
     private static boolean has(Authentication authentication, String permission) {

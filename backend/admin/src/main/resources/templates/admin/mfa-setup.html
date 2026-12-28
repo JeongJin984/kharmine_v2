@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('2단계 인증 등록')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<main class="narrow">
+    <h1>2단계 인증 등록</h1>
+    <p>휴대폰의 인증 앱(Google Authenticator 등)으로 QR 코드를 찍고, 앱에 보이는 6자리 코드를 입력해 주세요.</p>
+    <svg role="img" aria-label="인증 앱 등록용 QR 코드" width="220" height="220" shape-rendering="crispEdges"
+         th:attr="viewBox=${'0 0 ' + qr.size + ' ' + qr.size}">
+        <rect width="100%" height="100%" fill="#fff"></rect>
+        <path fill="#000" th:attr="d=${qr.path}"></path>
+    </svg>
+    <p>QR 코드를 찍을 수 없으면 이 키를 앱에 직접 입력하세요: <code id="manual-key" th:text="${manualKey}">KEY</code></p>
+    <p class="error" role="alert" th:if="${errorMessage}">
+        <span th:text="${errorMessage}">오류</span>
+        <small th:text="${errorCode}">CODE</small>
+    </p>
+    <form th:action="@{/admin/mfa/setup}" method="post" class="stack">
+        <label for="code">인증 코드</label>
+        <input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="10" required>
+        <button type="submit">등록</button>
+    </form>
+</main>
+</body>
+</html>

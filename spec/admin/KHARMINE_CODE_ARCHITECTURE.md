@@ -30,6 +30,7 @@
 - **중복 제출:** 폼마다 일회용 제출 토큰(숨김 필드)을 넣어 같은 토큰은 한 번만 처리한다(JSON API의 `Idempotency-Key` 대신).
 - **낙관적 잠금:** 수정 폼에 `version` 숨김 필드를 넣고, 다르면 저장하지 않고 "다른 사람이 먼저 바꿨습니다"와 최신 값을 다시 보여 준다(JSON API의 `If-Match` 대신).
 - **재인증:** 재인증이 필요한 동작은 `/admin/reauthenticate?returnTo=…`로 보낸 뒤 원래 화면으로 돌아온다.
+- **MFA:** `ADMIN_MFA_REQUIRED=true`면 접근 규칙이 권한과 함께 세션의 확인 표시를 본다(ADR 0018). 확인 전에는 `/admin/mfa`, `/admin/mfa/setup`, `/admin/reauthenticate`만 열린다. 암호화 키는 `ADMIN_MFA_KEY_REF`(`file:` 경로)로 admin에만 준다. `prod`에서 꺼져 있으면 시작을 막는다.
 - **출력:** 사용자 입력은 `th:text`로만 출력하고 `th:utext`는 쓰지 않는다. 정지 등 위험 동작의 확인 대화상자, 실행 중 작업의 자동 새로고침 정도만 최소한의 바닐라 JS로 처리한다(외부 CDN 금지).
 - **레이아웃:** 공통 레이아웃 템플릿 1개(상단 메뉴는 보유 권한에 따라 서버에서 렌더링), 목록은 서버 페이지네이션.
 

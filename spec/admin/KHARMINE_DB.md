@@ -53,6 +53,15 @@
 | singleton_key | VARCHAR(255) | PK, CK(='GLOBAL') | 행 1개 |
 | version | integer | NN | 마지막 IAM 관리자 판단 시 이 행을 잠근다 |
 
+### user_mfa / user_mfa_recovery_code (ADR 0018)
+
+| 테이블 | 컬럼 | 설명 |
+|---|---|---|
+| user_mfa | user_id BINARY(16) PK FK→app_user, secret_ciphertext VARBINARY(255), last_used_step BIGINT, enrolled_at DATETIME(6) | 인증 앱 등록. 비밀은 암호문만. last_used_step 이하의 코드는 거부 |
+| user_mfa_recovery_code | user_id BINARY(16) FK→user_mfa(CASCADE), code_hash VARCHAR(64), used_at DATETIME(6) NULL, PK(user_id, code_hash) | 복구 코드의 SHA-256 해시 |
+
+탈퇴하면 함께 지운다.
+
 ## 2. 감사
 
 | 테이블 | 주요 컬럼 | 제약·규칙 |

@@ -401,3 +401,5 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 이 확인 중 찾은 문제: 종목 검색에서 코드가 같은 종목이 뒤로 밀렸고, 소문자로는 코드를 찾지 못했다. 둘 다 고치고 `LedgerRulesIT`에 넣었다.
 - Vitest 46건, typecheck, build 통과.
 - **미실행:** 실제 휴장일의 응답, 실제 한도 초과 응답, 보유 종목이 많을 때의 전체 갱신 시간.
+- 마지막 코드로 백엔드 342건 통과, 실패·건너뜀 0. `scan.sh` 0건.
+- Playwright: 처음부터 `MOCK`인 새 스택에서 7건 통과. `LS_SEC`로 만든 DB를 `MOCK`으로 바꾼 직후에는 데모 종목이 없어 3건 실패했다(ADR 0017 영향).

@@ -22,17 +22,23 @@ button{font:inherit;font-size:13px;padding:8px 14px;border-radius:4px;border:1px
 <p class="n">키는 저장하지 않습니다. 이번 조회에만 쓰고 바로 버리므로, 다시 불러오려면 다시 입력해야 합니다. 증권사 비밀번호는 묻지 않습니다.</p>
 <button>불러오기</button><button class="s">취소</button>
 </section>
-<section aria-label="2단계">
+<section aria-label="불러오는 중" style="text-align:center">
 <h2>계좌 불러오기</h2>
-<p>불러왔습니다. <b>아직 저장하지 않았습니다.</b></p>
-<table><thead><tr><th>자산</th><th class="r">수량·금액</th><th class="r">평균 단가</th><th>저장</th></tr></thead><tbody>
-<tr><td>가상종목 X (KHX)</td><td class="r">10</td><td class="r">50,000 KRW</td><td>가능</td></tr>
-<tr><td>가상종목 Y (KHY)</td><td class="r">5</td><td class="r">40,000 KRW</td><td>제외: 신용·대출 잔고</td></tr>
-<tr><td>현금 (KRW)</td><td class="r">1,500,000</td><td class="r">–</td><td>가능</td></tr></tbody></table>
+<p><b>불러오는 중…</b></p>
+<p class="n">LS증권에서 보유 종목과 현금을 읽고 있습니다.</p>
+<button class="s">취소</button>
+</section>
+<section aria-label="2단계">
+<h2>예상 포트폴리오 구성</h2>
+<p>불러온 내용입니다. 수량·평균 단가·현금을 고치거나 뺄 자산의 체크를 풀 수 있습니다. <b>아직 저장하지 않았습니다.</b></p>
+<table><thead><tr><th>포함</th><th>자산</th><th>수량·금액</th><th>평균 단가</th></tr></thead><tbody>
+<tr><td><input type="checkbox" checked style="width:auto"></td><td>가상종목 X (KHX)</td><td><input value="10"></td><td><input value="50,000"></td></tr>
+<tr><td><input type="checkbox" disabled style="width:auto"></td><td>가상종목 Y (KHY) <span class="n">제외: 신용·대출 잔고</span></td><td>5</td><td>–</td></tr>
+<tr><td><input type="checkbox" checked style="width:auto"></td><td>현금 (KRW)</td><td><input value="1,500,000"></td><td>–</td></tr></tbody></table>
 <p class="n">제외 1개는 저장되지 않아 포트폴리오 비중 계산에서도 빠집니다.</p>
 <label>계좌·포트폴리오 이름 (1~40자)</label><input value="LS증권 계좌">
 <p class="n">저장하면 새 계좌 하나와, 그 계좌 전체를 담은 포트폴리오 하나가 만들어집니다. 전에 저장한 계좌를 다시 불러와 저장하면 자산이 두 번 잡힙니다.</p>
-<button>저장하고 포트폴리오 만들기</button><button class="s">저장하지 않고 닫기</button>
+<button>저장</button><button class="s">저장하지 않고 닫기</button>
 </section>
 </body>
 </html>

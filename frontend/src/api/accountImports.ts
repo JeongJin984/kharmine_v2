@@ -27,30 +27,15 @@ export function previewImport(broker: Broker, appKey: string, appSecret: string)
   return apiSend("POST", "/account-imports/preview", { broker, appKey, appSecret });
 }
 
-/** 저장할 수 있는 것만 보낸다. */
-export function importable(preview: ImportPreview) {
-  return {
-    holdings: preview.holdings.filter((holding) => holding.instrumentId !== null),
-    cash: preview.cash.filter((cash) => !cash.amount.startsWith("-")),
-  };
+/** 사용자가 확인하고 고친 구성. 값은 쉼표 없는 Decimal 문자열이다. 키는 들어가지 않는다. */
+export interface ImportDraft {
+  broker: Broker;
+  name: string;
+  holdings: { instrumentId: string; quantity: string; averageCost?: string }[];
+  cash: { currency: string; amount: string }[];
 }
 
-/** @param key 불러온 내용 하나에 하나. 응답을 못 받아 다시 눌러도 두 번 저장되지 않는다. */
-export function saveImport(name: string, preview: ImportPreview, key: string): Promise<{ portfolioId: string }> {
-  const { holdings, cash } = importable(preview);
-  return apiSend(
-    "POST",
-    "/account-imports",
-    {
-      broker: preview.broker,
-      name,
-      holdings: holdings.map(({ instrumentId, quantity, averageCost }) => ({
-        instrumentId,
-        quantity,
-        averageCost: averageCost ?? undefined,
-      })),
-      cash,
-    },
-    { "Idempotency-Key": key },
-  );
+/** @param key 구성 하나에 하나. 응답을 못 받아 다시 눌러도 두 번 저장되지 않는다. */
+export function saveImport(draft: ImportDraft, key: string): Promise<{ portfolioId: string }> {
+  return apiSend("POST", "/account-imports", draft, { "Idempotency-Key": key });
 }

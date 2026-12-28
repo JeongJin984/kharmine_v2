@@ -3,9 +3,9 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   type Broker,
+  type ImportDraft,
   type ImportPreview,
   type UnsupportedReason,
-  importable,
   previewImport,
   saveImport,
 } from "../../api/accountImports";
@@ -44,7 +44,7 @@ function AccountImportDialog({ onClose }: { onClose: () => void }) {
   }, []);
   return (
     <dialog ref={dialog} className="account-import" aria-labelledby="import-title" onCancel={onClose}>
-      <h2 id="import-title">계좌 불러오기</h2>
+      <h2 id="import-title">{preview === null ? "계좌 불러오기" : "예상 포트폴리오 구성"}</h2>
       {preview === null ? (
         <KeyForm onLoaded={setPreview} onClose={onClose} />
       ) : (
@@ -68,6 +68,16 @@ function KeyForm({ onLoaded, onClose }: { onLoaded: (preview: ImportPreview) => 
     event.preventDefault();
     load.mutate();
   };
+  if (load.isPending) {
+    return (
+      <div className="import-loading">
+        <span className="spinner" aria-hidden="true" />
+        <p role="status"><strong>불러오는 중…</strong></p>
+        <p className="hint">LS증권에서 보유 종목과 현금을 읽고 있습니다.</p>
+        <button type="button" className="secondary" onClick={onClose}>취소</button>
+      </div>
+    );
+  }
   return (
     <form onSubmit={submit} autoComplete="off">
       <p className="muted">증권사 계좌의 보유 종목과 현금을 한 번 읽어 옵니다. 주문은 하지 않습니다.</p>
@@ -91,8 +101,8 @@ function KeyForm({ onLoaded, onClose }: { onLoaded: (preview: ImportPreview) => 
       </p>
       {load.isError && <p className="form-error" role="alert">{errorMessage(load.error)}</p>}
       <div className="actions">
-        <button type="submit" disabled={load.isPending || appKey.trim() === "" || appSecret.trim() === ""}>
-          {load.isPending ? "불러오는 중…" : "불러오기"}
+        <button type="submit" disabled={appKey.trim() === "" || appSecret.trim() === ""}>
+          불러오기
         </button>
         <button type="button" className="secondary" onClick={onClose}>취소</button>
       </div>
@@ -100,16 +110,83 @@ function KeyForm({ onLoaded, onClose }: { onLoaded: (preview: ImportPreview) => 
   );
 }
 
+interface Row {
+  id: string;
+  label: string;
+  currency: string;
+  /** 있으면 종목, 없으면 현금. */
+  instrumentId: string | null;
+  isCash: boolean;
+  amount: string;
+  cost: string;
+  included: boolean;
+  /** 있으면 저장할 수 없는 자산이라 고칠 수 없다. */
+  blocked: string | null;
+}
+
+function toRows(preview: ImportPreview): Row[] {
+  return [
+    ...preview.holdings.map((holding, index) => ({
+      id: `${holding.symbol}-${index}`,
+      label: `${holding.name} (${holding.symbol})`,
+      currency: holding.currency,
+      instrumentId: holding.instrumentId,
+      isCash: false,
+      amount: formatDecimal(holding.quantity),
+      cost: holding.averageCost === null ? "" : formatDecimal(holding.averageCost),
+      included: holding.instrumentId !== null,
+      blocked: holding.unsupportedReason === null ? null : REASON[holding.unsupportedReason],
+    })),
+    ...preview.cash.map((item) => ({
+      id: `cash-${item.currency}`,
+      label: `현금 (${item.currency})`,
+      currency: item.currency,
+      instrumentId: null,
+      isCash: true,
+      amount: formatDecimal(item.amount),
+      cost: "",
+      included: !item.amount.startsWith("-"),
+      blocked: item.amount.startsWith("-") ? "마이너스 현금" : null,
+    })),
+  ];
+}
+
+const plain = (value: string) => value.replaceAll(",", "").trim();
+const isDecimal = (value: string) => /^\d+(\.\d{1,10})?$/.test(plain(value));
+const isPositive = (value: string) => isDecimal(value) && /[1-9]/.test(value);
+const isCost = (value: string) => plain(value) === "" || isDecimal(value);
+
+function toDraft(preview: ImportPreview, name: string, rows: Row[]): ImportDraft {
+  return {
+    broker: preview.broker,
+    name: name.trim(),
+    holdings: rows.flatMap((row) =>
+      row.instrumentId === null
+        ? []
+        : [{ instrumentId: row.instrumentId, quantity: plain(row.amount), averageCost: plain(row.cost) || undefined }]),
+    cash: rows.filter((row) => row.isCash).map((row) => ({ currency: row.currency, amount: plain(row.amount) })),
+  };
+}
+
 function PreviewStep({ preview, onClose }: { preview: ImportPreview; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState("LS증권 계좌");
-  const [requestKey] = useState(idempotencyKey);
-  const { holdings, cash } = importable(preview);
-  const count = holdings.length + cash.length;
-  const skipped = preview.holdings.length + preview.cash.length - count;
+  const [rows, setRows] = useState(() => toRows(preview));
+  const request = useRef({ body: "", key: "" });
+  const included = rows.filter((row) => row.included);
+  const excluded = rows.length - included.length;
+  const valid = included.every((row) => isPositive(row.amount) && isCost(row.cost));
   const save = useMutation({
-    mutationFn: () => saveImport(name, preview, requestKey),
+    mutationFn: () => {
+      const draft = toDraft(preview, name, included);
+      const body = JSON.stringify(draft);
+      // 같은 구성을 다시 보내면 같은 멱등키, 고친 구성이면 새 멱등키.
+      if (request.current.body !== body) {
+        request.current = { body, key: idempotencyKey() };
+      }
+      return saveImport(draft, request.current.key);
+    },
     gcTime: 0,
     onSuccess: async ({ portfolioId }) => {
       await Promise.all([
@@ -120,53 +197,75 @@ function PreviewStep({ preview, onClose }: { preview: ImportPreview; onClose: ()
       await navigate(`/portfolios/${portfolioId}`);
     },
   });
+  const change = (id: string, patch: Partial<Row>) =>
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   const submit = (event: FormEvent) => {
     event.preventDefault();
     save.mutate();
   };
   return (
-    <form onSubmit={submit}>
-      <p>불러왔습니다. <strong>아직 저장하지 않았습니다.</strong></p>
+    <form onSubmit={submit} autoComplete="off">
+      <p>
+        불러온 내용입니다. 수량·평균 단가·현금을 고치거나 뺄 자산의 체크를 풀 수 있습니다. <strong>아직 저장하지 않았습니다.</strong>
+      </p>
       {!preview.overseasRead && (
         <p className="form-info" role="status">해외 잔고는 읽지 못했습니다. 해외 주식이 있다면 저장한 뒤 직접 입력해 주세요.</p>
       )}
-      {preview.holdings.length + preview.cash.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="empty">이 계좌에 보유 종목이나 현금이 없습니다.</p>
       ) : (
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
+                <th scope="col">포함</th>
                 <th scope="col">자산</th>
-                <th scope="col" className="num">수량·금액</th>
-                <th scope="col" className="num">평균 단가</th>
-                <th scope="col">저장</th>
+                <th scope="col">수량·금액</th>
+                <th scope="col">평균 단가</th>
               </tr>
             </thead>
             <tbody>
-              {preview.holdings.map((holding, index) => (
-                <tr key={`${holding.symbol}-${index}`}>
-                  <td>{holding.name} ({holding.symbol})</td>
-                  <td className="num">{formatDecimal(holding.quantity)}</td>
-                  <td className="num">
-                    {holding.averageCost === null ? "–" : `${formatDecimal(holding.averageCost, 4)} ${holding.currency}`}
+              {rows.map((row) => (
+                <tr key={row.id} className={row.included ? undefined : "excluded"}>
+                  <td>
+                    <input
+                      type="checkbox" aria-label={`${row.label} 포함`} checked={row.included} disabled={row.blocked !== null}
+                      onChange={(event) => change(row.id, { included: event.target.checked })}
+                    />
                   </td>
-                  <td>{holding.unsupportedReason === null ? "가능" : `제외: ${REASON[holding.unsupportedReason]}`}</td>
-                </tr>
-              ))}
-              {preview.cash.map((item) => (
-                <tr key={item.currency}>
-                  <td>현금 ({item.currency})</td>
-                  <td className="num">{formatDecimal(item.amount)}</td>
-                  <td className="num">–</td>
-                  <td>{item.amount.startsWith("-") ? "제외: 마이너스 현금" : "가능"}</td>
+                  <td>
+                    {row.label}
+                    {row.blocked !== null && <span className="hint"> 제외: {row.blocked}</span>}
+                  </td>
+                  <td>
+                    {row.blocked !== null ? row.amount : (
+                      <input
+                        aria-label={`${row.label} ${row.isCash ? "금액" : "수량"}`} inputMode="decimal" value={row.amount}
+                        disabled={!row.included} aria-invalid={row.included && !isPositive(row.amount)}
+                        onChange={(event) => change(row.id, { amount: event.target.value })}
+                      />
+                    )}
+                  </td>
+                  <td>
+                    {row.isCash || row.blocked !== null ? "–" : (
+                      <span className="with-unit">
+                        <input
+                          aria-label={`${row.label} 평균 단가`} inputMode="decimal" value={row.cost} placeholder="모름"
+                          disabled={!row.included} aria-invalid={row.included && !isCost(row.cost)}
+                          onChange={(event) => change(row.id, { cost: event.target.value })}
+                        />
+                        {row.currency}
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {skipped > 0 && <p className="hint">제외 {skipped}개는 저장되지 않아 포트폴리오 비중 계산에서도 빠집니다.</p>}
+      {!valid && <p className="form-error" role="alert">수량과 금액은 0보다 큰 숫자, 평균 단가는 숫자나 빈칸이어야 합니다.</p>}
+      {excluded > 0 && <p className="hint">제외 {excluded}개는 저장되지 않아 포트폴리오 비중 계산에서도 빠집니다.</p>}
       <label htmlFor="import-name">계좌·포트폴리오 이름 (1~40자)</label>
       <input id="import-name" value={name} maxLength={40} required onChange={(event) => setName(event.target.value)} />
       <p className="hint">
@@ -174,8 +273,8 @@ function PreviewStep({ preview, onClose }: { preview: ImportPreview; onClose: ()
       </p>
       {save.isError && <p className="form-error" role="alert">{errorMessage(save.error)}</p>}
       <div className="actions">
-        <button type="submit" disabled={save.isPending || count === 0 || name.trim() === ""}>
-          {save.isPending ? "저장하는 중…" : "저장하고 포트폴리오 만들기"}
+        <button type="submit" disabled={save.isPending || included.length === 0 || !valid || name.trim() === ""}>
+          {save.isPending ? "저장하는 중…" : "저장"}
         </button>
         <button type="button" className="secondary" onClick={onClose}>저장하지 않고 닫기</button>
       </div>

@@ -233,4 +233,5 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M7 마이너스 현금 거부 | IMPLEMENTED | `LedgerService.java`, `LedgerMath.java`, `TransactionForm.tsx`, ADR 0021 | `LedgerRulesIT`(AT-85), `TransactionForm.test.tsx` | – |
 | M7 거래 입력 현재가 | IMPLEMENTED | `MarketDataRequestService.java`, `MarketDataController.java`, `TransactionForm.tsx`, ADR 0021 | `MarketDataAcceptanceIT`(AT-86), `TransactionForm.test.tsx` | – |
 | M7 일부 배정(여러 포트폴리오에 나누기) | IMPLEMENTED | `AllocationShares.java`, `PortfolioService.java`, `LedgerService.java`, V0081, `AllocationsPage.tsx`, `AllocationReductions.tsx`, ADR 0022 | `PortfolioAcceptanceIT`(AT-87·88), `TransactionForm.test.tsx`, `partial-allocation.spec.ts` | 거래 정정·삭제에서는 배정을 고를 수 없고, 배정을 먼저 줄여야 한다 |
+| M7 포트폴리오에서 종목 추가·매수·입금 기록 (PF-10) | IMPLEMENTED | `AllocationShares.addPurchase`, `LedgerService.record`, `AddInstrument.tsx`, `ShortageDialog.tsx`, ADR 0023 | `PortfolioAcceptanceIT`(AT-89~91), `ShortageDialog.test.tsx`, `add-to-portfolio.spec.ts` | – |
 | 신용·미수 거래 | DEFERRED | – | – | jay 2026-12-28, 나중에. 규칙부터 정해야 한다 |

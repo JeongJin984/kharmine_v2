@@ -421,3 +421,5 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 수량 0인 자산 숨김(2026-12-28): 백엔드 전체 실행에서 `OpenApiContractIT`만 실패(설명을 고쳐 `openapi.yaml`이 뒤처짐). 다시 만든 뒤 통과. Vitest 52건, Playwright 8건 통과.
 - 마이너스 현금 거부·거래 입력 현재가(2026-12-28, ADR 0021): `./gradlew check` 361건, Vitest 58건, typecheck, Playwright 8건(격리 `MOCK` 스택) 통과. 입금 없이 매수하던 기존 테스트 4개의 준비 데이터를 새 규칙에 맞게 바꿨다.
 - 일부 배정(2026-12-28, ADR 0022): `./gradlew check --parallel --continue` 361건(실제 LS 서버 계약 테스트 제외) 통과, 실패·건너뜀 0. Vitest 60건, typecheck 통과. Playwright(격리 `MOCK` 스택)는 전체 실행에서 8건 통과, 새 `partial-allocation.spec.ts`는 테스트의 선택자 문제로 실패해 고친 뒤 단독으로 통과했다. 9건을 한 번에 다시 돌리지는 않았다.
+- 포트폴리오에서 종목 추가·매수·입금 기록, 통화 구분(2026-12-28, ADR 0023): `./gradlew check --parallel --continue` 364건, Vitest 63건, typecheck, Playwright 10건(격리 `MOCK` 스택, 한 번에) 통과. 첫 E2E 실행에서 2건이 실패했다: 새 테스트의 종목 이름이 틀렸고, 보유보다 많은 수량이 오류 대신 모달로 바뀐 것을 기존 테스트에 반영하지 않았다. 마지막 E2E 뒤에는 배정 화면 안내 문구만 바꿨다.
+- **미실행:** 실제 LS 시세·환율로 모달을 여는 것.

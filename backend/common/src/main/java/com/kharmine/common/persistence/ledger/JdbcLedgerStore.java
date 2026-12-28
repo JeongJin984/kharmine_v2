@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -190,14 +191,24 @@ class JdbcLedgerStore implements LedgerStore {
             sql.append(" AND venue_mic = ?");
             params.add(market.strip());
         }
+        String order = " ORDER BY venue_mic, symbol LIMIT ?";
         if (query != null && !query.isBlank()) {
             // LIKE 특수문자는 글자 그대로 찾는다.
             String escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+            // 코드는 대문자로 저장되고 대소문자를 구분하므로 tsla로 찾아도 나오게 바꿔서 비교한다.
+            String symbol = escaped.toUpperCase(Locale.ROOT);
             sql.append(" AND (symbol LIKE ? OR name LIKE ?)");
-            params.add(escaped + "%");
+            params.add(symbol + "%");
             params.add("%" + escaped + "%");
+            // 코드·이름이 같은 종목, 앞부분이 같은 종목, 이름에 들어 있는 종목 순. 제한에 걸려도 찾는 종목이 빠지지 않는다.
+            order = " ORDER BY CASE WHEN symbol = ? OR name = ? THEN 0 WHEN symbol LIKE ? THEN 1"
+                    + " WHEN name LIKE ? THEN 2 ELSE 3 END, venue_mic, symbol LIMIT ?";
+            params.add(query.strip().toUpperCase(Locale.ROOT));
+            params.add(query.strip());
+            params.add(symbol + "%");
+            params.add(escaped + "%");
         }
-        sql.append(" ORDER BY venue_mic, symbol LIMIT ?");
+        sql.append(order);
         params.add(limit);
         return jdbc.sql(sql.toString()).params(params).query(JdbcLedgerStore::instrument).list();
     }

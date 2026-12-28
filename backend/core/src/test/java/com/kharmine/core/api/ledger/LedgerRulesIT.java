@@ -329,6 +329,19 @@ class LedgerRulesIT extends ApiIntegrationTest {
         assertThat(alice.get("/instruments?q=Virtual").data().path("items").get(0).path("market").asString())
                 .isEqualTo("XNAS");
         // LIKE 특수문자는 글자 그대로 찾는다.
+        // 이름에만 들어 있는 종목(AAQQ)보다 코드가 같은 종목(ZZQQ)이 먼저다.
+        for (String[] row : new String[][] {{"AAQQ", "Leveraged ZZQQ Fund"}, {"ZZQQ1", "Other"}, {"ZZQQ", "Exact"}}) {
+            jdbc.sql("""
+                            INSERT IGNORE INTO instrument (id, created_at, updated_at, venue_mic, symbol, currency,
+                                asset_type, name, isin, fractional_allowed, valid_from)
+                            VALUES (UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 'XNAS', ?, 'USD', 'STOCK', ?,
+                                NULL, FALSE, '2026-01-01')
+                            """)
+                    .params(row[0], row[1])
+                    .update();
+        }
+        assertThat(alice.get("/instruments?q=zzqq").data().path("items").valueStream()
+                .map(item -> item.path("symbol").asString())).containsExactly("ZZQQ", "ZZQQ1", "AAQQ");
         assertThat(alice.get("/instruments?q=%25").data().path("items")).isEmpty();
         assertThat(browser().get("/instruments?q=KHX").status()).isEqualTo(401);
     }

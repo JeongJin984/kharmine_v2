@@ -203,7 +203,7 @@
 | GET | `/reports/{reportId}` | | 200 | 메타 + 최신 발행본 읽기 모델(`?revision=N`이면 그 리비전). 필드는 투자 논리 리포트와 같고 `targets` 대신 `tags[{tagId, name}], instruments[], revisionNumber, planVersionNumberAtPublish, previousRevisionNumber, nextRevisionNumber`. 발행본이 없으면 `latestRevision: null`. 본문은 서버가 S3에서 읽어 넣는다(저장소 장애 `503 REPORT_STORAGE_UNAVAILABLE`) |
 | PATCH | `/reports/{reportId}` | M | 200 | `tags`(전체 교체, 이름 목록)·`instrumentIds` 변경, `{"status":"ARCHIVED"}` 또는 `{"status":"ACTIVE"}` 보관·해제, `{"visibility":"PUBLIC"}` 또는 `{"visibility":"PRIVATE"}` 공개·비공개. 리비전을 만들지 않음 |
 | DELETE | `/reports/{reportId}` | M | 204 | 삭제(되돌릴 수 없음, 파일은 30일 뒤 정리) |
-| GET | `/reports/{reportId}/draft` | | 200 | 초안, `ETag: "draft-vN"` |
+| GET | `/reports/{reportId}/draft` | | 200 | 초안(`aiWritten`: 마지막으로 AI가 저장했는지), `ETag: "draft-vN"` |
 | PUT | `/reports/{reportId}/draft` | M | 200 | 초안 저장(제목 없어도 저장 가능, DB 저장) |
 | POST | `/reports/{reportId}/revisions` | M(초안 ETag), I | 201 | **발행**: 본문을 S3에 올린 뒤 불변 리비전 생성. 제목 필수. 그때의 계획 버전을 기록. 응답 revisionNumber·publishedAt. S3 실패 `503 REPORT_STORAGE_UNAVAILABLE`(리비전 안 생김, 같은 멱등키로 재시도 가능) |
 | GET | `/reports/{reportId}/revisions` | | 200 | 리비전 목록(본문 없음, keyset) |

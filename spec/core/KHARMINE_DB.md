@@ -210,6 +210,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | current_plan_version_id | BINARY(16) | FK→portfolio_plan_version | |
 | current_snapshot_id | BINARY(16) | FK→portfolio_snapshot | 새 결과로만 전진 |
 | state_generation | bigint | NN | |
+| held_real_assets | BOOLEAN | NN, 기본 false | 실물 계좌의 자산이 담긴 적이 있으면 true(V0089). 배정을 끝내거나 계좌를 지워도 되돌리지 않는다. AI 연결에서 막는 기준(INV-23) |
 | | | IX(owner_user_id, status, created_at DESC, id DESC) | |
 
 ### portfolio_allocation
@@ -292,7 +293,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | 테이블 | 컬럼 | 제약 |
 |---|---|---|
 | portfolio_report | (공통) id BINARY(16), portfolio_id BINARY(16), owner_user_id BINARY(16), status VARCHAR(32) CK(ACTIVE/ARCHIVED/DELETED), visibility VARCHAR(32) NN 기본 PRIVATE CK(PRIVATE/PUBLIC)(V0085, ADR 0029), hidden_by_operator boolean NN 기본 FALSE(V0086, 어드민 숨김), latest_revision_no integer NULL, latest_title VARCHAR(120) NULL, latest_summary VARCHAR(300) NULL, latest_published_at DATETIME(6) NULL, sort_title VARCHAR(120) NN(최신 발행 제목, 없으면 초안 제목, 없으면 빈 문자열), has_unpublished_draft boolean NN, deleted_at DATETIME(6) NULL, version integer | U(id, owner_user_id)(복합 FK 대상), 복합 FK(portfolio_id, owner_user_id)→portfolio(id, owner_user_id). 목록 keyset 인덱스: IX(owner_user_id, status, published_sort_at DESC, id DESC), IX(portfolio_id, status, published_sort_at DESC, id DESC), IX(owner_user_id, status, updated_at DESC, id DESC), IX(owner_user_id, status, sort_title, id), IX(visibility, status, published_sort_at DESC, id DESC)(공개 목록). `published_sort_at` = 생성 컬럼 `IFNULL(latest_published_at, '1000-01-01')` STORED(미발행을 최근 발행순 맨 뒤로 보내고 keyset 인덱스를 쓰기 위함). 100개 한도는 portfolio 행 잠금 후 COUNT |
-| portfolio_report_draft | report_id BINARY(16) PK FK, base_revision_no integer NULL, report_title VARCHAR(120) NULL, report_summary VARCHAR(300) NULL, body_markdown MEDIUMTEXT CK(CHAR_LENGTH ≤ 50,000), version integer NN, updated_at DATETIME(6) | 리포트당 1개. ETag `draft-vN`. 초안은 자주 바뀌고 낙관적 잠금이 필요해 DB에 둔다 |
+| portfolio_report_draft | report_id BINARY(16) PK FK, base_revision_no integer NULL, report_title VARCHAR(120) NULL, report_summary VARCHAR(300) NULL, body_markdown MEDIUMTEXT CK(CHAR_LENGTH ≤ 50,000), ai_written BOOLEAN NN 기본 false(V0089, 마지막으로 AI 연결로 저장했으면 true), version integer NN, updated_at DATETIME(6) | 리포트당 1개. ETag `draft-vN`. 초안은 자주 바뀌고 낙관적 잠금이 필요해 DB에 둔다 |
 | portfolio_report_revision | id BINARY(16), report_id BINARY(16) FK, revision_no integer, report_title VARCHAR(120) NN CK(1~120자), report_summary VARCHAR(300) NULL, body_object_key VARCHAR(512) NN U, body_sha256 CHAR(64) NN, body_chars integer NN, outline_json JSON NN, reading_minutes integer NN, plan_version_id BINARY(16) NULL FK→portfolio_plan_version(발행 당시 적용 계획), created_by BINARY(16) FK, created_at DATETIME(6) | U(report_id, revision_no). UPDATE·DELETE 금지(삭제·탈퇴 정리 제외) |
 | portfolio_report_instrument | report_id BINARY(16) FK, instrument_id BINARY(16) FK | PK(report_id, instrument_id), IX(instrument_id, report_id). 리포트당 최대 10개 |
 

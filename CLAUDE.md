@@ -45,7 +45,7 @@ ui/           HTML 와이어프레임 = 화면 배치 기준 (Figma 없음)
 - **시세 갱신:** 화면을 열 때와 갱신 버튼으로 `POST /market-data/refreshes` → 202 → 워커가 처리. 종목별 60초 캐시, single-flight, 전역 토큰 버킷, 버튼 30초 쿨다운. **GET API와 요청 스레드는 제공자를 절대 부르지 않는다.** 유일한 예외는 `POST /account-imports/preview`다(키를 큐에 넣으면 저장되기 때문, ADR 0020).
 - **배치:** Spring Batch 6.x, JDBC JobRepository를 명시적으로 켠다(기본은 resourceless). `spring.batch.job.enabled=false`. 우리 큐 테이블은 `job_*`, 메타는 `BATCH_*`(schema-mysql.sql 그대로 Flyway에). PRICE_REFRESH는 LIGHTWEIGHT로 Batch를 거치지 않는다. JVM `-Duser.timezone=UTC`.
 - **투자 논리 = 리포트:** 계획 버전마다 제목·요약·Markdown 본문을 가진 리포트. 전용 뷰어 `/portfolios/:id/plans/:versionNumber/report`(목차·목표 비중 표·버전 이동·인쇄)로 읽고, 시세·평가는 넣지 않는다. 계획과 별개인 추가 리포트(태그로 정리, 포트폴리오당 최대 100개, 불변 리비전 rN)도 여러 개 쓸 수 있다. 목록은 태그(ALL/ANY)·종목·상태 필터와 keyset 페이지네이션. 발행된 본문은 S3, 메타·목차·태그·초안은 MySQL(DB 6.1, ARCH 5.1). 리포트는 목표·평가에 영향이 없다. 투자 논리는 소유자만 보고, 추가 리포트는 작성자가 공개한 것만 다른 회원이 본다(기본 비공개, core SPEC 8장, ADR 0029).
-- **AI 연결(MCP, ADR 0031):** 사용자가 만든 AI 연결 키로 사용자의 AI 앱이 `mcp` 앱에 붙어 새 가상 계좌·포트폴리오·계획 초안만 쓴다. 발행·기존 기록 변경·삭제 도구를 만들지 않고, 보유 수량·금액·시세를 AI에 주지 않는다(INV-23). Kharmine이 AI를 부르지 않는다.
+- **AI 연결(MCP, ADR 0031·0032):** 사용자가 만든 AI 연결 키로 사용자의 AI 앱이 `mcp` 앱에 붙어 **가상** 계좌·자산·포트폴리오·리포트 초안을 조회·생성·수정·삭제한다. 실물 계좌·자산과 실물 자산이 담긴 적이 있는 포트폴리오는 읽기도 막고 없는 것처럼 답한다(INV-23). 발행·공개 도구를 만들지 않는다. Kharmine이 AI를 부르지 않는다.
 - **숫자·시간:** 금액·수량·환율은 `BigDecimal`/`DECIMAL`, float/double 금지. UTC `Instant` 저장, 테스트는 주입 `Clock`.
 
 ## 보안 규칙 (어기면 빌드 실패로 취급)

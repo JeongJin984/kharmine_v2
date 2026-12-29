@@ -76,3 +76,5 @@ Total Assets,전체 자산,도메인,사용자 활성 계좌의 종목·현금 �
 PRICE_REFRESH,화면 시세 갱신,배치,시세 화면을 열거나 갱신 버튼을 누를 때 그 화면 종목의 시세를 받는 작업. 60초 공유 캐시,CORE 13·14
 Price Cache,시세 캐시,연동,종목별로 모든 사용자가 공유하는 마지막 가격. 60초 안이면 제공자를 다시 부르지 않음,CORE 13
 SPRING_BATCH / LIGHTWEIGHT,실행 방식,배치,Spring Batch로 돌리는 작업(재시작·단계 기록 필요)과 워커가 바로 처리하는 가벼운 작업(화면 시세 갱신 등)의 구분,DB 9.1
+AI Access Key,AI 연결 키,계정,사용자의 AI 앱이 MCP로 붙을 때 쓰는 키. 원문은 한 번만 보이고 해시만 저장. 도구 여섯 개만 쓸 수 있음,CORE 11.1
+MCP,AI 연결 방식,연동,AI 앱이 외부 서비스의 도구를 부르는 공개 규약(Model Context Protocol). mcp 앱의 /mcp,CORE 11.1

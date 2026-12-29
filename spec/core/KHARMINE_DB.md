@@ -71,6 +71,17 @@
 
 Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 공식 MySQL 스키마(`schema-mysql.sql`)를 그대로 쓴다.
 
+### ai_access_key (AI 연결 키, V0088, ADR 0031)
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BINARY(16) | PK | |
+| user_id | BINARY(16) | NN, FK→app_user | 탈퇴·비밀번호 재설정 때 행을 지운다 |
+| name | VARCHAR(40) | NN, CK(1~40자) | 사용자가 붙인 이름 |
+| key_hash | CHAR(64) | U, NN | SHA-256. 원문은 저장하지 않는다 |
+| key_hint | VARCHAR(4) | NN | 원문의 끝 4자. 목록에서 구분용 |
+| created_at / expires_at | DATETIME(6) | NN | 만료는 만든 뒤 90일 |
+| last_used_at | DATETIME(6) | NULL | 분당 최대 1회 갱신 |
+
 ## 3. 권한 → `../admin/KHARMINE_DB.md` 1장
 
 ## 4. 계좌·종목·시세
@@ -227,6 +238,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | thesis_markdown | MEDIUMTEXT | CK(CHAR_LENGTH ≤ 50,000) | 새 초안은 템플릿 섹션 뼈대 |
 | change_reason | TEXT | | |
 | default_tolerance_pp | DECIMAL(9,6) | NN, 기본 3 | |
+| ai_written | BOOLEAN | NN, 기본 false | 마지막으로 AI 연결로 저장했으면 true(V0088). 사용자가 저장·발행하면 false |
 | version | integer | NN | ETag `draft-vN` |
 | updated_at | DATETIME(6) | NN | |
 

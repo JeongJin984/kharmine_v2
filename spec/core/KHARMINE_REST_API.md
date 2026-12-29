@@ -128,8 +128,12 @@
 | DELETE | `/me/sessions/{sessionManagementId}` | 로그인 | 204 | 본인 세션 하나 종료 |
 | DELETE | `/me/sessions?scope=others` | 로그인 | 204 | 현재 세션 외 전부 종료 |
 | POST | `/me/withdrawal-requests` | 로그인, R, I | 202 | 탈퇴 요청. 라벨 중단, 삭제 작업 생성 |
+| GET | `/me/ai-keys` | 로그인 | 200 | 내 AI 연결 키 목록(이름·끝 4자·만든 때·만료·마지막 사용). 원문은 없다 |
+| POST | `/me/ai-keys` | 로그인, R | 201 | AI 연결 키 만들기. 본문 `{name}`. `key`는 이 응답에서만 나온다. 5개 초과 422 |
+| DELETE | `/me/ai-keys/{keyId}` | 로그인 | 204 | AI 연결 키 지우기. 바로 막힌다 |
 
 - 운영자 MFA는 어드민 화면(`/admin/mfa`)에만 있다. REST API는 없다.
+- AI 앱이 키로 붙는 `POST /mcp`는 REST API가 아니라 별도 앱이다(ARCH 14장). 키로는 이 문서의 API를 쓸 수 없다.
 
 ### 2.2 계좌·거래·자산·시세
 
@@ -278,6 +282,7 @@
 | `NEGATIVE_CASH` | 422 | 현금을 0 아래로 더 줄임. details `shortfall`·`currency` |
 | `ACCOUNT_LIMIT_EXCEEDED` | 422 | 활성 계좌 20개 초과 |
 | `BROKER_CREDENTIALS_REJECTED` | 422 | 계좌 불러오기: 증권사가 키를 거부 |
+| `AI_KEY_LIMIT_EXCEEDED` | 422 | AI 연결 키 5개 초과 |
 | `REPORT_INVALID` | 422 | 리포트 제목·요약·본문 길이 위반(발행 시 제목 필수) |
 | `REPORT_LIMIT_EXCEEDED` | 422 | 포트폴리오당 추가 리포트 100개 초과 |
 | `TAG_LIMIT_EXCEEDED` | 422 | 사용자당 태그 200개 또는 리포트당 태그 10개 초과 |

@@ -7,6 +7,7 @@ import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { ReturnRate } from "../../shared/Drift";
 import { formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
+import { isZero } from "../transactions/AllocationReductions";
 import { AssetTable, SummaryLine, assetName, securitiesFirst } from "./AssetTable";
 
 /**
@@ -30,6 +31,11 @@ export function AssetsPage() {
   const choices = (pick: "institutionLabel" | "market" | "currency") =>
     [...new Set((everything.data?.items ?? []).map((item) => item[pick]).filter((value) => value !== null))].sort();
   const filtering = accountId !== "" || instrumentId !== "" || Object.values(filter).some((value) => value !== undefined);
+
+  // 다 팔거나 다 쓴 자산(수량 0)은 보여 주지 않는다. 합계는 서버 값 그대로다.
+  const held = <T extends { quantity: string }>(rows: T[]) => rows.filter((row) => !isZero(row.quantity));
+  const items = held(assets.data?.items ?? []);
+  const groups = held(assets.data?.instruments ?? []);
 
   const pickInstrument = (instrument: Instrument | null) => {
     const next = new URLSearchParams(search);
@@ -122,13 +128,13 @@ export function AssetsPage() {
             </>
           )}
           {view === "ACCOUNT" ? (
-            <AssetTable items={assets.data.items} showAccount />
-          ) : assets.data.instruments.length === 0 ? (
+            <AssetTable items={items} showAccount />
+          ) : groups.length === 0 ? (
             <p className="empty">보유 자산이 없습니다.</p>
           ) : (
-            securitiesFirst(assets.data.instruments).map((group, index, groups) => (
+            securitiesFirst(groups).map((group, index, sorted) => (
               <Fragment key={`${group.kind}:${group.instrumentId ?? group.currency}`}>
-              {group.kind !== groups[index - 1]?.kind && <h2>{group.kind === "CASH" ? "통화 (현금)" : "종목"}</h2>}
+              {group.kind !== sorted[index - 1]?.kind && <h2>{group.kind === "CASH" ? "통화 (현금)" : "종목"}</h2>}
               <details className="group">
                 <summary>
                   {[...new Set(group.accounts.map((item) => item.accountKind))].map((kind) => <Fragment key={kind}><KindBadge kind={kind} /> </Fragment>)}
@@ -139,9 +145,9 @@ export function AssetsPage() {
                       평단가 {formatDecimal(group.averageCost, 2)} {group.currency} · 수익률 <ReturnRate value={group.returnPct} /> ·{" "}
                     </>
                   )}
-                  계좌 {group.accounts.length}개
+                  계좌 {held(group.accounts).length}개
                 </summary>
-                <AssetTable items={group.accounts} showAccount />
+                <AssetTable items={held(group.accounts)} showAccount />
               </details>
               </Fragment>
             ))

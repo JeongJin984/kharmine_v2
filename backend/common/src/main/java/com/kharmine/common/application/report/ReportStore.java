@@ -59,8 +59,8 @@ public interface ReportStore {
     }
 
     record DraftRow(
-            UUID reportId, Integer baseRevisionNo, String title, String summary, String bodyMarkdown, int version,
-            Instant updatedAt) {
+            UUID reportId, Integer baseRevisionNo, String title, String summary, String bodyMarkdown, boolean aiWritten,
+            int version, Instant updatedAt) {
     }
 
     /** 발행본. 본문은 여기 없고 {@code bodyObjectKey}의 파일에 있다. */

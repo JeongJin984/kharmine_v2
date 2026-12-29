@@ -31,7 +31,7 @@ class JdbcPortfolioStore implements PortfolioStore {
 
     private static final String PORTFOLIO_COLUMNS = """
             id, owner_user_id, name, description, status, current_plan_version_id, current_snapshot_id,
-            state_generation, version, created_at
+            state_generation, held_real_assets, version, created_at
             """;
 
     private static final String ALLOCATION_COLUMNS = "id, portfolio_id, asset_slot_id, quantity, average_cost, "
@@ -250,6 +250,21 @@ class JdbcPortfolioStore implements PortfolioStore {
                 .list());
     }
 
+    @Override
+    public boolean accountSharedRealPortfolio(UUID accountId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM asset_slot s
+                            JOIN portfolio_allocation a ON a.asset_slot_id = s.id
+                            JOIN portfolio p ON p.id = a.portfolio_id
+                            WHERE s.account_id = ? AND p.held_real_assets)
+                        """)
+                .param(bytes(accountId))
+                .query(Boolean.class)
+                .single();
+    }
+
     private static Set<AssetAccountKind> kinds(List<String> rows) {
         Set<AssetAccountKind> result = EnumSet.noneOf(AssetAccountKind.class);
         rows.forEach(row -> result.add(AssetAccountKind.valueOf(row)));
@@ -300,6 +315,15 @@ class JdbcPortfolioStore implements PortfolioStore {
                         """)
                 .params(bytes(id), utc(now), utc(now), bytes(ownerUserId), bytes(portfolioId), bytes(assetSlotId),
                         quantity, averageCost, utc(now))
+                .update();
+        // 한 번 실물 자산을 담으면 해제하거나 계좌를 지워도 남는다 (INV-23).
+        jdbc.sql("""
+                        UPDATE portfolio SET held_real_assets = TRUE
+                        WHERE id = ? AND NOT held_real_assets AND EXISTS (
+                            SELECT 1 FROM asset_slot s JOIN asset_account c ON c.id = s.account_id
+                            WHERE s.id = ? AND c.kind = 'REAL')
+                        """)
+                .params(bytes(portfolioId), bytes(assetSlotId))
                 .update();
     }
 
@@ -639,6 +663,7 @@ class JdbcPortfolioStore implements PortfolioStore {
                 uuid(rs, "current_plan_version_id"),
                 uuid(rs, "current_snapshot_id"),
                 rs.getLong("state_generation"),
+                rs.getBoolean("held_real_assets"),
                 rs.getInt("version"),
                 instant(rs, "created_at"));
     }

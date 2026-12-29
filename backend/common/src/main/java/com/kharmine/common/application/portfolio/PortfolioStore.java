@@ -23,6 +23,7 @@ public interface PortfolioStore {
         ARCHIVED
     }
 
+    /** @param heldRealAssets 실물 계좌의 자산이 담긴 적이 있으면 참. 다시 거짓이 되지 않는다 (INV-23) */
     record PortfolioRow(
             UUID id,
             UUID ownerUserId,
@@ -32,6 +33,7 @@ public interface PortfolioStore {
             UUID currentPlanVersionId,
             UUID currentSnapshotId,
             long stateGeneration,
+            boolean heldRealAssets,
             int version,
             Instant createdAt) {
     }
@@ -190,6 +192,9 @@ public interface PortfolioStore {
     }
 
     List<SlotAllocation> activeAllocationsOfOwner(UUID ownerUserId);
+
+    /** 이 계좌의 자산이 {@code heldRealAssets}인 포트폴리오에 담긴 적이 있는지. 끝난 배정도 센다 (INV-23). */
+    boolean accountSharedRealPortfolio(UUID accountId);
 
     /** 계좌를 지울 때 그 계좌 슬롯의 배정 이력까지 지운다(슬롯 행이 사라지므로 남길 수 없다). */
     void deleteAllocationsOfAccount(UUID accountId);

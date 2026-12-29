@@ -265,6 +265,11 @@ function DraftForm({
           리비전 r{restoredFrom}의 내용을 불러왔습니다. 아직 저장되지 않았습니다.
         </p>
       )}
+      {saved.aiWritten && (
+        <p className="form-info" role="note">
+          AI가 쓴 초안입니다. 내용을 읽고 고친 뒤 직접 발행해 주세요.
+        </p>
+      )}
       {report ? (
         <ReportAttributes report={report} />
       ) : (

@@ -86,6 +86,7 @@ export interface ReportDraft {
   reportTitle: string | null;
   reportSummary: string | null;
   bodyMarkdown: string | null;
+  aiWritten: boolean;
   updatedAt: string;
 }
 

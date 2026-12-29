@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -109,6 +110,57 @@ class UpgradeFromPreviousSchemaIT {
                     WHERE (p.title, t.display_name) IN (('GENERAL', '자유'), ('INSTRUMENT', '종목'), ('THESIS', '투자 논리'))
                     """)).isEqualTo(3);
             assertThat(count(statement, "SELECT COUNT(*) FROM community_post_tag")).isEqualTo(3);
+        }
+    }
+
+    @Test
+    @DisplayName("AT-113 실물 자산이 담긴 적이 있는 기존 포트폴리오는 V0089에서 AI에게 막힌다")
+    void portfoliosThatHeldRealAssetsAreMarked() throws Exception {
+        String schema = "kharmine_real_upgrade_it";
+        String rootUrl = KharmineMySql.jdbcUrl();
+        try (Connection root = DriverManager.getConnection(rootUrl, "root", KharmineMySql.password());
+                Statement statement = root.createStatement()) {
+            statement.execute("DROP DATABASE IF EXISTS " + schema);
+            statement.execute("CREATE DATABASE " + schema);
+        }
+        String url = rootUrl.replace("/kharmine?", "/" + schema + "?");
+        Flyway.configure().dataSource(url, "root", KharmineMySql.password()).locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion("0088")).load().migrate();
+        try (Connection connection = DriverManager.getConnection(url, "root", KharmineMySql.password());
+                Statement statement = connection.createStatement()) {
+            // 표시만 볼 것이므로 사용자 행은 만들지 않는다.
+            statement.execute("SET FOREIGN_KEY_CHECKS = 0");
+            statement.execute("SET @owner = UUID_TO_BIN(UUID())");
+            for (String kind : new String[] {"REAL", "VIRTUAL"}) {
+                statement.execute("SET @account = UUID_TO_BIN(UUID()), @slot = UUID_TO_BIN(UUID()), @portfolio = "
+                        + "UUID_TO_BIN(UUID())");
+                statement.executeUpdate("""
+                        INSERT INTO asset_account (id, created_at, updated_at, version, owner_user_id, name,
+                            trade_affects_cash_default, status, kind, ledger_generation)
+                        VALUES (@account, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, @owner, '%s', TRUE, 'ACTIVE', '%s', 0)
+                        """.formatted(kind, kind));
+                statement.executeUpdate("""
+                        INSERT INTO asset_slot (id, owner_user_id, account_id, kind, cash_currency, created_at)
+                        VALUES (@slot, @owner, @account, 'CASH', 'KRW', UTC_TIMESTAMP(6))
+                        """);
+                statement.executeUpdate("""
+                        INSERT INTO portfolio (id, created_at, updated_at, version, owner_user_id, name, base_currency,
+                            status, state_generation)
+                        VALUES (@portfolio, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, @owner, '%s', 'KRW', 'DRAFT', 0)
+                        """.formatted(kind));
+                // 이미 끝난 배정이다.
+                statement.executeUpdate("""
+                        INSERT INTO portfolio_allocation (id, created_at, updated_at, version, owner_user_id,
+                            portfolio_id, asset_slot_id, valid_from, valid_to)
+                        VALUES (UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, @owner, @portfolio, @slot,
+                            '2026-01-01', '2026-01-02')
+                        """);
+            }
+            Flyway.configure().dataSource(url, "root", KharmineMySql.password()).locations("classpath:db/migration")
+                    .load().migrate();
+            assertThat(count(statement, "SELECT COUNT(*) FROM portfolio WHERE held_real_assets AND name = 'REAL'"))
+                    .isEqualTo(1);
+            assertThat(count(statement, "SELECT COUNT(*) FROM portfolio WHERE held_real_assets")).isEqualTo(1);
         }
     }
 

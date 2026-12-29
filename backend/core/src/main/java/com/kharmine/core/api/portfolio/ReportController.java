@@ -214,12 +214,12 @@ class ReportController {
 
     record DraftResponse(
             int version, Integer baseRevisionNumber, String reportTitle, String reportSummary, String bodyMarkdown,
-            Instant updatedAt) {
+            boolean aiWritten, Instant updatedAt) {
 
         static DraftResponse of(DraftRow draft) {
             return new DraftResponse(
                     draft.version(), draft.baseRevisionNo(), draft.title(), draft.summary(), draft.bodyMarkdown(),
-                    draft.updatedAt());
+                    draft.aiWritten(), draft.updatedAt());
         }
     }
 

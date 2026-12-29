@@ -62,7 +62,7 @@ class JdbcReportStore implements ReportStore {
             """;
 
     private static final String DRAFT_COLUMNS =
-            "report_id, base_revision_no, report_title, report_summary, body_markdown, version, updated_at";
+            "report_id, base_revision_no, report_title, report_summary, body_markdown, ai_written, version, updated_at";
 
     private final JdbcClient jdbc;
 
@@ -288,11 +288,11 @@ class JdbcReportStore implements ReportStore {
     public void insertDraft(DraftRow draft) {
         jdbc.sql("""
                         INSERT INTO portfolio_report_draft (report_id, base_revision_no, report_title, report_summary,
-                            body_markdown, version, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                            body_markdown, ai_written, version, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(bytes(draft.reportId()), draft.baseRevisionNo(), draft.title(), draft.summary(),
-                        draft.bodyMarkdown(), draft.version(), utc(draft.updatedAt()))
+                        draft.bodyMarkdown(), draft.aiWritten(), draft.version(), utc(draft.updatedAt()))
                 .update();
     }
 
@@ -316,12 +316,12 @@ class JdbcReportStore implements ReportStore {
     public boolean updateDraft(DraftRow draft, int expectedVersion) {
         return jdbc.sql("""
                         UPDATE portfolio_report_draft
-                        SET base_revision_no = ?, report_title = ?, report_summary = ?, body_markdown = ?,
+                        SET base_revision_no = ?, report_title = ?, report_summary = ?, body_markdown = ?, ai_written = ?,
                             version = version + 1, updated_at = ?
                         WHERE report_id = ? AND version = ?
                         """)
                 .params(draft.baseRevisionNo(), draft.title(), draft.summary(), draft.bodyMarkdown(),
-                        utc(draft.updatedAt()), bytes(draft.reportId()), expectedVersion)
+                        draft.aiWritten(), utc(draft.updatedAt()), bytes(draft.reportId()), expectedVersion)
                 .update() == 1;
     }
 
@@ -553,6 +553,7 @@ class JdbcReportStore implements ReportStore {
                 rs.getString("report_title"),
                 rs.getString("report_summary"),
                 rs.getString("body_markdown"),
+                rs.getBoolean("ai_written"),
                 rs.getInt("version"),
                 instant(rs, "updated_at"));
     }

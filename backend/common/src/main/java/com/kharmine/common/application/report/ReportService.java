@@ -168,7 +168,8 @@ public class ReportService {
         store.insertReport(reportId, portfolioId, ownerUserId, "", now);
         // 템플릿은 시작 뼈대일 뿐 저장하지 않는다.
         store.insertDraft(new DraftRow(
-                reportId, null, null, null, (template == null ? Template.BLANK : template).skeleton(), 0, now));
+                reportId, null, null, null, (template == null ? Template.BLANK : template).skeleton(), false,
+                0, now));
         store.replaceTags(reportId, ownerUserId, resolveTags(ownerUserId, tagNames));
         store.replaceInstruments(reportId, checkedInstruments(instrumentIds));
         return reportId;
@@ -243,6 +244,13 @@ public class ReportService {
     /** 초안 저장. 제목이 없어도 저장된다. */
     @Transactional
     public DraftRow saveDraft(UUID ownerUserId, UUID reportId, int expectedVersion, DraftInput input) {
+        return saveDraft(ownerUserId, reportId, expectedVersion, input, false);
+    }
+
+    /** @param aiWritten AI 연결 키로 저장하면 true. 화면이 사람이 확인하라고 알린다 (ADR 0032) */
+    @Transactional
+    public DraftRow saveDraft(
+            UUID ownerUserId, UUID reportId, int expectedVersion, DraftInput input, boolean aiWritten) {
         ReportRow report = lockWritable(ownerUserId, reportId);
         DraftRow current = store.lockDraft(reportId).orElseThrow(ReportService::notFound);
         if (current.version() != expectedVersion) {
@@ -259,7 +267,8 @@ public class ReportService {
             base = input.baseRevisionNumber();
         }
         Instant now = clock.instant();
-        DraftRow updated = new DraftRow(reportId, base, title, summary, body, expectedVersion + 1, now);
+        DraftRow updated = new DraftRow(
+                reportId, base, title, summary, body, aiWritten, expectedVersion + 1, now);
         if (!store.updateDraft(updated, expectedVersion)) {
             throw versionConflict();
         }
@@ -318,7 +327,7 @@ public class ReportService {
             objects.attach(reserved);
             store.published(reportId, revisionNo, revision.title(), revision.summary(), now);
             DraftRow next = new DraftRow(
-                    reportId, revisionNo, locked.title(), locked.summary(), body, expectedDraftVersion + 1, now);
+                    reportId, revisionNo, locked.title(), locked.summary(), body, false, expectedDraftVersion + 1, now);
             if (!store.updateDraft(next, expectedDraftVersion)) {
                 throw versionConflict();
             }

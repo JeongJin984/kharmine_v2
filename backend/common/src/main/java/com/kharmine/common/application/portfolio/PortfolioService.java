@@ -147,7 +147,8 @@ public class PortfolioService {
         }
         Instant now = clock.instant();
         PortfolioRow portfolio = new PortfolioRow(
-                ids.next(), ownerUserId, cleanName, cleanDescription, PortfolioStatus.DRAFT, null, null, 0, 0, now);
+                ids.next(), ownerUserId, cleanName, cleanDescription, PortfolioStatus.DRAFT, null, null, 0, false,
+                0, now);
         store.insertPortfolio(portfolio);
         // 버전 0의 빈 초안을 함께 만든다.
         store.insertDraft(new DraftRow(

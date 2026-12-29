@@ -3084,7 +3084,7 @@ paths:
   /reports/{reportId}/draft:
     get:
       operationId: Report_draft
-      summary: '초안, `ETag: "draft-vN"`'
+      summary: '초안(`aiWritten`: 마지막으로 AI가 저장했는지), `ETag: "draft-vN"`'
       parameters:
       - name: reportId
         in: path
@@ -6025,6 +6025,8 @@ components:
           type:
           - string
           - 'null'
+        aiWritten:
+          type: boolean
         updatedAt:
           type:
           - string
@@ -6036,6 +6038,7 @@ components:
       - reportTitle
       - reportSummary
       - bodyMarkdown
+      - aiWritten
       - updatedAt
     ReportInstrumentResponse:
       type: object

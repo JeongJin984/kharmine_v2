@@ -386,6 +386,12 @@ public class ReportService {
         return new SharedPage(sharedMetas(rows, query.viewerUserId()), first, last, hasBefore, hasAfter);
     }
 
+    /** 공개 리포트 태그 자동 완성. 비공개 리포트의 태그는 나오지 않는다. */
+    @Transactional(readOnly = true)
+    public List<ReportStore.TagCount> sharedTags(UUID viewerUserId, String text) {
+        return store.sharedTags(viewerUserId, TagRules.searchKey(text), 10);
+    }
+
     /** 공개 리포트의 최신 발행본. 볼 수 없는 것은 모두 404다(비공개인지 없는지 알려 주지 않는다). */
     public SharedView sharedView(UUID viewerUserId, UUID reportId) {
         SharedRow row = store.findShared(reportId, viewerUserId).orElseThrow(ReportService::notFound);

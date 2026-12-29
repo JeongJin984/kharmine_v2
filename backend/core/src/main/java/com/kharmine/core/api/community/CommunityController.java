@@ -16,10 +16,10 @@ import com.kharmine.common.application.community.CommunityStore.PostRow;
 import com.kharmine.common.application.identity.OneTimeTokens;
 import com.kharmine.common.application.support.Idempotency;
 import com.kharmine.common.domain.community.BadgeRules.BadgeCode;
-import com.kharmine.common.domain.community.CommunityRules.BoardType;
 import com.kharmine.common.domain.community.CommunityRules.ContentStatus;
 import com.kharmine.common.domain.community.CommunityRules.ReportReason;
 import com.kharmine.common.domain.community.CommunityRules.ReportTarget;
+import com.kharmine.common.domain.report.TagRules;
 import com.kharmine.common.security.AuthenticatedUser;
 import com.kharmine.core.api.ApiResponse;
 import com.kharmine.core.api.ApiResponses;
@@ -53,7 +53,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 커뮤니티·차단·라벨 설정 (REST_API 2.4). 로그인 회원만 쓴다.
  *
  * <p>응답의 작성자는 공개 프로필 ID와 닉네임뿐이다. 로그인 ID·이메일·내부 사용자 ID·계좌·금액·수량·비중은 어떤 응답에도 없다.
- * 라벨은 종목 게시판 글과 그 댓글에서만 나가고, 문구·기준 안내·계산 시각·데모 여부만 담는다.
+ * 라벨은 종목을 단 글과 그 댓글에서만 나가고, 문구·기준 안내·계산 시각·데모 여부만 담는다.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -63,10 +63,10 @@ class CommunityController {
 
     // --- 요청·응답 형태 ---
 
-    record PostRequest(String boardType, String instrumentId, String title, String bodyMarkdown) {
+    record PostRequest(List<String> tags, String instrumentId, String title, String bodyMarkdown) {
     }
 
-    record PostPatch(String title, String bodyMarkdown) {
+    record PostPatch(String title, String bodyMarkdown, List<String> tags) {
     }
 
     record CommentRequest(String parentCommentId, String bodyMarkdown) {
@@ -79,6 +79,9 @@ class CommunityController {
     }
 
     record BadgePreferenceRequest(Boolean enabled, List<String> hiddenInstrumentIds) {
+    }
+
+    record PostTagResponse(String name, int postCount) {
     }
 
     record AuthorResponse(UUID publicProfileId, String nickname) {
@@ -104,7 +107,7 @@ class CommunityController {
      */
     record PostResponse(
             UUID postId,
-            BoardType boardType,
+            List<String> tags,
             InstrumentResponse instrument,
             String title,
             String bodyMarkdown,
@@ -122,7 +125,7 @@ class CommunityController {
             PostRow post = view.post();
             boolean withheld = view.withheld();
             return new PostResponse(
-                    post.id(), post.boardType(),
+                    post.id(), withheld ? List.of() : post.tags(),
                     post.instrumentId() == null
                             ? null
                             : new InstrumentResponse(post.instrumentId(), post.instrumentSymbol(), post.instrumentName()),
@@ -198,7 +201,7 @@ class CommunityController {
     ApiResponse<ApiResponses.Page<PostResponse>> posts(
             @AuthenticationPrincipal AuthenticatedUser user,
             Authentication authentication,
-            @RequestParam(required = false) String boardType,
+            @RequestParam(required = false) String tag,
             @RequestParam(required = false) String instrumentId,
             @RequestParam(required = false, name = "q") String query,
             @RequestParam(required = false) String sort,
@@ -208,19 +211,33 @@ class CommunityController {
         if (sort != null && !sort.isBlank() && !sort.equals("-createdAt")) {
             throw ApiSupport.invalid("sort", "sort는 -createdAt만 쓸 수 있습니다.");
         }
-        BoardType board = ApiSupport.enumValue(BoardType.class, boardType, "boardType");
+        String tagKey = TagRules.searchKey(tag);
         UUID instrument = ApiSupport.uuid(instrumentId, "instrumentId");
         int size = ApiSupport.limit(limit);
         String normalizedQuery = query == null || query.isBlank() ? "" : query.strip();
         String binding = String.join(
-                "|", user.userId().toString(), "posts", String.valueOf(board), String.valueOf(instrument),
+                "|", user.userId().toString(), "posts", tagKey == null ? "" : tagKey, String.valueOf(instrument),
                 normalizedQuery, Integer.toString(size));
         PostPage page = community.posts(
-                viewer(user, authentication), board, instrument, query, position(binding, cursor), size);
+                viewer(user, authentication), tag, instrument, query, position(binding, cursor), size);
         return ApiResponses.of(
                 new ApiResponses.Page<>(
                         page.items().stream().map(view -> PostResponse.of(view, false)).toList(),
                         cursor(binding, page.next())),
+                request);
+    }
+
+    /** 태그 자동 완성: 피드에 보이는 글에 붙은 태그, 많이 쓰인 순 10개. {@code q}가 없으면 가장 많이 쓰인 태그. */
+    @GetMapping("/post-tags")
+    ApiResponse<ApiResponses.Page<PostTagResponse>> postTags(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            Authentication authentication,
+            @RequestParam(required = false, name = "q") String query,
+            HttpServletRequest request) {
+        return ApiResponses.page(
+                community.postTags(viewer(user, authentication), query).stream()
+                        .map(tag -> new PostTagResponse(tag.name(), tag.count()))
+                        .toList(),
                 request);
     }
 
@@ -231,11 +248,10 @@ class CommunityController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody PostRequest body,
             HttpServletRequest request) {
-        BoardType board = ApiSupport.enumValue(BoardType.class, body.boardType(), "boardType");
         UUID instrument = ApiSupport.uuid(body.instrumentId(), "instrumentId");
         Idempotency.Outcome outcome = idempotency.once(
                 user.userId(), "POST", "/posts", idempotencyKey, hash(body),
-                () -> community.createPost(user.userId(), board, instrument, body.title(), body.bodyMarkdown()));
+                () -> community.createPost(user.userId(), body.tags(), instrument, body.title(), body.bodyMarkdown()));
         PostView view = community.post(viewer(user, authentication), outcome.resourceId());
         return ResponseEntity.created(URI.create("/api/v1/posts/" + view.post().id()))
                 .eTag(ApiSupport.etag(view.post().version()))
@@ -265,7 +281,8 @@ class CommunityController {
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @RequestBody PostPatch body,
             HttpServletRequest request) {
-        community.updatePost(user.userId(), postId, ApiSupport.expectedVersion(ifMatch), body.title(), body.bodyMarkdown());
+        community.updatePost(
+                user.userId(), postId, ApiSupport.expectedVersion(ifMatch), body.title(), body.bodyMarkdown(), body.tags());
         PostView view = community.post(viewer(user, authentication), postId);
         return ResponseEntity.ok()
                 .eTag(ApiSupport.etag(view.post().version()))

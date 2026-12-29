@@ -143,6 +143,17 @@ public interface ReportStore {
      */
     List<ReportRow> list(ListQuery query, Position from, boolean backwards, int limit);
 
+    /** 자동 완성에 보일 태그와 그 태그가 붙은 공개 리포트 수. */
+    record TagCount(String name, int count) {
+    }
+
+    /**
+     * 이 사람에게 보이는 공개 리포트의 태그만, 많이 쓰인 순. {@link #findShared}와 같은 조건이 걸린다.
+     *
+     * @param normalizedText 태그 이름에 들어 있는 글자. null이면 모두
+     */
+    List<TagCount> sharedTags(UUID viewerUserId, String normalizedText, int limit);
+
     /** 공개 리포트 한 쪽. {@link #findShared}와 같은 조건이 걸린다. */
     List<SharedRow> listShared(SharedQuery query, Position from, boolean backwards, int limit);
 

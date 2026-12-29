@@ -2260,13 +2260,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /post-tags:
+    get:
+      operationId: Community_postTags
+      summary: 태그 자동 완성. `?q=`(들어 있는 글자), 항목 `name, postCount`, 많이 쓰인 순 10개. 피드에 보이는 글의 태그만
+      x-conditions: '`post:read`'
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PostTagResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /posts:
     get:
       operationId: Community_posts
-      summary: '`boardType`·`instrumentId`·`q`(검색)·`sort`·cursor'
+      summary: '`tag`(태그 이름에 들어 있는 글자, 대소문자와 앞의 `#` 무시, 30자까지)·`instrumentId`·`q`(제목·본문)·`sort`·cursor'
       x-conditions: '`post:read`'
       parameters:
-      - name: boardType
+      - name: tag
         in: query
         required: false
         schema:
@@ -2331,7 +2375,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       operationId: Community_createPost
-      summary: 글 작성
+      summary: 글 작성(`tags`·`instrumentId`는 선택)
       x-conditions: '`post:create`, I'
       parameters:
       - name: idempotencyKey
@@ -2431,7 +2475,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     patch:
       operationId: Community_updatePost
-      summary: 본인 글 수정
+      summary: 본인 글 수정(`title`·`bodyMarkdown`·`tags`, 뺀 항목은 그대로)
       x-conditions: '`post:update:own`, M'
       parameters:
       - name: postId
@@ -3170,6 +3214,49 @@ paths:
       responses:
         '204':
           description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /shared-report-tags:
+    get:
+      operationId: Report_sharedTags
+      summary: 공개 리포트 태그 자동 완성. `?q=`(들어 있는 글자, 30자까지), 항목 `name, reportCount`, 많이 쓰인 순 10개. 볼 수 있는 공개 리포트의 태그만
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SharedTagResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
         default:
           description: 오류
           content:
@@ -5329,13 +5416,17 @@ components:
           type:
           - string
           - 'null'
+        tags:
+          type: array
+          items:
+            type: string
     PostRequest:
       type: object
       properties:
-        boardType:
-          type:
-          - string
-          - 'null'
+        tags:
+          type: array
+          items:
+            type: string
         instrumentId:
           type:
           - string
@@ -5356,15 +5447,10 @@ components:
           - string
           - 'null'
           format: uuid
-        boardType:
-          type:
-          - string
-          - 'null'
-          enum:
-          - GENERAL
-          - INSTRUMENT
-          - THESIS
-          - null
+        tags:
+          type: array
+          items:
+            type: string
         instrument:
           anyOf:
           - $ref: '#/components/schemas/CommunityInstrumentResponse'
@@ -5414,7 +5500,7 @@ components:
           type: integer
       required:
       - postId
-      - boardType
+      - tags
       - instrument
       - title
       - bodyMarkdown
@@ -5427,6 +5513,18 @@ components:
       - mine
       - blockedAuthor
       - version
+    PostTagResponse:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+        postCount:
+          type: integer
+      required:
+      - name
+      - postCount
     PreviewCashResponse:
       type: object
       properties:
@@ -6453,6 +6551,18 @@ components:
       - bodyMarkdown
       - outline
       - readingMinutes
+    SharedTagResponse:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+        reportCount:
+          type: integer
+      required:
+      - name
+      - reportCount
     SignUpRequest:
       type: object
       properties:

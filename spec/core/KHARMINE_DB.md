@@ -349,7 +349,8 @@ asset_slot·ledger_entry와 asset_account의 소유자 일치도 같은 복합 F
 
 | 테이블 | 주요 컬럼 | 제약·규칙 |
 |---|---|---|
-| community_post | (공통), author_user_id BINARY(16) FK, public_profile_id BINARY(16) FK, board_type VARCHAR(32) CK(GENERAL/INSTRUMENT/THESIS), instrument_id BINARY(16) NULL, title VARCHAR(120) CK(1~120자), body_markdown MEDIUMTEXT CK(≤20,000자), status VARCHAR(32) CK(VISIBLE/HIDDEN/DELETED) | INSTRUMENT면 instrument_id NN. IX(board_type, status, created_at DESC, id DESC), IX(instrument_id, status, created_at DESC, id DESC). 공개 응답에 author_user_id 금지 |
+| community_post | (공통), author_user_id BINARY(16) FK, public_profile_id BINARY(16) FK, instrument_id BINARY(16) NULL, title VARCHAR(120) CK(1~120자), body_markdown MEDIUMTEXT CK(≤20,000자), status VARCHAR(32) CK(VISIBLE/HIDDEN/DELETED) | instrument_id는 선택(V0087). IX(instrument_id, status, created_at DESC, id DESC). 공개 응답에 author_user_id 금지 |
+| community_post_tag | post_id BINARY(16) FK, normalized_name VARCHAR(30) bin, display_name VARCHAR(30) bin CK(1~30자), position SMALLINT | PK(post_id, normalized_name), IX(normalized_name, post_id). 글당 10개는 앱에서 검사(V0087, ADR 0030) |
 | community_comment | (공통), post_id BINARY(16) FK, author_user_id BINARY(16) FK, parent_comment_id BINARY(16) NULL, body_markdown TEXT CK(≤2,000자), status VARCHAR(32) CK | parent는 같은 post의 댓글(1단계). IX(post_id, status, created_at, id) |
 | community_report | id, reporter_user_id BINARY(16) FK, target_type VARCHAR(32) CK, target_id BINARY(16), reason_code VARCHAR(32) CK, description TEXT, status VARCHAR(32) CK(OPEN/RESOLVED/DISMISSED), resolved_by BINARY(16) NULL, resolution_reason TEXT, created_at | 같은 신고자·대상·사유의 OPEN 신고는 생성 컬럼(`IF(status='OPEN', …, NULL)`) + U. 대상 유형별 무결성 검증 |
 | user_block | blocker_user_id BINARY(16) FK, blocked_user_id BINARY(16) FK, created_at | U(blocker, blocked), CK(blocker <> blocked) |

@@ -1,5 +1,6 @@
 // 추가 리포트·태그 API (REST_API 2.3). 목록 쿼리 이름은 화면 주소의 쿼리와 같다(필터가 URL에 남는다).
 import { apiFetch, apiSend } from "./client";
+import type { TagSuggestion } from "../shared/TagSearch";
 import type { OutlineEntry } from "./portfolios";
 
 export type ReportStatus = "ACTIVE" | "ARCHIVED";
@@ -273,6 +274,14 @@ export function publishReport(
     "If-Match": `"draft-v${draftVersion}"`,
     "Idempotency-Key": idempotencyKey(),
   });
+}
+
+/** 자동 완성: 볼 수 있는 공개 리포트의 태그, 많이 쓰인 순. */
+export async function listSharedTags(text: string): Promise<TagSuggestion[]> {
+  const page = await apiFetch<{ items: { name: string; reportCount: number }[] }>(
+    `/shared-report-tags${text ? `?q=${encodeURIComponent(text)}` : ""}`,
+  );
+  return page.items.map((tag) => ({ name: tag.name, count: tag.reportCount }));
 }
 
 export async function listTags(query?: string): Promise<ReportTag[]> {

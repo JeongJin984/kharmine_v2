@@ -106,6 +106,21 @@ describe("shared reports (S19·S23)", () => {
   });
 });
 
+describe("shared report tag autocomplete (S19)", () => {
+  it("offers tags of shared reports and searches as soon as one is picked", async () => {
+    stubApi((call) => {
+      if (call.path.startsWith("/shared-report-tags")) {
+        return ok({ items: [{ name: "반도체", reportCount: 2 }], nextCursor: null });
+      }
+      return call.path.startsWith("/shared-reports") ? ok({ items: [SHARED], nextCursor: null, prevCursor: null }) : base(call);
+    });
+    const router = renderAt("/reports");
+    fireEvent.focus(await screen.findByRole("combobox", { name: "태그 검색" }));
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /#반도체/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(`?${new URLSearchParams({ tag: "반도체" })}`));
+  });
+});
+
 describe("my reports (S22)", () => {
   it("filters by status, tag and portfolio, and shares only after confirming", async () => {
     let visibility = "PRIVATE";

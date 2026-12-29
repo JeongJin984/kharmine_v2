@@ -1,18 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { type BoardType, createPost } from "../../api/community";
+import { createPost, listPostTags } from "../../api/community";
 import { type Instrument, searchInstruments } from "../../api/ledger";
 import { formatDateTime } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
-import { BOARD_LABEL, POSTS_KEY, useRestrictedUntil } from "./CommunityPage";
+import { TagInput } from "../reports/TagInput";
+import { POSTS_KEY, useRestrictedUntil } from "./CommunityPage";
 
-/** S12 글쓰기. 종목 게시판 글에는 종목이 필수다. 포트폴리오·투자 논리 리포트는 자동으로 들어가지 않는다. */
+/** 글쓰기에서 권하는 태그. 전에는 게시판이었다(ADR 0030). */
+const PRESET_TAGS = ["자유", "종목", "투자 논리"];
+
+/** S12 글쓰기. 태그와 종목은 선택이다. 보유 라벨은 종목을 단 글에만 붙는다. 포트폴리오·투자 논리 리포트는 자동으로 들어가지 않는다. */
 export function NewPostPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const restrictedUntil = useRestrictedUntil();
-  const [board, setBoard] = useState<BoardType>("GENERAL");
+  const [tags, setTags] = useState<string[]>([]);
   const [instrument, setInstrument] = useState<Instrument | null>(null);
   const [query, setQuery] = useState("");
   const [title, setTitle] = useState("");
@@ -20,11 +24,11 @@ export function NewPostPage() {
   const results = useQuery({
     queryKey: ["instruments", query],
     queryFn: () => searchInstruments(query),
-    enabled: board === "INSTRUMENT" && query.trim() !== "",
+    enabled: instrument === null && query.trim() !== "",
   });
   const create = useMutation({
     mutationFn: () =>
-      createPost({ boardType: board, instrumentId: board === "INSTRUMENT" ? instrument?.id : null, title, bodyMarkdown: body }),
+      createPost({ tags, instrumentId: instrument?.id ?? null, title, bodyMarkdown: body }),
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: POSTS_KEY });
       await navigate(`/community/posts/${created.postId}`, { replace: true });
@@ -52,27 +56,19 @@ export function NewPostPage() {
     <main>
       <h1>글쓰기</h1>
       <form onSubmit={submit} aria-label="글쓰기">
-        <fieldset>
-          <legend>게시판</legend>
-          {(Object.keys(BOARD_LABEL) as BoardType[]).map((type) => (
-            <label key={type} className="inline">
-              <input type="radio" name="board" checked={board === type} onChange={() => setBoard(type)} /> {BOARD_LABEL[type]}
-            </label>
-          ))}
-        </fieldset>
-        {board === "INSTRUMENT" && (
+        <TagInput value={tags} onChange={setTags} suggestions={PRESET_TAGS} scope="post-tags" load={listPostTags} />
           <div>
             {instrument ? (
               <p className="picked">
                 종목: {instrument.name} ({instrument.symbol}){" "}
                 <button type="button" className="link" onClick={() => setInstrument(null)}>
-                  바꾸기
+                  빼기
                 </button>
               </p>
             ) : (
               <>
                 <label>
-                  종목 (종목 게시판은 필수)
+                  종목 (선택)
                   <input value={query} placeholder="종목명 또는 코드" onChange={(event) => setQuery(event.target.value)} />
                 </label>
                 {results.data && query.trim() !== "" && (
@@ -90,7 +86,6 @@ export function NewPostPage() {
               </>
             )}
           </div>
-        )}
         <label>
           제목 (1~120자)
           <input value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} required />
@@ -104,7 +99,7 @@ export function NewPostPage() {
         </p>
         <div className="actions">
           <Link to="/community">취소</Link>
-          <button type="submit" disabled={create.isPending || (board === "INSTRUMENT" && instrument === null)}>
+          <button type="submit" disabled={create.isPending}>
             게시
           </button>
         </div>

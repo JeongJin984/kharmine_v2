@@ -132,7 +132,7 @@ class WithdrawalAcceptanceIT extends ApiIntegrationTest {
         ok(client.send("PUT", "/me/badge-preferences", Map.of("enabled", true, "hiddenInstrumentIds", List.of()),
                 Map.of("If-Match", client.get("/me/badge-preferences").etag())));
         ok(client.send("PUT", "/me/blocks/" + otherProfileId, null, Map.of()));
-        return ok(client.send("POST", "/posts", Map.of("boardType", "INSTRUMENT", "instrumentId", LedgerFixture.X.toString(),
+        return ok(client.send("POST", "/posts", Map.of("tags", List.of("종목"), "instrumentId", LedgerFixture.X.toString(),
                         "title", "남는 글", "bodyMarkdown", "남는 본문"), key()))
                 .data().path("postId").asString();
     }

@@ -2,8 +2,11 @@ package com.kharmine.common.domain.community;
 
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.report.TagRules;
+import com.kharmine.common.domain.report.TagRules.TagName;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /** 커뮤니티 글·댓글·신고의 입력 규칙 (SPEC 10장). 순수 검증이다. */
 public final class CommunityRules {
@@ -14,13 +17,7 @@ public final class CommunityRules {
     public static final int REPORT_DESCRIPTION_MAX = 1_000;
     public static final int SEARCH_MIN = 2;
     public static final int SEARCH_MAX = 50;
-
-    public enum BoardType {
-        GENERAL,
-        /** 종목 게시판. instrumentId가 필수다. 라벨은 여기와 그 댓글에만 붙는다. */
-        INSTRUMENT,
-        THESIS
-    }
+    public static final int TAGS_MAX = 10;
 
     public enum ContentStatus {
         VISIBLE,
@@ -68,17 +65,20 @@ public final class CommunityRules {
         return value;
     }
 
-    /** 종목 게시판이면 종목이 필수이고, 다른 게시판에는 종목을 붙이지 않는다. */
-    public static void boardAndInstrument(BoardType board, UUID instrumentId) {
-        if (board == null) {
-            throw invalid("boardType", "게시판을 골라 주세요.");
+    /** 글 태그 0~10개. 이름 규칙은 리포트 태그와 같다. 같은 태그를 두 번 쓰면 처음 것만 남긴다. */
+    public static List<TagName> tags(List<String> raw) {
+        if (raw == null) {
+            return List.of();
         }
-        if (board == BoardType.INSTRUMENT && instrumentId == null) {
-            throw invalid("instrumentId", "종목 게시판 글에는 종목을 골라 주세요.");
+        Map<String, TagName> unique = new LinkedHashMap<>();
+        for (String name : raw) {
+            TagName tag = TagRules.parse(name);
+            unique.putIfAbsent(tag.normalized(), tag);
         }
-        if (board != BoardType.INSTRUMENT && instrumentId != null) {
-            throw invalid("instrumentId", "종목은 종목 게시판 글에만 붙일 수 있습니다.");
+        if (unique.size() > TAGS_MAX) {
+            throw invalid("tags", "태그는 " + TAGS_MAX + "개까지 붙일 수 있습니다.");
         }
+        return List.copyOf(unique.values());
     }
 
     public static String reportDescription(String raw) {

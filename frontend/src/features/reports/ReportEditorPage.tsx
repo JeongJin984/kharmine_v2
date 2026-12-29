@@ -69,7 +69,7 @@ export function NewReportPage() {
                 </label>
               ))}
             </fieldset>
-            <TagInput value={tags} onChange={setTags} suggestion={chosen?.tag ?? null} />
+            <TagInput value={tags} onChange={setTags} suggestions={chosen?.tag ? [chosen.tag] : []} />
             <InstrumentPicker value={instruments} onChange={setInstruments} />
             <p className="hint">리포트는 목표 비중과 평가에 영향을 주지 않습니다. 본인만 볼 수 있습니다.</p>
             <div className="actions">

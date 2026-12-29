@@ -6,17 +6,19 @@ import static com.kharmine.common.persistence.Sql.utc;
 import static com.kharmine.common.persistence.Sql.uuid;
 
 import com.kharmine.common.application.community.CommunityStore;
-import com.kharmine.common.domain.community.CommunityRules.BoardType;
 import com.kharmine.common.domain.community.CommunityRules.ContentStatus;
 import com.kharmine.common.domain.community.CommunityRules.ReportReason;
 import com.kharmine.common.domain.community.CommunityRules.ReportTarget;
 import com.kharmine.common.domain.id.UuidV7;
+import com.kharmine.common.domain.report.TagRules.TagName;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -28,7 +30,7 @@ import org.springframework.stereotype.Repository;
 class JdbcCommunityStore implements CommunityStore {
 
     private static final String POST_SELECT = """
-            SELECT p.id, p.author_user_id, p.public_profile_id, pp.nickname, p.board_type, p.instrument_id,
+            SELECT p.id, p.author_user_id, p.public_profile_id, pp.nickname, p.instrument_id,
                    i.symbol, i.name AS instrument_name, p.title, p.body_markdown, p.status, p.created_at,
                    p.edited_at, p.version,
                    (SELECT COUNT(*) FROM community_comment c
@@ -36,6 +38,12 @@ class JdbcCommunityStore implements CommunityStore {
             FROM community_post p
             JOIN public_profile pp ON pp.id = p.public_profile_id
             LEFT JOIN instrument i ON i.id = p.instrument_id
+            """;
+
+    /** 피드에 보이는 글. 목록과 태그 자동 완성이 같은 조건을 쓴다. */
+    private static final String IN_FEED = """
+             WHERE p.status = 'VISIBLE'
+               AND p.author_user_id NOT IN (SELECT b.blocked_user_id FROM user_block b WHERE b.blocker_user_id = ?)
             """;
 
     private static final String COMMENT_SELECT = """
@@ -70,41 +78,46 @@ class JdbcCommunityStore implements CommunityStore {
 
     @Override
     public void insertPost(
-            UUID id, ProfileRef author, BoardType boardType, UUID instrumentId, String title, String body, Instant now) {
+            UUID id, ProfileRef author, List<TagName> tags, UUID instrumentId, String title, String body, Instant now) {
         jdbc.sql("""
                         INSERT INTO community_post (id, created_at, updated_at, version, author_user_id,
-                            public_profile_id, board_type, instrument_id, title, body_markdown, status, edited_at)
-                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 'VISIBLE', NULL)
+                            public_profile_id, instrument_id, title, body_markdown, status, edited_at)
+                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, 'VISIBLE', NULL)
                         """)
                 .params(bytes(id), utc(now), utc(now), bytes(author.userId()), bytes(author.publicProfileId()),
-                        boardType.name(), bytes(instrumentId), title, body)
+                        bytes(instrumentId), title, body)
                 .update();
+        insertTags(id, tags);
     }
 
     @Override
     public Optional<PostRow> findPost(UUID postId) {
-        return jdbc.sql(POST_SELECT + " WHERE p.id = ?").param(bytes(postId)).query(JdbcCommunityStore::post).optional();
+        return withTags(jdbc.sql(POST_SELECT + " WHERE p.id = ?")
+                        .param(bytes(postId))
+                        .query(JdbcCommunityStore::post)
+                        .list())
+                .stream()
+                .findFirst();
     }
 
     @Override
     public List<PostRow> listPosts(UUID viewerUserId, PostFilter filter, Position after, int limit) {
-        StringBuilder sql = new StringBuilder(POST_SELECT).append("""
-                 WHERE p.status = 'VISIBLE'
-                   AND p.author_user_id NOT IN (SELECT b.blocked_user_id FROM user_block b WHERE b.blocker_user_id = ?)
-                """);
+        StringBuilder sql = new StringBuilder(POST_SELECT).append(IN_FEED);
         List<Object> params = new ArrayList<>();
         params.add(bytes(viewerUserId));
-        if (filter.boardType() != null) {
-            sql.append(" AND p.board_type = ?");
-            params.add(filter.boardType().name());
+        if (filter.normalizedTag() != null) {
+            sql.append("""
+                     AND EXISTS (SELECT 1 FROM community_post_tag t
+                                 WHERE t.post_id = p.id AND t.normalized_name LIKE ?)
+                    """);
+            params.add(contains(filter.normalizedTag()));
         }
         if (filter.instrumentId() != null) {
             sql.append(" AND p.instrument_id = ?");
             params.add(bytes(filter.instrumentId()));
         }
         if (filter.query() != null) {
-            // LIKE 특수문자는 글자 그대로 찾는다. 검색어는 값으로만 넘긴다.
-            String pattern = "%" + filter.query().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            String pattern = contains(filter.query());
             sql.append(" AND (p.title LIKE ? OR p.body_markdown LIKE ?)");
             params.add(pattern);
             params.add(pattern);
@@ -116,7 +129,60 @@ class JdbcCommunityStore implements CommunityStore {
         }
         sql.append(" ORDER BY p.created_at DESC, p.id DESC LIMIT ?");
         params.add(limit);
-        return jdbc.sql(sql.toString()).params(params).query(JdbcCommunityStore::post).list();
+        return withTags(jdbc.sql(sql.toString()).params(params).query(JdbcCommunityStore::post).list());
+    }
+
+    @Override
+    public List<TagCount> postTags(UUID viewerUserId, String normalizedText, int limit) {
+        return jdbc.sql("""
+                        SELECT MIN(t.display_name) AS name, COUNT(*) AS post_count
+                        FROM community_post_tag t JOIN community_post p ON p.id = t.post_id
+                        """ + IN_FEED + """
+                         AND t.normalized_name LIKE ?
+                        GROUP BY t.normalized_name ORDER BY post_count DESC, t.normalized_name LIMIT ?
+                        """)
+                .params(bytes(viewerUserId), contains(normalizedText == null ? "" : normalizedText), limit)
+                .query((rs, n) -> new TagCount(rs.getString("name"), rs.getInt("post_count")))
+                .list();
+    }
+
+    @Override
+    public void replaceTags(UUID postId, List<TagName> tags) {
+        jdbc.sql("DELETE FROM community_post_tag WHERE post_id = ?").param(bytes(postId)).update();
+        insertTags(postId, tags);
+    }
+
+    private void insertTags(UUID postId, List<TagName> tags) {
+        for (int i = 0; i < tags.size(); i++) {
+            jdbc.sql("INSERT INTO community_post_tag (post_id, normalized_name, display_name, position) VALUES (?, ?, ?, ?)")
+                    .params(bytes(postId), tags.get(i).normalized(), tags.get(i).display(), i)
+                    .update();
+        }
+    }
+
+    /** 읽은 글들의 태그를 한 번에 붙인다. */
+    private List<PostRow> withTags(List<PostRow> posts) {
+        if (posts.isEmpty()) {
+            return posts;
+        }
+        Map<UUID, List<String>> tags = new HashMap<>();
+        jdbc.sql("SELECT post_id, display_name FROM community_post_tag WHERE post_id IN (:ids) ORDER BY post_id, position")
+                .param("ids", posts.stream().map(post -> bytes(post.id())).toList())
+                .query((ResultSet rs) -> {
+                    tags.computeIfAbsent(uuid(rs, "post_id"), id -> new ArrayList<>()).add(rs.getString("display_name"));
+                });
+        return posts.stream()
+                .map(p -> new PostRow(
+                        p.id(), p.authorUserId(), p.publicProfileId(), p.authorNickname(),
+                        List.copyOf(tags.getOrDefault(p.id(), List.of())), p.instrumentId(), p.instrumentSymbol(),
+                        p.instrumentName(), p.title(), p.bodyMarkdown(), p.status(), p.createdAt(), p.editedAt(),
+                        p.version(), p.commentCount()))
+                .toList();
+    }
+
+    /** LIKE 특수문자는 글자 그대로 찾는다. 검색어는 값으로만 넘긴다. */
+    private static String contains(String text) {
+        return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     @Override
@@ -287,7 +353,7 @@ class JdbcCommunityStore implements CommunityStore {
                 uuid(rs, "author_user_id"),
                 uuid(rs, "public_profile_id"),
                 rs.getString("nickname"),
-                BoardType.valueOf(rs.getString("board_type")),
+                List.of(),
                 uuid(rs, "instrument_id"),
                 rs.getString("symbol"),
                 rs.getString("instrument_name"),

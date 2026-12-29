@@ -27,26 +27,29 @@ test("write an instrument post with self-declared labels; another member comment
 
   // 라벨 공개는 기본 꺼짐이다. 켠다.
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "설정", exact: true }).click();
-  const consent = page.getByLabel(/종목 게시판에서 내 보유 라벨 공개/);
+  const consent = page.getByLabel(/종목을 단 글에서 내 보유 라벨 공개/);
   await expect(consent).not.toBeChecked();
   await consent.check();
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("저장했습니다.")).toBeVisible();
 
-  // 종목 게시판에 글을 쓴다. 본문의 스크립트는 실행되지 않는다.
+  // 종목과 태그를 단 글을 쓴다. 본문의 스크립트는 실행되지 않는다.
   await page.getByRole("link", { name: "커뮤니티", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "커뮤니티" })).toBeVisible();
-  await page.screenshot({ path: "test-results/community.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "test-results/community-narrow.png" });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("link", { name: "글쓰기" }).click();
-  await page.getByLabel("종목", { exact: true }).check();
-  await page.getByLabel("종목 (종목 게시판은 필수)").fill("KHX");
+  await page.getByRole("button", { name: "#종목 태그 붙이기" }).click();
+  const tag = `분석${Date.now()}`;
+  await page.getByLabel(/^태그 \(/).fill(tag);
+  await page.getByLabel(/^태그 \(/).press("Enter");
+  await page.getByLabel("종목 (선택)").fill("KHX");
   await page.getByRole("button", { name: /가상종목 X/ }).click();
   const title = `E2E X 이야기 ${Date.now()}`;
   await page.getByLabel("제목 (1~120자)").fill(title);
   await page.getByLabel(/본문/).fill("**굵게** 쓴 본문\n\n<script>window.__e2e_community = true</script>");
+  await page.screenshot({ path: "test-results/community-new.png", fullPage: true });
   await page.getByRole("button", { name: "게시" }).click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   const article = page.getByRole("article");
@@ -62,6 +65,13 @@ test("write an instrument post with self-declared labels; another member comment
   const reader = await context.newPage();
   await signUpAndLogIn(reader, context.request);
   await reader.getByRole("link", { name: "커뮤니티", exact: true }).click();
+  // 태그 일부만 적으면 자동 완성되고, 고르면 바로 걸러진다.
+  await reader.getByRole("combobox", { name: "태그 검색" }).fill(tag.slice(0, -2));
+  await expect(reader.getByRole("option", { name: new RegExp(tag) })).toBeVisible();
+  await reader.screenshot({ path: "test-results/community.png" });
+  await reader.getByRole("option", { name: new RegExp(tag) }).click();
+  await expect(reader).toHaveURL(/[?]tag=/);
+  await expect(reader.getByRole("row")).toHaveCount(2);
   const row = reader.getByRole("row", { name: new RegExp(title) });
   await expect(row).toContainText(authorNickname);
   await expect(row).toContainText("보유 중(본인 입력)");
@@ -95,7 +105,7 @@ test("write an instrument post with self-declared labels; another member comment
 
   // 작성자가 라벨 공개를 끄면 바로 사라진다.
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "설정", exact: true }).click();
-  await page.getByLabel(/종목 게시판에서 내 보유 라벨 공개/).uncheck();
+  await page.getByLabel(/종목을 단 글에서 내 보유 라벨 공개/).uncheck();
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("저장했습니다.")).toBeVisible();
   await page.getByRole("link", { name: "커뮤니티", exact: true }).click();

@@ -232,6 +232,22 @@ class JdbcReportStore implements ReportStore {
                 .optional();
     }
 
+    @Override
+    public List<TagCount> sharedTags(UUID viewerUserId, String normalizedText, int limit) {
+        return jdbc.sql("SELECT MIN(t.display_name) AS name, COUNT(*) AS report_count FROM (" + SHARED_SELECT + """
+                        ) s
+                        JOIN portfolio_report_tag l ON l.report_id = s.id
+                        JOIN report_tag t ON t.id = l.tag_id
+                        WHERE t.normalized_name LIKE :text
+                        GROUP BY t.normalized_name ORDER BY report_count DESC, t.normalized_name LIMIT :limit
+                        """)
+                .param("viewer", bytes(viewerUserId))
+                .param("text", contains(normalizedText == null ? "" : normalizedText))
+                .param("limit", limit)
+                .query((rs, n) -> new TagCount(rs.getString("name"), rs.getInt("report_count")))
+                .list();
+    }
+
     /** LIKE 특수문자는 글자 그대로 찾는다. */
     private static String contains(String text) {
         return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";

@@ -61,6 +61,16 @@ public final class TagRules {
         return Normalizer.normalize(name.toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
     }
 
+    /** 태그 검색어(자동 완성·필터). 비어 있으면 null. 태그 이름보다 길면 400. */
+    public static String searchKey(String raw) {
+        String key = raw == null ? "" : normalizedSearch(raw);
+        if (key.codePointCount(0, key.length()) > NAME_MAX) {
+            throw new DomainException(
+                    ErrorCode.INVALID_REQUEST, "태그 검색어는 " + NAME_MAX + "자까지 쓸 수 있습니다.", Map.of("field", "tag"));
+        }
+        return key.isEmpty() ? null : key;
+    }
+
     private static DomainException invalid(String message) {
         return new DomainException(ErrorCode.INVALID_REQUEST, message, Map.of("field", "tags"));
     }

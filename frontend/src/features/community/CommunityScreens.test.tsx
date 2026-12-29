@@ -25,7 +25,7 @@ const BADGES = [
 function post(overrides: Record<string, unknown> = {}) {
   return {
     postId: "post-1",
-    boardType: "INSTRUMENT",
+    tags: ["투자 논리"],
     instrument: { instrumentId: "inst-x", symbol: "KHX", name: "가상종목 X" },
     title: "X 이야기",
     bodyMarkdown: "본문입니다.\n\n<script>window.__community_xss = true</script>\n\n[나쁜 링크](javascript:alert(1))",
@@ -148,5 +148,58 @@ describe("커뮤니티 (S11·S12)", () => {
     await waitFor(() => expect(screen.getByText(/글·댓글 작성이 제한됩니다/)).toBeInTheDocument());
     expect(screen.queryByRole("link", { name: "글쓰기" })).toBeNull();
     expect(screen.getByText(/삭제·신고·차단은 할 수 있습니다/)).toBeInTheDocument();
+  });
+
+  it("태그를 자동 완성으로 골라 바로 거르고, 고르지 않으면 적은 글자로 찾는다", async () => {
+    const api = stubApi((call) => {
+      if (call.path.startsWith("/post-tags")) {
+        return ok({ items: [{ name: "투자 논리", postCount: 3 }, { name: "투자 일기", postCount: 1 }], nextCursor: null });
+      }
+      return call.path.startsWith("/posts") ? ok({ items: [post({ bodyMarkdown: null })], nextCursor: null }) : me(null)(call);
+    });
+    const router = renderAt("/community");
+    const input = await screen.findByRole("combobox", { name: "태그 검색" });
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "투자" } });
+    expect(await screen.findByRole("option", { name: /#투자 일기/ })).toBeInTheDocument();
+    expect(api.calls.some((call) => call.path === `/post-tags?q=${encodeURIComponent("투자")}`)).toBe(true);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getByRole("option", { name: /#투자 일기/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(router.state.location.search).toBe(`?${new URLSearchParams({ tag: "투자 일기" })}`));
+    expect(screen.getByRole("combobox", { name: "태그 검색" })).toHaveValue("투자 일기");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "태그 검색" }), { target: { value: "논리" } });
+    fireEvent.submit(screen.getByRole("search", { name: "태그·글 검색" }));
+    await waitFor(() => expect(router.state.location.search).toBe(`?${new URLSearchParams({ tag: "논리" })}`));
+    fireEvent.click(await screen.findByRole("button", { name: "#투자 논리" }));
+    await waitFor(() => expect(router.state.location.search).toBe(`?${new URLSearchParams({ tag: "투자 논리" })}`));
+  });
+
+  it("글을 쓸 때 태그와 종목은 선택이고 권하는 태그를 눌러 붙인다", async () => {
+    const api = stubApi((call) => {
+      if (call.method === "POST" && call.path === "/posts") {
+        return ok(post({ mine: true }), 201);
+      }
+      return call.path.startsWith("/posts/post-1/comments") ? ok({ items: [], nextCursor: null }) : call.path === "/posts/post-1" ? ok(post()) : me(null)(call);
+    });
+    renderAt("/community/new");
+    fireEvent.click(await screen.findByRole("button", { name: "#투자 논리 태그 붙이기" }));
+    expect(screen.queryByRole("button", { name: "#투자 논리 태그 붙이기" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("제목 (1~120자)"), { target: { value: "제목" } });
+    fireEvent.change(screen.getByLabelText(/본문/), { target: { value: "본문" } });
+    fireEvent.click(screen.getByRole("button", { name: "게시" }));
+    await waitFor(() =>
+      expect(api.calls.find((call) => call.method === "POST" && call.path === "/posts")?.body).toEqual({
+        tags: ["투자 논리"],
+        instrumentId: null,
+        title: "제목",
+        bodyMarkdown: "본문",
+      }),
+    );
   });
 });

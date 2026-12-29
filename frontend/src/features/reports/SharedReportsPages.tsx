@@ -6,10 +6,12 @@ import {
   type SharedReportParams,
   fetchSharedReport,
   listSharedReports,
+  listSharedTags,
   sharedReportParams,
   sharedReportQuery,
 } from "../../api/reports";
 import { formatDate, formatDateTime } from "../../shared/format";
+import { TagSearch } from "../../shared/TagSearch";
 import { ReportLayout } from "../../shared/markdown/ReportLayout";
 import { errorCode, errorMessage } from "../auth/formHelpers";
 import { InstrumentFilter } from "./InstrumentFilter";
@@ -165,7 +167,13 @@ function SearchForm({ params, onSearch }: { params: SharedReportParams; onSearch
   };
   return (
     <form className="inline" role="search" aria-label="태그·제목 검색" onSubmit={submit}>
-      <input aria-label="태그 검색" placeholder="태그" maxLength={31} value={tag} onChange={(event) => setTag(event.target.value)} />
+      <TagSearch
+        value={tag}
+        onChange={setTag}
+        onPick={(name) => onSearch({ tag: name, q: q.trim() || null })}
+        scope="shared-report-tags"
+        load={listSharedTags}
+      />
       <input
         aria-label="포트폴리오·리포트 제목 검색"
         placeholder="포트폴리오·리포트 제목"

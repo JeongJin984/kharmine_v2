@@ -812,6 +812,13 @@ class ReportAcceptanceIT extends ApiIntegrationTest {
         return "w" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
+    private static List<String> sharedTags(ApiClient client, String text) {
+        List<String> names = new ArrayList<>();
+        client.get("/shared-report-tags?q=" + encode(text)).data().path("items")
+                .forEach(tag -> names.add(tag.path("name").asString()));
+        return names;
+    }
+
     private static List<String> sharedIds(ApiClient client, String query) {
         ApiClient.Response response = client.get("/shared-reports?" + query);
         assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
@@ -972,6 +979,13 @@ class ReportAcceptanceIT extends ApiIntegrationTest {
         assertThat(sharedIds(reader, q + "&tag=" + encode("#Ai"))).containsExactly(tagged, withStock);
         assertThat(sharedIds(reader, q + "&tag=" + encode("배당"))).containsExactly(tagged);
         assertThat(sharedIds(reader, "q=" + encode(word + " growth"))).containsExactly(withStock);
+        // 자동 완성에는 공개한 리포트의 태그만 나온다(같은 태그는 묶어서 센다).
+        assertThat(sharedTags(reader, word)).isEmpty();
+        assertThat(sharedTags(reader, "#Ai")).anyMatch(tag -> tag.toLowerCase().startsWith("ai"));
+        assertThat(patch(two.client(), createOk(two.client(), income), Map.of("tags", List.of(word + "비공개"))).status())
+                .isEqualTo(200);
+        assertThat(sharedTags(reader, word)).isEmpty();
+        assertThat(browser().get("/shared-report-tags").status()).isEqualTo(401);
         // LIKE 특수문자는 글자 그대로다.
         assertThat(sharedIds(reader, "q=" + encode(word + " Growth_100%"))).containsExactly(withStock);
         assertThat(sharedIds(reader, "q=" + encode(word + "%"))).isEmpty();

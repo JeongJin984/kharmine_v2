@@ -50,7 +50,7 @@ PARTIAL_FAILED,부분 실패,상태값,"일부 대상 성공, 일부 실패인 �
 Idempotency-Key,멱등키,API,같은 변경 요청의 중복 생성을 막는 헤더. 수명 24시간,REST_API 1.9
 ETag / If-Match,낙관적 잠금,API,"자원 버전 기반 충돌 검사. 누락 428, 불일치 412",REST_API 1.8
 Public Profile,공개 프로필,커뮤니티,로그인 ID와 분리된 커뮤니티용 가명 식별자,CORE 10
-Board,게시판,커뮤니티,GENERAL / INSTRUMENT(종목 필수) / THESIS,CORE 10
+Post Tag,글 태그,커뮤니티,글에 붙이는 이름 0~10개. 게시판을 대신한다(ADR 0030),CORE 10
 Badge,라벨,커뮤니티,커뮤니티에 표시하는 보유 라벨. 본인 입력 기준. 공개 동의 기본 OFF,CORE 10
 Account Status,계정 상태,상태값,PENDING_VERIFICATION / ACTIVE / SUSPENDED / WITHDRAWAL_PENDING / WITHDRAWN,CORE 5
 Community Restriction,커뮤니티 제한,운영,읽기·자산 기능은 유지하고 글·댓글 쓰기만 막는 제재. communityRestrictedUntil,"CORE 5, ADMIN A3"

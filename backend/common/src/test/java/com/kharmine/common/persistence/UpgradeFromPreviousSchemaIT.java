@@ -78,6 +78,40 @@ class UpgradeFromPreviousSchemaIT {
         }
     }
 
+    @Test
+    void boardsOfExistingPostsBecomeTags() throws Exception {
+        String schema = "kharmine_board_upgrade_it";
+        String rootUrl = KharmineMySql.jdbcUrl();
+        try (Connection root = DriverManager.getConnection(rootUrl, "root", KharmineMySql.password());
+                Statement statement = root.createStatement()) {
+            statement.execute("DROP DATABASE IF EXISTS " + schema);
+            statement.execute("CREATE DATABASE " + schema);
+        }
+        String url = rootUrl.replace("/kharmine?", "/" + schema + "?");
+        Flyway.configure().dataSource(url, "root", KharmineMySql.password()).locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion("0086")).load().migrate();
+        try (Connection connection = DriverManager.getConnection(url, "root", KharmineMySql.password());
+                Statement statement = connection.createStatement()) {
+            // 게시판만 볼 것이므로 작성자·종목 행은 만들지 않는다.
+            statement.execute("SET FOREIGN_KEY_CHECKS = 0");
+            for (String board : new String[] {"GENERAL", "INSTRUMENT", "THESIS"}) {
+                statement.executeUpdate("""
+                        INSERT INTO community_post (id, created_at, updated_at, version, author_user_id, public_profile_id,
+                            board_type, instrument_id, title, body_markdown, status)
+                        VALUES (UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, UUID_TO_BIN(UUID()),
+                            UUID_TO_BIN(UUID()), '%s', %s, '%s', '본문', 'VISIBLE')
+                        """.formatted(board, board.equals("INSTRUMENT") ? "UUID_TO_BIN(UUID())" : "NULL", board));
+            }
+            Flyway.configure().dataSource(url, "root", KharmineMySql.password()).locations("classpath:db/migration")
+                    .load().migrate();
+            assertThat(count(statement, """
+                    SELECT COUNT(*) FROM community_post p JOIN community_post_tag t ON t.post_id = p.id
+                    WHERE (p.title, t.display_name) IN (('GENERAL', '자유'), ('INSTRUMENT', '종목'), ('THESIS', '투자 논리'))
+                    """)).isEqualTo(3);
+            assertThat(count(statement, "SELECT COUNT(*) FROM community_post_tag")).isEqualTo(3);
+        }
+    }
+
     private static int count(Statement statement, String sql) throws Exception {
         try (ResultSet rs = statement.executeQuery(sql)) {
             rs.next();

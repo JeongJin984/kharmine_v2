@@ -12,7 +12,7 @@ MySQL 9.7.4 기본 설정(버퍼 풀 128 MiB), 2 vCPU. 다시 보려면 `scripts
 | Q3 보유, 소유자 전체 | `ix_asset_slot_owner_kind` (V0077) | 105 | 4.0 → 0.5 ms | **고침.** 전에는 모든 사용자의 슬롯 10,527행을 훑었다 |
 | Q4 시세 갱신 대상 종목 | `ix_asset_slot_owner_kind` (V0077) | 100 | 24 → 0.5 ms | **고침.** 화면을 열 때마다 돈다 |
 | Q5 커뮤니티 피드 | `ix_community_post_feed` | 21 | 0.3 ms | 한 쪽만 읽고 멈춘다 |
-| Q6 종목 게시판 | `ix_community_post_instrument` | 10 | 0.1 ms | 〃 |
+| Q6 종목을 단 글 | `ix_community_post_instrument` | 10 | 0.1 ms | 〃 |
 | Q7 글 검색 | `ix_community_post_feed` | 최대 전체(20,003) | 82 ms | 맞는 글이 드물면 끝까지 읽는다. 아래 "남은 것" |
 | Q8 리포트 목록 | `ix_report_owner_published` | 21 | <0.1 ms | 〃 Q5 |
 | Q9 리포트 목록, 태그 | `ix_report_owner_published` | 100 | 1.3 ms | 포트폴리오당 100개 상한이 있어 충분하다 |

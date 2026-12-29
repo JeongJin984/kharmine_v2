@@ -349,8 +349,8 @@ class AdminOperationsIT {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                         INSERT INTO community_post (id, created_at, updated_at, version, author_user_id, public_profile_id,
-                            board_type, title, body_markdown, status)
-                        SELECT ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, user_id, id, 'GENERAL', ?, ?, 'VISIBLE'
+                            title, body_markdown, status)
+                        SELECT ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, user_id, id, ?, ?, 'VISIBLE'
                         FROM public_profile WHERE user_id = ?
                         """)
                 .params(UuidV7.toBytes(id), title, body, UuidV7.toBytes(author.id()))

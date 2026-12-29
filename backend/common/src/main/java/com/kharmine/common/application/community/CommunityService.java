@@ -10,17 +10,19 @@ import com.kharmine.common.application.community.CommunityStore.PostFilter;
 import com.kharmine.common.application.community.CommunityStore.PostRow;
 import com.kharmine.common.application.community.CommunityStore.ProfileRef;
 import com.kharmine.common.application.community.CommunityStore.ReportRow;
+import com.kharmine.common.application.community.CommunityStore.TagCount;
 import com.kharmine.common.application.identity.UserAccountStore;
 import com.kharmine.common.application.ledger.LedgerStore;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.community.CommunityRules;
-import com.kharmine.common.domain.community.CommunityRules.BoardType;
 import com.kharmine.common.domain.community.CommunityRules.ContentStatus;
 import com.kharmine.common.domain.community.CommunityRules.ReportReason;
 import com.kharmine.common.domain.community.CommunityRules.ReportTarget;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.identity.UserAccount;
+import com.kharmine.common.domain.report.TagRules.TagName;
+import com.kharmine.common.domain.report.TagRules;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>HIDDEN(운영자 숨김)은 작성자와 운영 권한자만 본다. DELETED는 누구에게도 본문을 주지 않는다.</li>
  *   <li>차단한 사용자의 글은 피드에서 빠지고, 직접 열면 본문 없이 안내만 준다.</li>
  *   <li>커뮤니티 제한 중에는 글·댓글 쓰기·수정만 막힌다. 삭제·신고·차단은 된다.</li>
- *   <li>라벨은 종목 게시판 글과 그 댓글에서, 그 종목에 대해서만 붙는다.</li>
+ *   <li>라벨은 종목을 단 글과 그 댓글에서, 그 종목에 대해서만 붙는다.</li>
  * </ul>
  */
 @Service
@@ -70,6 +72,8 @@ public class CommunityService {
     public record ReportResult(ReportRow report, boolean created) {
     }
 
+    private static final int TAG_SUGGESTIONS = 10;
+
     private final CommunityStore store;
     private final BadgeService badges;
     private final UserAccountStore users;
@@ -93,8 +97,8 @@ public class CommunityService {
     // --- 글 ---
 
     @Transactional(readOnly = true)
-    public PostPage posts(Viewer viewer, BoardType boardType, UUID instrumentId, String query, Position after, int limit) {
-        PostFilter filter = new PostFilter(boardType, instrumentId, CommunityRules.searchQuery(query));
+    public PostPage posts(Viewer viewer, String tag, UUID instrumentId, String query, Position after, int limit) {
+        PostFilter filter = new PostFilter(TagRules.searchKey(tag), instrumentId, CommunityRules.searchQuery(query));
         List<PostRow> rows = new ArrayList<>(store.listPosts(viewer.userId(), filter, after, limit + 1));
         Position next = null;
         if (rows.size() > limit) {
@@ -103,7 +107,7 @@ public class CommunityService {
             next = new Position(last.createdAt(), last.id());
         }
         List<Subject> subjects = rows.stream()
-                .filter(row -> row.boardType() == BoardType.INSTRUMENT)
+                .filter(row -> row.instrumentId() != null)
                 .map(row -> new Subject(row.authorUserId(), row.instrumentId()))
                 .toList();
         Map<Subject, List<BadgeView>> visible = badges.visibleBadges(subjects);
@@ -114,6 +118,12 @@ public class CommunityService {
         return new PostPage(items, next);
     }
 
+    /** 태그 자동 완성: 이 사람의 피드에 보이는 글에 붙은 태그를 많이 쓰인 순으로. */
+    @Transactional(readOnly = true)
+    public List<TagCount> postTags(Viewer viewer, String text) {
+        return store.postTags(viewer.userId(), TagRules.searchKey(text), TAG_SUGGESTIONS);
+    }
+
     @Transactional(readOnly = true)
     public PostView post(Viewer viewer, UUID postId) {
         PostRow row = readablePost(viewer, postId);
@@ -122,17 +132,17 @@ public class CommunityService {
             // 차단한 사용자의 글: 있다는 것만 알리고 내용과 라벨은 주지 않는다.
             return new PostView(row, false, true, List.of());
         }
-        Map<Subject, List<BadgeView>> visible = row.boardType() == BoardType.INSTRUMENT
+        Map<Subject, List<BadgeView>> visible = row.instrumentId() != null
                 ? badges.visibleBadges(List.of(new Subject(row.authorUserId(), row.instrumentId())))
                 : Map.of();
         return new PostView(row, mine, false, badgesOf(visible, row));
     }
 
     @Transactional
-    public UUID createPost(UUID userId, BoardType boardType, UUID instrumentId, String title, String body) {
+    public UUID createPost(UUID userId, List<String> tags, UUID instrumentId, String title, String body) {
         String cleanTitle = CommunityRules.title(title);
         String cleanBody = CommunityRules.postBody(body);
-        CommunityRules.boardAndInstrument(boardType, instrumentId);
+        List<TagName> cleanTags = CommunityRules.tags(tags);
         if (instrumentId != null && ledger.findInstrument(instrumentId).isEmpty()) {
             throw invalid("instrumentId", "카탈로그에 없는 종목입니다.");
         }
@@ -141,12 +151,14 @@ public class CommunityService {
         ProfileRef author = store.profileOfUser(userId).orElseThrow(CommunityService::notFound);
         UUID postId = ids.next();
         // 본문은 사용자가 쓴 글자뿐이다. 포트폴리오·투자 논리 리포트를 자동으로 붙이지 않는다.
-        store.insertPost(postId, author, boardType, instrumentId, cleanTitle, cleanBody, clock.instant());
+        store.insertPost(postId, author, cleanTags, instrumentId, cleanTitle, cleanBody, clock.instant());
         return postId;
     }
 
+    /** null인 항목은 그대로 둔다. */
     @Transactional
-    public void updatePost(UUID userId, UUID postId, int expectedVersion, String title, String body) {
+    public void updatePost(
+            UUID userId, UUID postId, int expectedVersion, String title, String body, List<String> tags) {
         PostRow row = store.findPost(postId)
                 .filter(post -> post.status() != ContentStatus.DELETED)
                 .orElseThrow(CommunityService::notFound);
@@ -157,8 +169,12 @@ public class CommunityService {
         requireNotRestricted(userId);
         String cleanTitle = title == null ? row.title() : CommunityRules.title(title);
         String cleanBody = body == null ? row.bodyMarkdown() : CommunityRules.postBody(body);
+        List<TagName> cleanTags = tags == null ? null : CommunityRules.tags(tags);
         if (!store.updatePost(postId, cleanTitle, cleanBody, expectedVersion, clock.instant())) {
             throw versionConflict();
+        }
+        if (cleanTags != null) {
+            store.replaceTags(postId, cleanTags);
         }
     }
 
@@ -190,7 +206,7 @@ public class CommunityService {
             CommentRow last = rows.get(rows.size() - 1);
             next = new Position(last.createdAt(), last.id());
         }
-        boolean labelled = post.boardType() == BoardType.INSTRUMENT;
+        boolean labelled = post.instrumentId() != null;
         Map<Subject, List<BadgeView>> visible = labelled
                 ? badges.visibleBadges(rows.stream()
                         .map(row -> new Subject(row.authorUserId(), post.instrumentId()))
@@ -344,7 +360,7 @@ public class CommunityService {
     }
 
     private static List<BadgeView> badgesOf(Map<Subject, List<BadgeView>> visible, PostRow row) {
-        return row.boardType() == BoardType.INSTRUMENT
+        return row.instrumentId() != null
                 ? visible.getOrDefault(new Subject(row.authorUserId(), row.instrumentId()), List.of())
                 : List.of();
     }

@@ -1,9 +1,9 @@
 package com.kharmine.common.application.community;
 
-import com.kharmine.common.domain.community.CommunityRules.BoardType;
 import com.kharmine.common.domain.community.CommunityRules.ContentStatus;
 import com.kharmine.common.domain.community.CommunityRules.ReportReason;
 import com.kharmine.common.domain.community.CommunityRules.ReportTarget;
+import com.kharmine.common.domain.report.TagRules.TagName;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +21,7 @@ public interface CommunityStore {
             UUID authorUserId,
             UUID publicProfileId,
             String authorNickname,
-            BoardType boardType,
+            List<String> tags,
             UUID instrumentId,
             String instrumentSymbol,
             String instrumentName,
@@ -60,7 +60,11 @@ public interface CommunityStore {
     }
 
     /** 목록 조건. null인 항목은 조건 없음. */
-    record PostFilter(BoardType boardType, UUID instrumentId, String query) {
+    record PostFilter(String normalizedTag, UUID instrumentId, String query) {
+    }
+
+    /** 자동 완성에 보일 태그와 그 태그가 붙은 글 수. */
+    record TagCount(String name, int count) {
     }
 
     record Position(Instant createdAt, UUID id) {
@@ -72,12 +76,22 @@ public interface CommunityStore {
 
     // --- 글 ---
 
-    void insertPost(UUID id, ProfileRef author, BoardType boardType, UUID instrumentId, String title, String body, Instant now);
+    void insertPost(
+            UUID id, ProfileRef author, List<TagName> tags, UUID instrumentId, String title, String body, Instant now);
 
     Optional<PostRow> findPost(UUID postId);
 
     /** 피드: VISIBLE만, 보는 사람이 차단한 작성자의 글은 빼고, 최신순. */
     List<PostRow> listPosts(UUID viewerUserId, PostFilter filter, Position after, int limit);
+
+    /**
+     * 피드에 보이는 글의 태그만, 많이 쓰인 순. {@link #listPosts}와 같은 글을 센다.
+     *
+     * @param normalizedText 태그 이름에 들어 있는 글자. null이면 모두
+     */
+    List<TagCount> postTags(UUID viewerUserId, String normalizedText, int limit);
+
+    void replaceTags(UUID postId, List<TagName> tags);
 
     boolean updatePost(UUID postId, String title, String body, int expectedVersion, Instant now);
 

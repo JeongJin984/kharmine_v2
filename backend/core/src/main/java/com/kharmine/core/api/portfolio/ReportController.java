@@ -83,6 +83,9 @@ class ReportController {
     record DraftRequest(Integer baseRevisionNumber, String reportTitle, String reportSummary, String bodyMarkdown) {
     }
 
+    record SharedTagResponse(String name, int reportCount) {
+    }
+
     record RenameTagRequest(String name) {
     }
 
@@ -363,6 +366,19 @@ class ReportController {
                                 nextCursor(binding, order, page.hasAfter(), page.last()),
                                 previousCursor(binding, order, start, page.hasBefore(), page.first())),
                         request));
+    }
+
+    /** 태그 자동 완성: 볼 수 있는 공개 리포트의 태그, 많이 쓰인 순 10개. {@code q}가 없으면 가장 많이 쓰인 태그. */
+    @GetMapping("/shared-report-tags")
+    ApiResponse<ApiResponses.Page<SharedTagResponse>> sharedTags(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false, name = "q") String query,
+            HttpServletRequest request) {
+        return ApiResponses.page(
+                reports.sharedTags(user.userId(), query).stream()
+                        .map(tag -> new SharedTagResponse(tag.name(), tag.count()))
+                        .toList(),
+                request);
     }
 
     /** 공개 리포트의 최신 발행본. 비공개·보관·삭제·차단한 작성자의 것은 모두 404다. */

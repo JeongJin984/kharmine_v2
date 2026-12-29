@@ -74,7 +74,8 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, PORTFOLIO_PATHS).hasAuthority("portfolio:read:own")
                         .requestMatchers(PORTFOLIO_PATHS).hasAuthority("portfolio:write:own")
                         // 커뮤니티 (REST_API 2.4). 본인 글인지는 유스케이스가 따로 검사한다.
-                        .requestMatchers(HttpMethod.GET, API + "/posts", API + "/posts/**").hasAuthority("post:read")
+                        .requestMatchers(HttpMethod.GET, API + "/posts", API + "/posts/**", API + "/post-tags")
+                        .hasAuthority("post:read")
                         .requestMatchers(HttpMethod.POST, API + "/posts/*/comments").hasAuthority("comment:create")
                         .requestMatchers(HttpMethod.POST, API + "/posts").hasAuthority("post:create")
                         .requestMatchers(HttpMethod.PATCH, API + "/posts/*").hasAuthority("post:update:own")

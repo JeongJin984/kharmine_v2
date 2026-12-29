@@ -205,6 +205,7 @@
 | GET | `/reports/{reportId}/revisions` | | 200 | 리비전 목록(본문 없음, keyset) |
 | GET | `/shared-reports` | | 200 | 회원들이 공개한 추가 리포트(내가 공개한 것 포함). 아래 공개 리포트 규칙 |
 | GET | `/shared-reports/{reportId}` | | 200 | 공개 리포트의 최신 발행본(`report` 항목 + `bodyMarkdown, outline, readingMinutes`). 볼 수 없으면 404 |
+| GET | `/shared-report-tags` | | 200 | 공개 리포트 태그 자동 완성. `?q=`(들어 있는 글자, 30자까지), 항목 `name, reportCount`, 많이 쓰인 순 10개. 볼 수 있는 공개 리포트의 태그만 |
 | GET | `/report-tags` | | 200 | 내 태그 목록. `?q=`(접두 일치, 자동 완성), 항목 `tagId, name, reportCount`, 기본 정렬 `-reportCount,name` |
 | PATCH | `/report-tags/{tagId}` | M | 200 | 이름 바꾸기. 정규화 후 같은 이름이 있으면 `409 TAG_CONFLICT` |
 | DELETE | `/report-tags/{tagId}` | M | 204 | 태그 삭제(리포트에서 떼고 리포트는 남김) |
@@ -230,10 +231,11 @@
 
 | 메서드 | 경로 | 권한·조건 | 성공 | 설명 |
 |---|---|---|---|---|
-| GET | `/posts` | `post:read` | 200 | `boardType`·`instrumentId`·`q`(검색)·`sort`·cursor |
-| POST | `/posts` | `post:create`, I | 201 | 글 작성 |
+| GET | `/posts` | `post:read` | 200 | `tag`(태그 이름에 들어 있는 글자, 대소문자와 앞의 `#` 무시, 30자까지)·`instrumentId`·`q`(제목·본문)·`sort`·cursor |
+| GET | `/post-tags` | `post:read` | 200 | 태그 자동 완성. `?q=`(들어 있는 글자), 항목 `name, postCount`, 많이 쓰인 순 10개. 피드에 보이는 글의 태그만 |
+| POST | `/posts` | `post:create`, I | 201 | 글 작성(`tags`·`instrumentId`는 선택) |
 | GET | `/posts/{postId}` | `post:read` | 200 | 글 + 현재 공개 라벨 |
-| PATCH | `/posts/{postId}` | `post:update:own`, M | 200 | 본인 글 수정 |
+| PATCH | `/posts/{postId}` | `post:update:own`, M | 200 | 본인 글 수정(`title`·`bodyMarkdown`·`tags`, 뺀 항목은 그대로) |
 | DELETE | `/posts/{postId}` | `post:delete:own` | 204 | 본인 글 삭제 |
 | GET | `/posts/{postId}/comments` | `post:read` | 200 | 댓글(부모 글 접근 범위 적용) |
 | POST | `/posts/{postId}/comments` | `comment:create`, I | 201 | 댓글 작성(대댓글은 `parentCommentId`, 1단계) |

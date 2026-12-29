@@ -2,166 +2,23 @@ package com.kharmine.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kharmine.common.application.ailink.AiAccessKeyService;
-import com.kharmine.common.application.community.BadgeService;
-import com.kharmine.common.application.identity.AccountMailer;
-import com.kharmine.common.application.identity.RegistrationService;
-import com.kharmine.common.application.jobs.JobQueue;
-import com.kharmine.common.application.jobs.LightweightTaskRunner;
-import com.kharmine.common.application.marketdata.MarketDataStore;
-import com.kharmine.common.application.marketdata.PriceFetcher;
-import com.kharmine.common.application.marketdata.ProviderRateLimiter;
 import com.kharmine.common.application.portfolio.PlanService;
-import com.kharmine.common.application.portfolio.PortfolioEvaluator;
-import com.kharmine.common.application.portfolio.RecalculationRequests;
-import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.id.UuidV7;
-import com.kharmine.common.integrations.marketdata.mock.MockMarketDataAdapter;
-import com.kharmine.common.testsupport.KharmineMySql;
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
-/** MCP 서버를 실제 HTTP·MySQL로 확인한다 (AT-104~AT-109). */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class McpServerIT {
-
-    private static final String MODERN = "2026-07-28";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final HttpClient HTTP = HttpClient.newHttpClient();
-
-    static final class MovableClock extends Clock {
-
-        final AtomicReference<Instant> now = new AtomicReference<>(Instant.now());
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now.get();
-        }
-    }
-
-    static final class Mailbox implements AccountMailer {
-
-        final Map<String, String> tokens = new ConcurrentHashMap<>();
-
-        @Override
-        public void sendEmailVerification(String email, String token) {
-            tokens.put(email, token);
-        }
-
-        @Override
-        public void sendPasswordReset(String email, String token) {
-            tokens.put(email, token);
-        }
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Support {
-
-        @Bean
-        @Primary
-        MovableClock testClock() {
-            return new MovableClock();
-        }
-
-        @Bean
-        @Primary
-        Mailbox testMailbox() {
-            return new Mailbox();
-        }
-    }
-
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry registry) {
-        KharmineMySql.register(registry);
-    }
-
-    private record Reply(int status, JsonNode body, HttpResponse<String> raw) {
-
-        JsonNode result() {
-            assertThat(status).as(raw.body()).isEqualTo(200);
-            return body.path("result");
-        }
-
-        int errorCode() {
-            return body.path("error").path("code").asInt();
-        }
-    }
-
-    private record User(UUID id, String key) {
-    }
-
-    @LocalServerPort
-    int port;
-
-    @Autowired
-    ApplicationContext context;
-
-    @Autowired
-    JdbcClient jdbc;
-
-    @Autowired
-    MovableClock clock;
-
-    @Autowired
-    Mailbox mailbox;
-
-    @Autowired
-    RegistrationService registration;
-
-    @Autowired
-    AiAccessKeyService keys;
+/** 인증·프로토콜과 만들기 도구 (AT-104~AT-109). */
+class McpServerIT extends McpTestSupport {
 
     @Autowired
     PlanService plans;
-
-    private UUID stock;
-    private UUID foreign;
-
-    @BeforeEach
-    void setUp() {
-        clock.now.set(Instant.now());
-        stock = instrument("XKRX", "KHX", "KRW", false);
-        foreign = instrument("XNAS", "KHUS", "USD", true);
-    }
 
     // --- 인증 ---
 
@@ -226,7 +83,7 @@ class McpServerIT {
                     .isEqualTo(202);
             JsonNode listed = post(request("a", "tools/list", null), headers).result();
             assertThat(listed.has("resultType")).isFalse();
-            assertThat(listed.path("tools").size()).isEqualTo(6);
+            assertThat(listed.path("tools").size()).isEqualTo(26);
             assertThat(post(request(3, "nope", null), headers).errorCode()).isEqualTo(-32601);
         }
         assertThat(post(request(1, "initialize", Map.of("protocolVersion", "1999-01-01")), bearer(user.key()))
@@ -246,7 +103,7 @@ class McpServerIT {
         assertThat(discovered.path("resultType").asString()).isEqualTo("complete");
         assertThat(discovered.path("supportedVersions").get(0).asString()).isEqualTo(MODERN);
         assertThat(discovered.path("cacheScope").asString()).isEqualTo("private");
-        assertThat(modern(user, "tools/list", Map.of(), Map.of()).result().path("tools").size()).isEqualTo(6);
+        assertThat(modern(user, "tools/list", Map.of(), Map.of()).result().path("tools").size()).isEqualTo(26);
         JsonNode called = modern(user, "tools/call", Map.of("name", "list_portfolios", "arguments", Map.of()),
                 Map.of("Mcp-Name", "list_portfolios")).result();
         assertThat(called.path("isError").asBoolean()).isFalse();
@@ -281,15 +138,24 @@ class McpServerIT {
     // --- 도구 ---
 
     @Test
-    @DisplayName("AT-106 도구는 정해진 여섯 개뿐이고 발행·삭제·공개 도구가 없다. 이 앱에는 저장소·시세 제공자·세션이 없다")
-    void at106_noToolCanPublishOrDelete() {
+    @DisplayName("AT-106 도구는 정해진 것뿐이고 발행·공개 도구가 없다. 덮어쓰거나 지우는 도구에는 표시가 있다. 이 앱에는 시세 제공자가 없다")
+    void at106_noToolCanPublish() {
         JsonNode tools = post(request(1, "tools/list", null), bearer(user().key())).result().path("tools");
         assertThat(tools.valueStream().map(tool -> tool.path("name").asString())).containsExactly(
-                "search_instruments", "list_portfolios", "get_portfolio_plan", "create_portfolio",
-                "create_virtual_account", "save_plan_draft");
+                "search_instruments",
+                "list_accounts", "create_virtual_account", "update_virtual_account", "delete_virtual_account",
+                "list_assets", "list_transactions", "record_transaction", "update_transaction", "delete_transaction",
+                "list_portfolios", "get_portfolio", "create_portfolio", "update_portfolio", "archive_portfolio",
+                "allocate_assets", "change_allocation", "remove_allocation", "get_portfolio_plan", "save_plan_draft",
+                "list_reports", "get_report", "create_report", "save_report_draft", "update_report", "delete_report");
         tools.forEach(tool -> {
             assertThat(tool.path("inputSchema").path("type").asString()).isEqualTo("object");
-            assertThat(tool.path("annotations").path("destructiveHint").asBoolean(true)).isFalse();
+            boolean readOnly = tool.path("annotations").path("readOnlyHint").asBoolean();
+            boolean destructive = tool.path("annotations").path("destructiveHint").asBoolean();
+            String name = tool.path("name").asString();
+            assertThat(readOnly).as(name).isEqualTo(name.matches("(search|list|get)_.*"));
+            assertThat(destructive).as(name)
+                    .isEqualTo(name.matches("(save|update|delete|archive|change|remove)_.*"));
         });
         assertThat(context.getBeanNamesForType(com.kharmine.common.domain.marketdata.MarketDataAdapter.class))
                 .isEmpty();
@@ -342,7 +208,7 @@ class McpServerIT {
         JsonNode created = ok(user, "create_virtual_account", body);
         assertThat(created.path("notice").asString()).contains("모의");
         assertThat(created.propertyNames())
-                .containsExactlyInAnyOrder("portfolioId", "draftVersion", "alreadyCreated", "url", "notice");
+                .containsExactlyInAnyOrder("portfolioId", "alreadyCreated", "url", "notice");
         assertThat(count("asset_account WHERE owner_user_id = ?", user)).isEqualTo(1);
         assertThat(count("""
                 portfolio_allocation a JOIN portfolio p ON p.id = a.portfolio_id
@@ -373,7 +239,7 @@ class McpServerIT {
         assertThat(count("portfolio WHERE current_plan_version_id IS NOT NULL AND owner_user_id = ?", user)).isZero();
 
         assertThat(failed(user, "save_plan_draft",
-                Map.of("portfolioId", portfolio, "draftVersion", 0, "reportTitle", "덮어쓰기"))).contains("get_portfolio_plan");
+                Map.of("portfolioId", portfolio, "draftVersion", 0, "reportTitle", "덮어쓰기"))).contains("최신 내용을 다시 읽고");
         ok(user, "save_plan_draft", Map.of("portfolioId", portfolio, "draftVersion", 1, "reportSummary", "요약"));
         JsonNode draft = ok(user, "get_portfolio_plan", Map.of("portfolioId", portfolio)).path("draft");
         assertThat(draft.path("reportTitle").asString()).isEqualTo("장기 계획");
@@ -409,131 +275,5 @@ class McpServerIT {
         assertThat(found.get(0).path("instrumentId").asString()).isEqualTo(stock.toString());
         assertThat(found.get(0).propertyNames()).containsExactlyInAnyOrder(
                 "instrumentId", "symbol", "name", "market", "currency", "assetType", "fractionalAllowed");
-    }
-
-    // --- 도우미 ---
-
-    private JsonNode ok(User user, String tool, Map<String, ?> arguments) {
-        JsonNode result = call(user, tool, arguments);
-        assertThat(result.path("isError").asBoolean()).as(result.toString()).isFalse();
-        // 구조화된 값과 같은 내용을 글로도 준다.
-        assertThat(JSON.readTree(result.path("content").get(0).path("text").asString()))
-                .isEqualTo(result.path("structuredContent"));
-        return result.path("structuredContent");
-    }
-
-    private String failed(User user, String tool, Map<String, ?> arguments) {
-        JsonNode result = call(user, tool, arguments);
-        assertThat(result.path("isError").asBoolean()).as(result.toString()).isTrue();
-        return result.path("content").get(0).path("text").asString();
-    }
-
-    private JsonNode call(User user, String tool, Map<String, ?> arguments) {
-        return post(request(7, "tools/call", Map.of("name", tool, "arguments", arguments)), bearer(user.key())).result();
-    }
-
-    private Reply modern(User user, String method, Map<String, ?> params, Map<String, String> overrides) {
-        Map<String, Object> all = new LinkedHashMap<>(params);
-        all.put("_meta", Map.of("io.modelcontextprotocol/protocolVersion", MODERN,
-                "io.modelcontextprotocol/clientCapabilities", Map.of()));
-        Map<String, String> headers = new LinkedHashMap<>(bearer(user.key()));
-        headers.put("MCP-Protocol-Version", MODERN);
-        headers.put("Mcp-Method", method);
-        headers.putAll(overrides);
-        return post(request(1, method, all), headers);
-    }
-
-    private static String request(Object id, String method, Map<String, ?> params) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("jsonrpc", "2.0");
-        body.put("id", id);
-        body.put("method", method);
-        if (params != null) {
-            body.put("params", params);
-        }
-        return JSON.writeValueAsString(body);
-    }
-
-    private static Map<String, String> bearer(String key) {
-        return Map.of("Authorization", "Bearer " + key);
-    }
-
-    private static Map<String, String> with(Map<String, String> headers, String name, String value) {
-        Map<String, String> all = new LinkedHashMap<>(headers);
-        all.put(name, value);
-        return all;
-    }
-
-    private Reply post(String body, Map<String, String> headers) {
-        return send("POST", "/mcp", body, headers);
-    }
-
-    private Reply send(String method, String path, String body, Map<String, String> headers) {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Content-Type", "application/json")
-                .method(method, body == null
-                        ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
-        headers.forEach(request::header);
-        try {
-            HttpResponse<String> response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
-            boolean json = response.headers().firstValue("Content-Type").orElse("").startsWith("application/json");
-            return new Reply(response.statusCode(),
-                    json ? JSON.readTree(response.body()) : JSON.createObjectNode(), response);
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private User user() {
-        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 15);
-        String email = "mcp-" + suffix + "@example.com";
-        registration.register(email, "correct horse battery staple", "m" + suffix);
-        registration.verifyEmail(mailbox.tokens.get(email));
-        UUID id = UuidV7.fromBytes(jdbc.sql("SELECT id FROM app_user WHERE email_normalized = ?")
-                .param(email).query(byte[].class).single());
-        return new User(id, keys.create(id, "테스트").key());
-    }
-
-    private int count(String fromWhere, User user) {
-        return jdbc.sql("SELECT COUNT(*) FROM " + fromWhere).param(UuidV7.toBytes(user.id()))
-                .query(Integer.class).single();
-    }
-
-    private UUID instrument(String mic, String symbol, String currency, boolean fractional) {
-        jdbc.sql("""
-                        INSERT IGNORE INTO instrument (id, created_at, updated_at, venue_mic, symbol, currency,
-                            asset_type, name, fractional_allowed, valid_from)
-                        VALUES (?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), ?, ?, ?, 'STOCK', ?, ?, '2020-01-01')
-                        """)
-                .params(UuidV7.toBytes(UUID.randomUUID()), mic, symbol, currency, "가상종목 " + symbol, fractional)
-                .update();
-        UUID id = UuidV7.fromBytes(jdbc.sql("SELECT id FROM instrument WHERE active_listing_key = ?")
-                .param(mic + ":" + symbol).query(byte[].class).single());
-        jdbc.sql("""
-                        INSERT IGNORE INTO provider_instrument_map (provider_id, provider_instrument_id, instrument_id,
-                            valid_from, valid_to)
-                        SELECT p.id, ?, ?, '2020-01-01', NULL FROM market_data_provider p WHERE p.code = 'MOCK'
-                          AND NOT EXISTS (SELECT 1 FROM provider_instrument_map m
-                                          WHERE m.provider_id = p.id AND m.instrument_id = ?)
-                        """)
-                .params("MOCK:" + mic + ":" + symbol, UuidV7.toBytes(id), UuidV7.toBytes(id))
-                .update();
-        return id;
-    }
-
-    /** worker 프로세스가 하는 일을 대신한다. 이 앱의 빈이 아니라 테스트가 직접 만든다. */
-    private void drainWorker() {
-        PriceFetcher fetcher = new PriceFetcher(
-                new MockMarketDataAdapter(), context.getBean(MarketDataStore.class), new ProviderRateLimiter(clock, 10),
-                context.getBean(Ids.class), clock, duration -> clock.now.updateAndGet(now -> now.plus(duration)));
-        LightweightTaskRunner runner = new LightweightTaskRunner(
-                context.getBean(JobQueue.class), fetcher, context.getBean(PortfolioEvaluator.class),
-                context.getBean(RecalculationRequests.class), context.getBean(BadgeService.class), clock, "mcp-test");
-        while (runner.runNext()) {
-            // 큐가 빌 때까지
-        }
     }
 }

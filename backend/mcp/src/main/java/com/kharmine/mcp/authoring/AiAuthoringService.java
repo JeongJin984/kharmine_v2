@@ -38,11 +38,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * AI 앱이 새 가상 계좌와 포트폴리오를 만든다 (SPEC 11.1, ADR 0031). 새로 만들기만 하고 이미 있는 계좌·거래·배정은 바꾸지 않는다.
+ * AI 앱이 새 가상 계좌와 포트폴리오를 만든다 (SPEC 11.1, ADR 0031).
  * 시세 제공자를 부르지 않는다. 필요한 가격이 없으면 갱신을 접수하고, 부른 쪽이 잠시 뒤 다시 시도한다.
  */
 @Service
@@ -124,29 +125,47 @@ public class AiAuthoringService {
      * @throws PricesPendingException 비중을 수량으로 바꿀 가격이 아직 없다
      */
     public Created createAccount(UUID ownerUserId, NewAccount input, String requestKey, String requestHash) {
+        return requestingPrices(ownerUserId, () -> tx.execute(status -> {
+            boolean[] mock = {false};
+            Idempotency.Outcome outcome = idempotency.once(
+                    ownerUserId, "MCP", "create_virtual_account", requestKey, requestHash, () -> {
+                        List<Holding> holdings = input.holdings();
+                        List<Cash> cash = input.cash();
+                        if (input.totalKrw() != null) {
+                            Purchase purchase = purchase(input.totalKrw(), input.weights());
+                            holdings = purchase.holdings();
+                            cash = purchase.cash();
+                            mock[0] = purchase.mockPrices();
+                        }
+                        return write(ownerUserId, input.name(), holdings, cash, input.portfolioName(),
+                                input.portfolioDescription());
+                    });
+            return new Created(outcome.resourceId(), outcome.replayed(), mock[0]);
+        }));
+    }
+
+    /** {@code action}이 가격이 없어 끝나면 갱신을 접수하고 그 예외를 그대로 던진다. 트랜잭션 밖에서 부른다. */
+    public <T> T requestingPrices(UUID ownerUserId, Supplier<T> action) {
         try {
-            return tx.execute(status -> {
-                boolean[] mock = {false};
-                Idempotency.Outcome outcome = idempotency.once(
-                        ownerUserId, "MCP", "create_virtual_account", requestKey, requestHash, () -> {
-                            List<Holding> holdings = input.holdings();
-                            List<Cash> cash = input.cash();
-                            if (input.totalKrw() != null) {
-                                Purchase purchase = purchase(input.totalKrw(), input.weights());
-                                holdings = purchase.holdings();
-                                cash = purchase.cash();
-                                mock[0] = purchase.mockPrices();
-                            }
-                            return write(ownerUserId, input.name(), holdings, cash, input.portfolioName(),
-                                    input.portfolioDescription());
-                        });
-                return new Created(outcome.resourceId(), outcome.replayed(), mock[0]);
-            });
+            return action.get();
         } catch (PricesPendingException e) {
-            // 만들던 것은 모두 되돌려졌다. 갱신 접수는 그 밖에서 따로 저장한다.
+            // 하던 일은 모두 되돌려졌다. 갱신 접수는 그 밖에서 따로 저장한다.
             requestPrices(ownerUserId, e.instrumentIds);
             throw e;
         }
+    }
+
+    /**
+     * 저장된 최신 가격. {@link #requestingPrices} 안에서 부른다.
+     *
+     * @throws PricesPendingException 최신 가격이 없다
+     */
+    public Quote currentPrice(UUID instrumentId) {
+        InstrumentQuote found = marketData.quote(requireInstrument(instrumentId).id());
+        if (found.freshness() != Freshness.FRESH) {
+            throw new PricesPendingException(List.of(instrumentId));
+        }
+        return found.quote();
     }
 
     /** 배정 없이 빈 포트폴리오를 만든다. */
@@ -291,7 +310,7 @@ public class AiAuthoringService {
         }
     }
 
-    private InstrumentRow requireInstrument(UUID instrumentId) {
+    public InstrumentRow requireInstrument(UUID instrumentId) {
         return store.findInstrument(instrumentId)
                 .orElseThrow(() -> invalid("instrumentId", "종목을 찾을 수 없습니다. search_instruments로 찾은 ID를 써 주세요."));
     }

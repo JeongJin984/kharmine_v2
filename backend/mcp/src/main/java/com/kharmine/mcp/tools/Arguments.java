@@ -3,6 +3,8 @@ package com.kharmine.mcp.tools;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -67,6 +69,67 @@ final class Arguments {
     UUID requiredId(String name) {
         try {
             return UUID.fromString(requiredText(name));
+        } catch (IllegalArgumentException e) {
+            throw invalid(path(name), "ID 형식이 아닙니다.");
+        }
+    }
+
+    /** 없으면 null. */
+    UUID id(String name) {
+        return has(name) ? requiredId(name) : null;
+    }
+
+    /** 없으면 null. */
+    Boolean bool(String name) {
+        if (!has(name)) {
+            return null;
+        }
+        if (!node.get(name).isBoolean()) {
+            throw invalid(path(name), "true 또는 false여야 합니다.");
+        }
+        return node.get(name).asBoolean();
+    }
+
+    /** 없으면 null. */
+    <E extends Enum<E>> E choice(String name, Class<E> type) {
+        String value = text(name);
+        if (value == null) {
+            return null;
+        }
+        for (E candidate : type.getEnumConstants()) {
+            if (candidate.name().equals(value)) {
+                return candidate;
+            }
+        }
+        throw invalid(path(name), "쓸 수 있는 값이 아닙니다.");
+    }
+
+    /** 없으면 null. */
+    LocalDate date(String name) {
+        String value = text(name);
+        try {
+            return value == null ? null : LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw invalid(path(name), "2026-12-29 같은 날짜여야 합니다.");
+        }
+    }
+
+    /** 문자열 배열. 없으면 null이고, 빈 배열은 "모두 비움"이다. */
+    List<String> texts(String name) {
+        if (!has(name)) {
+            return null;
+        }
+        if (!node.get(name).isArray() || !node.get(name).valueStream().allMatch(JsonNode::isString)) {
+            throw invalid(path(name), "문자열 배열이어야 합니다.");
+        }
+        return node.get(name).valueStream().map(JsonNode::asString).toList();
+    }
+
+    /** ID 배열. 없으면 null이다. */
+    List<UUID> ids(String name) {
+        List<String> values = texts(name);
+        try {
+            return values == null ? null : values.stream().map(UUID::fromString).toList();
         } catch (IllegalArgumentException e) {
             throw invalid(path(name), "ID 형식이 아닙니다.");
         }

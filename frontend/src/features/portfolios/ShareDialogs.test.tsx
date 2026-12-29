@@ -122,7 +122,7 @@ describe("수량 변경 (S08, AT-97)", () => {
   it("매도하지 않고 배정만 줄일 수도 있다", async () => {
     const { onSaved, sent } = show([FIRST]);
     await changeTo("45");
-    fireEvent.click(await screen.findByRole("button", { name: "매도하지 않고 미배정으로 돌리기" }));
+    fireEvent.click(await screen.findByRole("button", { name: "미배정으로 전환" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(sent("PATCH", "/allocations/al-s-1")[0]?.body).toEqual({ quantity: "45" });
   });

@@ -61,7 +61,7 @@ test("split one holding across two portfolios and choose which share a sale redu
   await expect(mine).toContainText("35 (계좌 보유 95)");
   // 팔지 않고 배정만 줄이면 미배정으로 돌아간다.
   await changeTo("30");
-  await dialog.getByRole("button", { name: "매도하지 않고 미배정으로 돌리기" }).click();
+  await dialog.getByRole("button", { name: "미배정으로 전환" }).click();
   await expect(mine).toContainText("30 (계좌 보유 95)");
   await changeTo("35");
   await expect(mine).toContainText("35 (계좌 보유 95)");

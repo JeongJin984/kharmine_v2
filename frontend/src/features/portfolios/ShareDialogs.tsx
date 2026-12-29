@@ -207,6 +207,11 @@ function ReduceStep({ reduction, portfolio, unit, onSaved, onBack }: {
     },
     onSuccess: () => void onSaved(),
   });
+  const toUnallocated = (
+    <button type="button" className="secondary" disabled={release.isPending} onClick={() => release.mutate()}>
+      미배정으로 전환
+    </button>
+  );
   return (
     <>
       <p>
@@ -215,10 +220,15 @@ function ReduceStep({ reduction, portfolio, unit, onSaved, onBack }: {
         {target.instrument ? "매도로" : "오늘 날짜의 출금으로"} 기록합니다.
       </p>
       <p className="hint">기록만 합니다. 실제 {target.instrument ? "주문은 나가지" : "이체는 일어나지"} 않습니다.</p>
+      <p className="hint">
+        <strong>미배정으로 전환</strong>을 누르면 {target.instrument ? "팔지" : "출금하지"} 않고 이 포트폴리오에서만 빼고, 자산은 계좌에 그대로 둡니다.
+      </p>
+      {release.isError && <p className="form-error" role="alert">{errorMessage(release.error)}</p>}
       {target.instrument ? (
         <TransactionForm
           accountId={target.accountId}
           sale={{ instrument: target.instrument, quantity: preview.decrease, allocationId: partialId }}
+          otherAction={toUnallocated}
           onSaved={onSaved}
           onCancel={onBack}
         />
@@ -227,17 +237,11 @@ function ReduceStep({ reduction, portfolio, unit, onSaved, onBack }: {
           {withdraw.isError && <p className="form-error" role="alert">{errorMessage(withdraw.error)}</p>}
           <div className="actions">
             <button type="button" className="secondary" onClick={onBack}>취소</button>
+            {toUnallocated}
             <button type="button" disabled={withdraw.isPending} onClick={() => withdraw.mutate()}>동의하고 출금</button>
           </div>
         </>
       )}
-      <p className="hint">
-        자산은 그대로 두고 배정만 줄이려면{" "}
-        <button type="button" className="link" disabled={release.isPending} onClick={() => release.mutate()}>
-          {target.instrument ? "매도하지 않고 미배정으로 돌리기" : "출금하지 않고 미배정으로 돌리기"}
-        </button>
-      </p>
-      {release.isError && <p className="form-error" role="alert">{errorMessage(release.error)}</p>}
     </>
   );
 }

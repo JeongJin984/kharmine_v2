@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import {
   type EntryType,
@@ -84,6 +84,7 @@ export function TransactionForm({
   editing,
   purchase,
   sale,
+  otherAction,
   onCancel,
 }: {
   accountId: string;
@@ -93,6 +94,8 @@ export function TransactionForm({
   purchase?: { instrument: PickedInstrument; quantity: string; portfolioId: string; portfolioQuantity: string; restAccountId?: string };
   /** 포트폴리오의 몫을 줄이는 매도. 종목과 수량이 정해져 있다. 나눠 배정했으면 줄일 배정도 정해져 있다. */
   sale?: { instrument: PickedInstrument; quantity: string; allocationId?: string };
+  /** 취소와 저장 사이에 두는 다른 버튼. */
+  otherAction?: ReactNode;
   onCancel?: () => void;
 }) {
   const fixed = purchase ?? sale;
@@ -511,6 +514,7 @@ export function TransactionForm({
             결과 미리보기
           </button>
         )}
+        {otherAction}
         <button type="submit" disabled={save.isPending || missingInstrument || (fixed !== undefined && unitPrice.trim() === "")}>
           {save.isPending ? "저장 중…" : editing ? "정정 저장" : purchase ? "동의하고 추가" : sale ? "동의하고 매도" : "저장"}
         </button>

@@ -359,10 +359,19 @@ function EditorForm({
               </div>
             )}
             <p className="summary-line">
-              <span>
-                저장된 초안의 합계 <strong>{formatPct(saved.targetWeightSum)}%</strong>
-              </span>
-              {dirty && <span className="hint">고친 내용은 저장하면 합계에 반영됩니다.</span>}
+              {/* 합계는 서버가 계산한다. 고친 뒤에는 옛 합계를 보여 주지 않고 저장해서 확인하게 한다. */}
+              {dirty ? (
+                <>
+                  <span>합계는 저장하면 계산합니다.</span>
+                  <button type="submit" className="link" disabled={save.isPending || publish.isPending}>
+                    저장하고 합계 보기
+                  </button>
+                </>
+              ) : (
+                <span>
+                  합계 <strong>{formatPct(saved.targetWeightSum)}%</strong>
+                </span>
+              )}
             </p>
             <div className="target-add">
               <InstrumentTargetAdder onAdd={addTarget} />

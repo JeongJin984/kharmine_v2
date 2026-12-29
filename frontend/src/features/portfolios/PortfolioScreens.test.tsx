@@ -165,7 +165,7 @@ describe("포트폴리오 목록 (S06)", () => {
       : common(call));
     renderAt("/portfolios");
     const row = async (name: RegExp) => within(await screen.findByRole("row", { name }));
-    expect((await row(/이익/)).getByText("+24.5%")).toHaveClass("up");
+    expect((await row(/이익/)).getByText("+24.51%")).toHaveClass("up");
     expect((await row(/손실/)).getByText("-3.2%")).toHaveClass("dn");
     // 실물·가상 라벨, 비어 있으면 라벨이 없다(AT-96).
     expect((await row(/이익/)).getByText("실물")).toBeInTheDocument();
@@ -195,11 +195,11 @@ describe("포트폴리오 상세 (S07)", () => {
     renderAt(`/portfolios/${PORTFOLIO_ID}`);
     const table = await screen.findByRole("table", { name: "구성 항목" });
     const x = within(table).getByRole("row", { name: /가상종목 X/ });
-    expect(within(x).getByText("41,666.66 KRW")).toBeInTheDocument();
+    expect(within(x).getByText("41,666.67 KRW")).toBeInTheDocument();
     expect(within(x).getByText("+20%")).toHaveClass("up");
     expect(within(within(table).getByRole("row", { name: /가상종목 Y/ })).getAllByText("–")).toHaveLength(2);
     const summary = screen.getByRole("region", { name: "평가 요약" });
-    expect(within(summary).getByText("-24.49%")).toHaveClass("dn");
+    expect(within(summary).getByText("-24.5%")).toHaveClass("dn");
     expect(summary).toHaveTextContent("(-305,000원)");
     expect(summary).toHaveTextContent("종목 1개는 뺐습니다");
   });

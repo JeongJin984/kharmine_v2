@@ -49,6 +49,8 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await add.getByRole("button", { name: "담기", exact: true }).click();
   await expect(dialog.getByLabel("단가")).toHaveValue("50000", { timeout: 15_000 });
   await expect(dialog).toContainText("현금이 5,000,000 KRW 부족합니다. 입금하시겠습니까?");
+  // 입금할지 고르는 동안에는 다른 저장 버튼이 없다.
+  await expect(dialog.getByRole("button", { name: "동의하고 추가" })).toHaveCount(0);
   // 담는 단가는 언제나 현재가다(AT-92).
   await expect(dialog.getByLabel("단가")).not.toBeEditable();
   // 스크롤하지 않아도 입금 버튼이 보여야 한다.
@@ -83,7 +85,7 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   // 현금도 모자란 만큼 입금할지 묻는다.
   await page.getByRole("checkbox", { name: /현금 \(USD\)/ }).check();
   await page.getByLabel(/현금 \(USD\).*배정할 수량/).fill("500");
-  await page.getByRole("button", { name: "선택 슬롯 배정 (1)" }).click();
+  await page.getByRole("button", { name: "선택한 자산 배정 (1)" }).click();
   await expect(dialog.getByRole("heading", { name: "입금하시겠습니까?" })).toBeVisible();
   await expect(dialog).toContainText("500 USD 부족합니다");
   await expect(dialog).toContainText("환율 1 USD =");

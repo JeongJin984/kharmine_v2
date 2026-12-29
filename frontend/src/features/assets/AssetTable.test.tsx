@@ -32,7 +32,7 @@ describe("자산 표 (S04·S14)", () => {
       item({ assetSlotId: "s-3", kind: "CASH", instrumentId: null, instrumentName: null, symbol: null, averageCost: null, returnPct: null, price: null }),
     ]} />);
     const x = within(screen.getByRole("row", { name: /가상종목 X/ }));
-    expect(x.getByText("41,666.66 KRW")).toBeInTheDocument();
+    expect(x.getByText("41,666.67 KRW")).toBeInTheDocument();
     expect(x.getByText("+20%")).toHaveClass("up");
     expect(within(screen.getByRole("row", { name: /가상종목 Y/ })).getAllByText("–")).toHaveLength(2);
     expect(screen.getAllByRole("columnheader", { name: "평단가" })).toHaveLength(1);

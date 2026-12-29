@@ -59,7 +59,7 @@ Browser
 
 - Java 금융 계산은 `BigDecimal`. float/double은 차트 좌표 생성에만.
 - DB: 금액·수량·가격 `DECIMAL(28,10)`, 환율 `DECIMAL(28,12)`, 비중·이탈폭 `DECIMAL(9,6)`.
-- 중간 나눗셈은 소수점 18자리 `HALF_EVEN`, 저장할 때 컬럼 scale로 마지막에 반올림. 표시용 반올림 값을 계산에 재사용하지 않는다.
+- 중간 나눗셈은 소수점 18자리 `HALF_EVEN`, 저장할 때 컬럼 scale로 마지막에 반올림. 표시용 반올림 값을 계산에 재사용하지 않는다. 화면은 보여 줄 자리에서 자르지 않고 반올림한다(5부터 올림, `shared/format.ts`).
 - 시간: Java `Instant` ↔ MySQL `DATETIME(6)`(UTC로 저장, 세션 시간대 `+00:00`, JDBC `connectionTimeZone=UTC`). DB 컬럼은 시간대를 담지 않으므로 시장 시간대가 필요하면 별도 컬럼. 테스트는 주입 가능한 `Clock`.
 
 ## 5. 데이터 모델

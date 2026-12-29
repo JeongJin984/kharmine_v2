@@ -75,6 +75,10 @@ test("write an instrument post with self-declared labels; another member comment
   const row = reader.getByRole("row", { name: new RegExp(title) });
   await expect(row).toContainText(authorNickname);
   await expect(row).toContainText("보유 중(본인 입력)");
+  // 휴대폰 너비에서는 표만 옆으로 밀리고 페이지는 넘치지 않는다.
+  await reader.setViewportSize({ width: 390, height: 844 });
+  expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await reader.setViewportSize({ width: 1280, height: 720 });
   await row.getByRole("link", { name: title }).click();
   await expect(reader.getByRole("article").getByText(/서비스가 보유를 확인한 것이 아닙니다/)).toBeVisible();
   // 남의 글은 고칠 수 없다.

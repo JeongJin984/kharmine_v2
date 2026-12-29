@@ -163,7 +163,7 @@ export function ShareDialog({ group, held, allocations, portfolio, onSaved, onSh
         )}
         <p className="hint">
           늘리면 미배정에서 먼저 담고, 모자란 만큼만 {sample.kind === "CASH" ? "입금" : "매수"}할지 묻습니다. 줄이면 줄인 만큼{" "}
-          {sample.kind === "CASH" ? "출금" : "매도"}으로 기록할지 묻습니다.
+          {sample.kind === "CASH" ? "출금으로" : "매도로"} 기록할지 묻습니다.
         </p>
         {invalid && <p className="form-error" role="alert">0 이상의 숫자만 넣을 수 있습니다.</p>}
         {[now, change, makeWhole].map((step, index) => step.isError && (

@@ -27,17 +27,18 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   await expect(page.getByRole("heading", { level: 1, name: "E2E 장기 성장" })).toBeVisible();
   await expect(page.getByText("배정된 자산이 없습니다.")).toBeVisible();
 
-  // 슬롯 4개를 전량 배정한다.
+  // 자산 4개를 전량 배정한다.
   await page.getByRole("link", { name: "배정", exact: true }).click();
   await expect(page.getByText("여러 포트폴리오에 나눌 수 있습니다")).toBeVisible();
-  const available = page.getByRole("region", { name: "배정 가능한 슬롯" });
+  const available = page.getByRole("region", { name: "배정 가능한 자산" });
   await expect(available.getByRole("checkbox")).toHaveCount(4);
   for (const box of await available.getByRole("checkbox").all()) {
     await box.check();
   }
-  await page.getByRole("button", { name: "선택 슬롯 배정 (4)" }).click();
+  await page.getByRole("button", { name: "선택한 자산 배정 (4)" }).click();
   const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
   await expect(mine.getByRole("button", { name: "해제" })).toHaveCount(4);
+  await expect(available).toContainText("모두 이 포트폴리오에 배정했습니다");
 
   // 개요: 계획이 없으면 목표·이탈 없이 현재 비중만 나온다.
   await page.getByRole("link", { name: "개요", exact: true }).click();
@@ -57,6 +58,10 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   await page.getByLabel("가상종목 Y (KHY) 목표 비중").fill("30");
   await page.getByLabel("가상종목 Z (KHZ) 목표 비중").fill("20");
   await page.getByLabel("현금 (KRW) 목표 비중").fill("5");
+  // 고친 뒤에는 옛 합계를 보여 주지 않고, 저장하면 서버가 계산한 합계가 나온다.
+  await expect(page.getByText("합계는 저장하면 계산합니다.")).toBeVisible();
+  await page.getByRole("button", { name: "저장하고 합계 보기" }).click();
+  await expect(page.getByText("합계 95%")).toBeVisible();
   await page.getByLabel(/본문/).fill(
     "## 투자 목적\n\n장기 성장.\n\n<script>window.__e2e_xss = true</script>\n\n[나쁜 링크](javascript:window.__e2e_xss=true)\n\n## 핵심 가설\n\nX가 성장한다.\n",
   );

@@ -160,10 +160,14 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
       <KindMismatchAlert error={move.error} onClose={() => { move.reset(); setMoving(null); }} />
 
       {assets.data && !readOnly && (
-        <section aria-label="배정 가능한 슬롯">
-          <h2>배정 가능한 슬롯</h2>
+        <section aria-label="배정 가능한 자산">
+          <h2>배정 가능한 자산</h2>
           {others.length === 0 ? (
-            <p className="empty">배정할 수 있는 자산이 없습니다. 먼저 계좌에 보유·거래를 입력해 주세요.</p>
+            <p className="empty">
+              {mine.length > 0
+                ? "가진 자산을 모두 이 포트폴리오에 배정했습니다. 다른 종목은 아래 종목 추가로 담을 수 있습니다."
+                : "배정할 수 있는 자산이 없습니다. 먼저 계좌에 보유·거래를 입력해 주세요."}
+            </p>
           ) : (
             <div className="table-scroll">
               <table>
@@ -172,7 +176,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                     <th scope="col">
                       <span className="visually-hidden">선택</span>
                     </th>
-                    <th scope="col">슬롯</th>
+                    <th scope="col">자산</th>
                     <th scope="col">계좌</th>
                     <th scope="col" className="num">
                       평가액
@@ -230,7 +234,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
           )}
           <div className="actions">
             <button type="button" disabled={selected.length === 0 || allocate.isPending} onClick={() => allocate.mutate()}>
-              선택 슬롯 배정 ({selected.length})
+              선택한 자산 배정 ({selected.length})
             </button>
             <span className="hint">수량을 비워 두면 전량을 배정합니다.</span>
           </div>
@@ -373,7 +377,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
               <caption className="visually-hidden">배정 이력</caption>
               <thead>
                 <tr>
-                  <th scope="col">슬롯</th>
+                  <th scope="col">자산</th>
                   <th scope="col">계좌</th>
                   <th scope="col" className="num">
                     배정

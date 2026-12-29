@@ -85,7 +85,7 @@ test("import a broker account and turn it into one portfolio", async ({ page, re
   await expect(page.locator(".title-with-action").getByText("실물", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "배정", exact: true }).click();
   await page.getByRole("checkbox", { name: "현금 (KRW) (연습 계좌) 선택" }).check();
-  await page.getByRole("button", { name: /선택 슬롯 배정/ }).click();
+  await page.getByRole("button", { name: /선택한 자산 배정/ }).click();
   const alert = page.getByRole("alertdialog");
   await expect(alert).toContainText("실물 포트폴리오에는 가상 계좌의 자산을 넣을 수 없습니다");
   await page.screenshot({ path: test.info().outputPath("mismatch.png") });

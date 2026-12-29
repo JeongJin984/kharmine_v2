@@ -2,7 +2,7 @@
 import type { CalculationStatus, EntryType, Freshness } from "../api/ledger";
 
 /**
- * Decimal 문자열에 천 단위 쉼표를 넣고, 소수 끝의 0을 지운다. 값이 없으면 "–"(0으로 바꾸지 않는다).
+ * Decimal 문자열에 천 단위 쉼표를 넣고, 소수 끝의 0을 지운다. 보여 줄 자리보다 길면 반올림한다(5부터 올림, 음수는 크기 기준). 값이 없으면 "–"(0으로 바꾸지 않는다).
  * 예: "10000000.0000000000" → "10,000,000", "0.5000000000" → "0.5".
  */
 export function formatDecimal(value: string | null | undefined, maxFractionDigits = 10): string {
@@ -12,8 +12,11 @@ export function formatDecimal(value: string | null | undefined, maxFractionDigit
   const negative = value.startsWith("-");
   const unsigned = negative ? value.slice(1) : value;
   const [integerPart = "0", fractionPart = ""] = unsigned.split(".");
-  const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const fraction = fractionPart.slice(0, maxFractionDigits).replace(/0+$/, "");
+  const kept = BigInt(integerPart + fractionPart.slice(0, maxFractionDigits).padEnd(maxFractionDigits, "0"));
+  const rounded = fractionPart.charAt(maxFractionDigits) >= "5" ? kept + 1n : kept;
+  const digits = rounded.toString().padStart(maxFractionDigits + 1, "0");
+  const grouped = digits.slice(0, digits.length - maxFractionDigits).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const fraction = digits.slice(digits.length - maxFractionDigits).replace(/0+$/, "");
   const text = fraction ? `${grouped}.${fraction}` : grouped;
   return negative && text !== "0" ? `-${text}` : text;
 }

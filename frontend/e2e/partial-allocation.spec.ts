@@ -24,7 +24,7 @@ test("split one holding across two portfolios and choose which share a sale redu
     await page.getByRole("link", { name: "배정", exact: true }).click();
     await page.getByRole("checkbox", { name: /가상종목 X/ }).check();
     await page.getByLabel(/가상종목 X.*배정할 수량/).fill(quantity);
-    await page.getByRole("button", { name: "선택 슬롯 배정 (1)" }).click();
+    await page.getByRole("button", { name: "선택한 자산 배정 (1)" }).click();
     await expect(page.getByRole("region", { name: "이 포트폴리오의 배정" })).toContainText(`${quantity} (계좌 보유 100)`);
   }
   const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });

@@ -133,7 +133,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 
 /* 표: 굵은 윗선, 촘촘한 행, 숫자 오른쪽 정렬. */
-.table-scroll { overflow-x: auto; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+/* position: 표 안의 숨은 글자(absolute)가 스크롤 영역 밖으로 나가 페이지를 넓히지 않게 한다. */
+.table-scroll { position: relative; overflow-x: auto; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; border-top: 2px solid var(--text); }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
 thead th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-sub); padding: 9px 12px; border-bottom: 1px solid var(--line); }
@@ -173,6 +174,7 @@ h3 { font-size: 15px; margin: 0 0 8px; }
 .toolbar fieldset { margin: 0; padding: 0; border: 0; }
 .toolbar legend { margin-bottom: 10px; }
 .toolbar label { margin-top: 0; }
+.toolbar label.inline { white-space: nowrap; }
 .toolbar select { width: 100%; min-height: 37px; }
 .tabs { display: flex; overflow-x: auto; white-space: nowrap; gap: 6px; margin: 16px 0 10px; }
 .tabs button { margin-top: 0; background: #fff; color: var(--text); border-color: var(--line-strong); }

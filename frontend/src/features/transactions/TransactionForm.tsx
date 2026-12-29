@@ -515,9 +515,12 @@ export function TransactionForm({
           </button>
         )}
         {otherAction}
-        <button type="submit" disabled={save.isPending || missingInstrument || (fixed !== undefined && unitPrice.trim() === "")}>
-          {save.isPending ? "저장 중…" : editing ? "정정 저장" : purchase ? "동의하고 추가" : sale ? "동의하고 매도" : "저장"}
-        </button>
+        {/* 현금이 모자라면 위의 두 버튼(입금·현금 반영 없이) 중에서 고른다. */}
+        {!(entryType === "BUY" && !editing && shortfall !== null) && (
+          <button type="submit" disabled={save.isPending || missingInstrument || (fixed !== undefined && unitPrice.trim() === "")}>
+            {save.isPending ? "저장 중…" : editing ? "정정 저장" : purchase ? "동의하고 추가" : sale ? "동의하고 매도" : "저장"}
+          </button>
+        )}
       </div>
     </form>
   );

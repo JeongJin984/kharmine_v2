@@ -73,7 +73,7 @@ export function NewReportPage() {
             <InstrumentPicker value={instruments} onChange={setInstruments} />
             <p className="hint">리포트는 목표 비중과 평가에 영향을 주지 않습니다. 본인만 볼 수 있습니다.</p>
             <div className="actions">
-              <Link to={`/portfolios/${portfolioId}/reports`}>취소</Link>
+              <Link className="button secondary" to={`/portfolios/${portfolioId}/reports`}>취소</Link>
               <button type="submit" disabled={create.isPending}>
                 초안 만들기
               </button>

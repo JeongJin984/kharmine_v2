@@ -105,6 +105,7 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   // 추가 리포트: 분석 템플릿 + 제안 태그.
   await page.getByRole("link", { name: "+ 새 리포트" }).click();
   await page.getByRole("button", { name: "#분석 태그 붙이기" }).click();
+  await page.screenshot({ path: test.info().outputPath("new-report.png"), fullPage: true });
   await page.getByRole("button", { name: "초안 만들기" }).click();
   await page.getByLabel("제목 (발행 시 필수, 120자)").fill("E2E 분석 리포트");
   await expect(page.getByLabel(/본문/)).toHaveValue(/## 요약/);

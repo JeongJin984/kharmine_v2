@@ -9,6 +9,7 @@ import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { CALCULATION_LABEL, formatDateTime, formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { KindRow, allocationText, securitiesFirst } from "../assets/AssetTable";
+import { isZero } from "../transactions/AllocationReductions";
 import { AddInstrument } from "./AddInstrument";
 import { ReleaseDialog, ShareDialog, type ShareGroup, shareTarget } from "./ShareDialogs";
 import { type Shortage, ShortageDialog, shortageFrom } from "./ShortageDialog";
@@ -116,7 +117,8 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
   const items = securitiesFirst(assets.data?.items ?? []);
   const isHere = (allocation: AssetAllocation) => allocation.portfolioId === portfolioId;
   const mine = items.filter((asset) => asset.allocations.some(isHere));
-  const others = items.filter((asset) => !asset.allocations.some(isHere));
+  // 다 팔거나 다 쓴 자산은 배정할 것이 없다. 이미 여기 배정된 것은 해제할 수 있게 위 목록에 남긴다.
+  const others = items.filter((asset) => !asset.allocations.some(isHere) && !isZero(asset.quantity));
   const mineGroups = groupsOf(mine);
   const itemsByKey = new Map(detail.items.map((item) => [item.key, item]));
   const portfolio = { id: portfolioId, name: detail.portfolio.name, kind: detail.portfolio.kind };

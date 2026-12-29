@@ -82,12 +82,25 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }).click();
   await expect(rowX).toContainText(/120 \(계좌 보유 120\)120/);
 
-  // 현금도 모자란 만큼 입금할지 묻는다.
+  // 매수에 다 쓴 달러 현금은 배정할 것이 없으므로 나오지 않는다.
+  await expect(page.getByRole("region", { name: "배정 가능한 자산" })).toContainText("모두 이 포트폴리오에 배정했습니다");
+  await expect(page.getByRole("checkbox", { name: /현금 \(USD\)/ })).toHaveCount(0);
+
+  // 잔액이 있으면 나오고, 그보다 많이 담으면 모자란 만큼 입금할지 묻는다.
+  const allocationsUrl = page.url();
+  await menu.getByRole("link", { name: "계좌", exact: true }).click();
+  await page.getByRole("link", { name: "담을 계좌" }).click();
+  await page.getByLabel("유형").selectOption("CASH_IN");
+  await page.getByLabel("통화").fill("USD");
+  await page.getByLabel("금액").fill("100");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "현금 (USD)" })).toBeVisible();
+  await page.goto(allocationsUrl);
   await page.getByRole("checkbox", { name: /현금 \(USD\)/ }).check();
   await page.getByLabel(/현금 \(USD\).*배정할 수량/).fill("500");
   await page.getByRole("button", { name: "선택한 자산 배정 (1)" }).click();
   await expect(dialog.getByRole("heading", { name: "입금하시겠습니까?" })).toBeVisible();
-  await expect(dialog).toContainText("500 USD 부족합니다");
+  await expect(dialog).toContainText("400 USD 부족합니다");
   await expect(dialog).toContainText("환율 1 USD =");
   await dialog.getByRole("button", { name: "동의하고 입금" }).click();
   await expect(mine.getByRole("row", { name: /현금 \(USD\)/ })).toContainText("500 (계좌 보유 500)");

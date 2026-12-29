@@ -105,10 +105,12 @@ test("an AI app writes a draft with a key and the user reviews it", async ({ pag
     confirmName: mine?.name,
   });
   expect(removed.isError, removed.content[0]?.text).toBe(false);
+  const left = page.waitForResponse((response) => response.url().includes("/api/v1/accounts") && response.ok());
   await page.goto("/accounts");
-  await expect(page.getByText("AI 계좌")).toHaveCount(0);
+  expect(((await (await left).json()) as { data: { items: unknown[] } }).data.items).toHaveLength(0);
 
   await page.goto("/settings/ai");
+  await expect(page.getByRole("button", { name: "브라우저 테스트 키 지우기" })).toBeVisible();
   await page.screenshot({ path: "test-results/ai-settings.png", fullPage: true });
   await page.getByRole("button", { name: "브라우저 테스트 키 지우기" }).click();
   await expect(page.getByText("아직 만든 키가 없습니다.")).toBeVisible();

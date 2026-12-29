@@ -22,6 +22,7 @@ import { MyReportsPage, PortfolioReportsPage } from "../features/reports/Reports
 import { SharedReportPage, SharedReportsPage } from "../features/reports/SharedReportsPages";
 import { TagsPage } from "../features/reports/TagsPage";
 import { AccountSettingsPage } from "../features/settings/AccountSettingsPage";
+import { AiSettingsPage } from "../features/settings/AiSettingsPage";
 import { ProfileSettingsPage } from "../features/settings/ProfileSettingsPage";
 import { SecuritySettingsPage } from "../features/settings/SecuritySettingsPage";
 import { TransactionsPage } from "../features/transactions/TransactionsPage";
@@ -74,6 +75,7 @@ export const routes: RouteObject[] = [
       { path: "/community/posts/:postId", element: <PostPage /> },
       { path: "/settings/profile", element: <ProfileSettingsPage /> },
       { path: "/settings/security", element: <SecuritySettingsPage /> },
+      { path: "/settings/ai", element: <AiSettingsPage /> },
       { path: "/settings/account", element: <AccountSettingsPage /> },
     ],
   },

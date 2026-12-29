@@ -140,6 +140,8 @@ export interface PlanDraft {
   reportSummary: string | null;
   thesisMarkdown: string | null;
   changeReason: string | null;
+  /** 마지막으로 AI 연결로 저장했으면 true (ADR 0031). */
+  aiWritten: boolean;
   updatedAt: string;
 }
 

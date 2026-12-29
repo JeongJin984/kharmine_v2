@@ -244,6 +244,11 @@ function EditorForm({
           계획 v{restoredFrom}의 내용을 불러왔습니다. 아직 저장되지 않았습니다. 저장해야 초안이 되고, 자동으로 발행되지 않습니다.
         </p>
       )}
+      {saved.aiWritten && (
+        <p className="form-info" role="note">
+          AI가 쓴 초안입니다. 비중과 내용을 읽고 고친 뒤 직접 발행해 주세요.
+        </p>
+      )}
       <div role="tablist" aria-label="편집 방식" className="tabs">
         <button type="button" role="tab" aria-selected={tab === "EDIT"} onClick={() => setTab("EDIT")}>
           편집

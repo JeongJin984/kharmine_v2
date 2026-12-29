@@ -53,6 +53,8 @@ export interface TransactionInput {
   /** 매수·입금한 만큼을 바로 담을 포트폴리오. portfolioQuantity를 주면 몫을 그 수량으로 맞춘다. */
   portfolioId?: string;
   portfolioQuantity?: string;
+  /** 산 계좌가 아닌 이 계좌의 보유분에서 나머지를 담는다. */
+  portfolioRestAccountId?: string;
   /** 다른 포트폴리오의 전량 배정을 지금 수량으로 고정하는 데 동의했는지. */
   fixWholeAllocation?: boolean;
   adjustmentTarget?: string;

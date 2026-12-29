@@ -21,6 +21,7 @@ function show(target: ShareTarget, onSaved = vi.fn(), save = () => ok({}, 201)) 
   const api = stubApi((call) => {
     if (call.path === "/market-data/refreshes") return ok({ refreshId: "r", status: "DONE", targetCount: 1, updatedCount: 1, failedCount: 0, skippedCount: 0 }, 202);
     if (call.path === "/instruments/i-us/quote") return ok({ instrumentId: "i-us", currency: "USD", price: "100", priceAsOf: "2026-12-28T00:00:00Z", freshness: "FRESH", priceSource: "LIVE" });
+    if (call.path.startsWith("/accounts")) return ok({ items: [{ id: "a-1", name: "해외" }, { id: "a-2", name: "연금" }], nextCursor: null });
     if (call.path === "/transactions/previews") return ok(PREVIEW);
     if (call.path === "/transactions") return save();
     return undefined;
@@ -60,6 +61,21 @@ describe("모자란 만큼 추가 (AT-89~91)", () => {
     expect(saves()[0]?.body).toMatchObject({
       entryType: "BUY", instrumentId: "i-us", quantity: "10", unitPrice: "100", currency: "USD", depositShortfall: true,
       portfolioId: "p-1", portfolioQuantity: "30",
+    });
+  });
+
+  it("매수할 계좌를 바꾸면 그 계좌로 계산하고, 나머지는 원래 계좌에서 담는다 (AT-95)", async () => {
+    const { calls, saves, onSaved } = show(US);
+    const account = await screen.findByLabelText("매수할 계좌");
+    expect(account).toHaveValue("a-1");
+    await screen.findByRole("option", { name: "연금" });
+    fireEvent.change(account, { target: { value: "a-2" } });
+    expect(screen.getByText("해외에 남은 보유분도 함께 담아 모두 30주가 됩니다.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.filter((call) => call.path === "/transactions/previews").at(-1)?.body).toMatchObject({ accountId: "a-2" });
+    expect(saves()[0]?.body).toMatchObject({
+      accountId: "a-2", quantity: "10", portfolioId: "p-1", portfolioQuantity: "30", portfolioRestAccountId: "a-1",
     });
   });
 

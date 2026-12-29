@@ -113,3 +113,48 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
   await expect(page.getByRole("row", { name: /가상종목 X/ }).getByRole("cell", { name: "0%", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("assets.png"), fullPage: true });
 });
+
+// 모자란 만큼을 살 계좌를 매수 창에서 고른다 (S08, AT-95).
+test("choose which account buys the missing shares", async ({ page, request }) => {
+  await signUpAndLogIn(page, request);
+  const menu = page.getByRole("navigation", { name: "주 메뉴" });
+  await menu.getByRole("link", { name: "계좌", exact: true }).click();
+  for (const name of ["첫째 계좌", "둘째 계좌"]) {
+    await page.getByLabel("이름 (1~40자)").fill(name);
+    await page.getByRole("button", { name: "계좌 만들기" }).click();
+    await expect(page.getByRole("link", { name })).toBeVisible();
+  }
+  await menu.getByRole("link", { name: "포트폴리오", exact: true }).click();
+  await page.getByLabel("이름", { exact: true }).fill("두 계좌");
+  await page.getByRole("button", { name: "새 포트폴리오" }).click();
+  await page.getByRole("link", { name: "종목 추가·배정하기" }).click();
+  await page.getByRole("button", { name: "종목 추가" }).click();
+  const add = page.getByRole("form", { name: "종목 추가" });
+  await add.getByLabel(/추가할 종목/).fill("KHX");
+  await add.getByRole("button", { name: /가상종목 X/ }).click();
+  await add.getByLabel("계좌").selectOption({ label: "첫째 계좌" });
+  await add.getByLabel("이 포트폴리오에 담을 수량").fill("100");
+  await add.getByRole("button", { name: "담기", exact: true }).click();
+
+  const dialog = page.getByRole("dialog");
+  const account = dialog.getByLabel("매수할 계좌");
+  const agree = dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" });
+  await account.selectOption({ label: "둘째 계좌" });
+  await expect(agree).toBeInViewport({ timeout: 15_000 });
+  await agree.click();
+  const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
+  const second = mine.getByRole("row", { name: /가상종목 X/ }).filter({ hasText: "둘째 계좌" });
+  await expect(second).toContainText("100 / 100");
+
+  // 130주로 늘리면서 모자란 30주는 첫째 계좌에서 산다.
+  await second.getByRole("button", { name: "수량 변경" }).click();
+  await mine.getByLabel(/새 배정 수량/).fill("130");
+  await mine.getByRole("button", { name: "저장" }).click();
+  await account.selectOption({ label: "첫째 계좌" });
+  await expect(dialog).toContainText("둘째 계좌에 남은 보유분도 함께 담아 모두 130주가 됩니다.");
+  await expect(agree).toBeInViewport({ timeout: 15_000 });
+  await page.screenshot({ path: test.info().outputPath("buy-account.png") });
+  await agree.click();
+  await expect(mine.getByRole("row", { name: /가상종목 X/ }).filter({ hasText: "첫째 계좌" })).toContainText("30 / 30");
+  await expect(second).toContainText("100 / 100");
+});

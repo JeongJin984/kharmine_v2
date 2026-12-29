@@ -105,6 +105,7 @@ final class LedgerDtos {
             List<ReductionRequest> allocationReductions,
             String portfolioId,
             String portfolioQuantity,
+            String portfolioRestAccountId,
             Boolean fixWholeAllocation,
             String adjustmentTarget,
             String note) {
@@ -120,7 +121,8 @@ final class LedgerDtos {
         Destination destination() {
             UUID target = ApiSupport.uuid(portfolioId, "portfolioId");
             return target == null ? null : new Destination(
-                    target, ApiSupport.decimal(portfolioQuantity, "portfolioQuantity"), Boolean.TRUE.equals(fixWholeAllocation));
+                    target, ApiSupport.decimal(portfolioQuantity, "portfolioQuantity"),
+                    ApiSupport.uuid(portfolioRestAccountId, "portfolioRestAccountId"), Boolean.TRUE.equals(fixWholeAllocation));
         }
 
         TransactionInput toInput() {

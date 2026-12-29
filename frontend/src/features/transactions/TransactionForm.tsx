@@ -87,7 +87,7 @@ export function TransactionForm({
   onSaved: () => unknown;
   editing?: Transaction;
   /** 포트폴리오에서 모자란 만큼 사는 매수. 종목과 수량이 정해져 있고, 저장하면 그 포트폴리오에 담긴다. */
-  purchase?: { instrument: PickedInstrument; quantity: string; portfolioId: string; portfolioQuantity: string };
+  purchase?: { instrument: PickedInstrument; quantity: string; portfolioId: string; portfolioQuantity: string; restAccountId?: string };
   onCancel?: () => void;
 }) {
   const { hash } = useLocation();
@@ -194,7 +194,10 @@ export function TransactionForm({
   /** 산 수량을 바로 담을 포트폴리오. */
   function intoPortfolio(fixWhole: boolean): Partial<TransactionInput> {
     const destination = purchase
-      ? { portfolioId: purchase.portfolioId, portfolioQuantity: purchase.portfolioQuantity }
+      ? {
+          portfolioId: purchase.portfolioId, portfolioQuantity: purchase.portfolioQuantity,
+          ...(purchase.restAccountId && { portfolioRestAccountId: purchase.restAccountId }),
+        }
       : choosesPortfolio && portfolioId !== "" ? { portfolioId } : {};
     return fixWhole ? { ...destination, fixWholeAllocation: true } : destination;
   }

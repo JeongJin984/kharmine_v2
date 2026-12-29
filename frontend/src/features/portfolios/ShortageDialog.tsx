@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
-import { type Instrument, type TransactionInput, previewTransaction, recordTransaction } from "../../api/ledger";
+import { useEffect, useRef, useState } from "react";
+import { type Instrument, type TransactionInput, listAccounts, previewTransaction, recordTransaction } from "../../api/ledger";
 import { ApiError } from "../../api/client";
 import { allocateSlots, changeAllocation, listAllocations } from "../../api/portfolios";
 import { formatDecimal } from "../../shared/format";
@@ -71,28 +71,63 @@ export function ShortageDialog({ shortage, portfolio, onSaved, onClose }: {
     element?.showModal();
     return () => element?.close();
   }, []);
-  const { target, shortfall, portfolioQuantity } = shortage;
+  const { target } = shortage;
   return (
     <dialog ref={dialog} className="account-import" aria-labelledby="shortage-title" onCancel={onClose}>
       <h2 id="shortage-title">{target.instrument ? "자산에 추가하시겠습니까? (매수)" : "입금하시겠습니까?"}</h2>
       {target.instrument ? (
-        <>
-          <p>
-            {target.instrument.name} <strong>{formatDecimal(shortfall)}주</strong>가 부족합니다. 동의하면 {target.accountName}에 현재가 매수로 기록하고{" "}
-            {portfolio.name}의 몫을 {formatDecimal(portfolioQuantity)}주로 맞춥니다.
-          </p>
-          <p className="hint">기록만 합니다. 실제 주문은 나가지 않습니다.</p>
-          <TransactionForm
-            accountId={target.accountId}
-            purchase={{ instrument: target.instrument, quantity: shortfall, portfolioId: portfolio.id, portfolioQuantity }}
-            onSaved={onSaved}
-            onCancel={onClose}
-          />
-        </>
+        <PurchaseStep instrument={target.instrument} shortage={shortage} portfolio={portfolio} onSaved={onSaved} onClose={onClose} />
       ) : (
         <DepositStep shortage={shortage} portfolio={portfolio} onSaved={onSaved} onClose={onClose} />
       )}
     </dialog>
+  );
+}
+
+/** 모자란 만큼은 다른 계좌에서 살 수도 있다. 그러면 나머지는 원래 계좌의 보유분에서 담는다 (ADR 0026). */
+function PurchaseStep({ instrument, shortage, portfolio, onSaved, onClose }: {
+  instrument: PickedInstrument; shortage: Shortage; portfolio: { id: string; name: string }; onSaved: () => unknown; onClose: () => void }) {
+  const { target, shortfall, portfolioQuantity } = shortage;
+  const [accountId, setAccountId] = useState(target.accountId);
+  const accounts = useQuery({ queryKey: ["accounts", "ACTIVE"], queryFn: () => listAccounts("ACTIVE") });
+  const choices = accounts.data ?? [{ id: target.accountId, name: target.accountName }];
+  const elsewhere = accountId !== target.accountId;
+  // 전부 새로 사면 원래 계좌에서 담을 것이 없다.
+  const usesHeld = elsewhere && formatDecimal(shortfall) !== formatDecimal(portfolioQuantity);
+  return (
+    <>
+      <p>
+        {instrument.name} <strong>{formatDecimal(shortfall)}주</strong>가 부족합니다. 동의하면 고른 계좌에 현재가 매수로 기록하고{" "}
+        {elsewhere
+          ? `${portfolio.name}에 담습니다.`
+          : `${portfolio.name}의 몫을 ${formatDecimal(portfolioQuantity)}주로 맞춥니다.`}
+      </p>
+      <div className="form-grid">
+        <div>
+          <label htmlFor="purchase-account">매수할 계좌</label>
+          <select id="purchase-account" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+            {choices.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+          </select>
+        </div>
+      </div>
+      {usesHeld && (
+        <p className="hint">
+          {target.accountName}에 남은 보유분도 함께 담아 모두 {formatDecimal(portfolioQuantity)}주가 됩니다.
+        </p>
+      )}
+      <p className="hint">기록만 합니다. 실제 주문은 나가지 않습니다.</p>
+      <TransactionForm
+        // 계좌마다 현금과 배정이 달라 처음부터 다시 계산한다.
+        key={accountId}
+        accountId={accountId}
+        purchase={{
+          instrument, quantity: shortfall, portfolioId: portfolio.id, portfolioQuantity,
+          restAccountId: elsewhere ? target.accountId : undefined,
+        }}
+        onSaved={onSaved}
+        onCancel={onClose}
+      />
+    </>
   );
 }
 

@@ -862,6 +862,52 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
+    void at95_theMissingPartCanBeBoughtInAnotherAccount() {
+        ApiClient client = loggedIn(verifiedUser());
+        String first = LedgerFixture.createAccount(client, "하나");
+        String second = LedgerFixture.createAccount(client, "둘");
+        String portfolio = createPortfolio(client, "두 계좌");
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(first, LedgerFixture.X, "10", "40000")));
+        String slotFirst = slots(client).get(key(LedgerFixture.X));
+        assertThat(allocatePart(client, portfolio, slotFirst, "4").status()).isEqualTo(201);
+
+        // 12주를 담으려는데 첫 계좌에는 10주뿐이다. 모자란 2주를 둘째 계좌에서 산다.
+        Map<String, Object> buy =
+                into(noCash(LedgerFixture.buy(second, LedgerFixture.X, "2", "50000")), portfolio, null);
+        buy.put("portfolioRestAccountId", first);
+        assertThat(record(client, buy).status()).isEqualTo(400); // 담을 수량이 없다.
+        buy.put("portfolioQuantity", "1");
+        assertThat(record(client, buy).status()).isEqualTo(400); // 산 수량보다 적다.
+        buy.put("portfolioQuantity", "13");
+        assertThat(record(client, buy).errorCode()).isEqualTo("ALLOCATION_EXCEEDED");
+        // 거절되면 매수도 남지 않는다.
+        assertThat(client.get("/accounts/" + second).data().path("holdings")).isEmpty();
+        assertDecimal(holdingOf(client, portfolio, slotFirst).path("quantity"), "4");
+
+        buy.put("portfolioQuantity", "12");
+        ApiClient.Response bought = record(client, buy);
+        assertThat(bought.status()).as(bought.body().toString()).isEqualTo(201);
+        assertDecimal(holdingOf(client, portfolio, slotFirst).path("quantity"), "10");
+        String slotSecond = client.get("/accounts/" + second).data().path("holdings").get(0).path("assetSlotId").asString();
+        assertDecimal(holdingOf(client, portfolio, slotSecond).path("quantity"), "2");
+        // 가진 10주는 자산의 평단가 40,000, 산 2주는 50,000으로 담는다.
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "41666.6666666667");
+
+        // 첫 계좌에서 담을 것이 없으면 산 만큼만 더한다.
+        Map<String, Object> only =
+                into(noCash(LedgerFixture.buy(second, LedgerFixture.Y, "3", "50000")), portfolio, null);
+        only.put("portfolioQuantity", "3");
+        only.put("portfolioRestAccountId", first);
+        assertThat(record(client, only).status()).isEqualTo(201);
+        assertThat(client.get("/accounts/" + first).data().path("holdings")).hasSize(1);
+
+        // 남의 계좌는 쓸 수 없다.
+        String foreign = LedgerFixture.createAccount(loggedIn(verifiedUser()), "남의 계좌");
+        only.put("portfolioRestAccountId", foreign);
+        assertThat(record(client, only).status()).isEqualTo(404);
+    }
+
+    @Test
     void at91_missingForeignCashIsShownInItsCurrencyWithTheRate() {
         ApiClient client = loggedIn(verifiedUser());
         String account = LedgerFixture.createAccount(client, "해외");

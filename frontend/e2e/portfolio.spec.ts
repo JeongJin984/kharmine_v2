@@ -48,7 +48,11 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   // 투자 논리 리포트 작성: 합계가 100이 아니면 발행할 수 없다.
   await page.getByRole("link", { name: "투자 논리·계획" }).click();
   await page.getByLabel(/리포트 제목/).fill("E2E 투자 논리");
-  await page.getByRole("button", { name: "보유 항목 4개 추가" }).click();
+  for (const [symbol, name] of [["KHX", "가상종목 X"], ["KHY", "가상종목 Y"], ["KHZ", "가상종목 Z"]] as const) {
+    await page.getByLabel("종목 추가").fill(symbol);
+    await page.getByRole("button", { name: new RegExp(`${name} \\(${symbol}\\)`) }).click();
+  }
+  await page.getByRole("button", { name: "현금 (KRW) 추가" }).click();
   await page.getByLabel("가상종목 X (KHX) 목표 비중").fill("40");
   await page.getByLabel("가상종목 Y (KHY) 목표 비중").fill("30");
   await page.getByLabel("가상종목 Z (KHZ) 목표 비중").fill("20");

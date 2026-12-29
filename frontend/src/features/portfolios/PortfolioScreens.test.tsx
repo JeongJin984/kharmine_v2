@@ -353,6 +353,41 @@ describe("투자 논리 리포트 (S09·S15)", () => {
     expect(calls.some((call) => call.path.startsWith("/market-data/refreshes"))).toBe(false);
   });
 
+  it("목표 비중에는 종목과 현금을 하나씩 추가하고 입력칸 옆에 단위를 보인다", async () => {
+    const { calls } = stubApi((call) => {
+      if (call.path === `/portfolios/${PORTFOLIO_ID}/plan-draft` && call.method === "GET") {
+        return ok({
+          version: 3, basePlanVersionNumber: null, targets: [], targetWeightSum: "0.000000", defaultTolerancePp: "3.000000",
+          reportTitle: null, reportSummary: null, thesisMarkdown: "", changeReason: null, updatedAt: "2026-12-21T15:00:00Z",
+        });
+      }
+      if (call.path.startsWith("/instruments")) {
+        return ok({ items: [{ id: X, symbol: "KHX", name: "가상종목 X", market: "XKRX", currency: "KRW" }] });
+      }
+      if (call.path.startsWith(`/portfolios/${PORTFOLIO_ID}`) && call.method === "GET") {
+        return ok({ portfolio: portfolio({ currentPlan: null, status: "DRAFT" }), items: FIXTURE_ITEMS, holdings: [], partialView: false, draftVersion: 3 });
+      }
+      return common(call);
+    });
+    renderAt(`/portfolios/${PORTFOLIO_ID}/plan`);
+
+    const search = await screen.findByLabelText("종목 추가");
+    // 배정된 항목이 있어도 한꺼번에 넣는 버튼은 없다.
+    expect(screen.queryByRole("button", { name: /보유 항목/ })).toBeNull();
+    fireEvent.change(search, { target: { value: "KHX" } });
+    // 검색 중 Enter는 초안을 저장하지 않는다.
+    expect(fireEvent.keyDown(search, { key: "Enter" })).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: /가상종목 X \(KHX\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: "현금 (KRW) 추가" }));
+
+    expect(screen.getByLabelText("가상종목 X (KHX) 목표 비중").parentElement).toHaveTextContent(/^%$/);
+    expect(screen.getByLabelText("현금 (KRW) 허용 이탈폭").parentElement).toHaveTextContent(/^%p$/);
+    expect(screen.getByLabelText(/기본 허용 이탈폭/)).toHaveValue("3");
+    expect(screen.getByRole("button", { name: "현금 (KRW) 추가" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "현금 (USD) 추가" })).toBeEnabled();
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+  });
+
   it("초안 미리보기는 서버에 저장하지 않고 '초안 미리보기'로 표시한다", async () => {
     const draft = {
       version: 3,

@@ -60,7 +60,7 @@ subprojects {
     }
 }
 
-// core·admin·worker는 common에만 의존한다 (ARCH 6장 모듈 규칙).
+// core·admin·worker·mcp는 common에만 의존한다 (ARCH 6장 모듈 규칙).
 val verifyModuleDependencies = tasks.register("verifyModuleDependencies") {
     group = "verification"
     description = "앱 모듈이 common 외의 프로젝트 모듈에 의존하지 않는지 검사한다."

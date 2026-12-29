@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 배포 산출물을 만든다. 테스트는 돌리지 않는다(검증은 ./scripts/verify.sh).
 #   ./scripts/build.sh            백엔드 실행 JAR 3개 + 프런트 정적 파일
-#   ./scripts/build.sh --images   위 대신 컨테이너 이미지(api·admin·worker·web)를 만든다
+#   ./scripts/build.sh --images   위 대신 컨테이너 이미지(api·admin·worker·mcp·web)를 만든다
 #   ./scripts/build.sh --clean    이전 산출물을 지우고 새로 만든다(--images와 함께 쓸 수 있음)
 set -euo pipefail
 
@@ -36,16 +36,16 @@ if $images; then
         DB_ROOT_PASSWORD="${DB_ROOT_PASSWORD:-unused}" DB_MIGRATION_USERNAME="${DB_MIGRATION_USERNAME:-unused}" \
         DB_MIGRATION_PASSWORD="${DB_MIGRATION_PASSWORD:-unused}" \
         OBJECTSTORE_ACCESS_KEY="${OBJECTSTORE_ACCESS_KEY:-unused}" OBJECTSTORE_SECRET_KEY="${OBJECTSTORE_SECRET_KEY:-unused}"
-    docker compose --profile dev build "${build_args[@]}" api admin worker web
+    docker compose --profile dev build "${build_args[@]}" api admin worker mcp web
     echo
-    docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E '^kharmine-(api|admin|worker|web):' || true
+    docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E '^kharmine-(api|admin|worker|mcp|web):' || true
     printf '\n이미지를 만들었습니다 (revision %s).\n' "$revision"
     exit 0
 fi
 
 step "백엔드 실행 JAR (revision $revision)"
 cd "$root/backend"
-gradle_tasks=(:core:bootJar :admin:bootJar :worker:bootJar)
+gradle_tasks=(:core:bootJar :admin:bootJar :worker:bootJar :mcp:bootJar)
 $clean && gradle_tasks=(clean "${gradle_tasks[@]}")
 ./gradlew "${gradle_tasks[@]}"
 
@@ -58,7 +58,7 @@ npm run build
 step "산출물"
 cd "$root"
 missing=0
-for f in backend/core/build/libs/app.jar backend/admin/build/libs/app.jar backend/worker/build/libs/app.jar frontend/dist/index.html; do
+for f in backend/core/build/libs/app.jar backend/admin/build/libs/app.jar backend/worker/build/libs/app.jar backend/mcp/build/libs/app.jar frontend/dist/index.html; do
     if [ -s "$f" ]; then
         printf '%8s  %s\n' "$(du -h "$f" | cut -f1)" "$f"
     else

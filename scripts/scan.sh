@@ -24,4 +24,5 @@ docker run --rm -v "$root:/repo:ro" -v kharmine-osv-db:/root/.cache "$OSV" scan 
     -L gradle.lockfile:/repo/backend/core/build/dependency-scan/gradle.lockfile \
     -L gradle.lockfile:/repo/backend/admin/build/dependency-scan/gradle.lockfile \
     -L gradle.lockfile:/repo/backend/worker/build/dependency-scan/gradle.lockfile \
+    -L gradle.lockfile:/repo/backend/mcp/build/dependency-scan/gradle.lockfile \
     -L /repo/frontend/package-lock.json

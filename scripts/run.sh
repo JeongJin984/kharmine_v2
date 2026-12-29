@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 로컬 스택(mysql, migrate, api, admin, worker, web, mailpit, objectstore)을 Docker Compose로 띄운다.
+# 로컬 스택(mysql, migrate, api, admin, worker, mcp, web, mailpit, objectstore)을 Docker Compose로 띄운다.
 #   ./scripts/run.sh [up] [--build]   띄우고 준비될 때까지 기다린다(기본). --build면 이미지를 다시 만든다
 #   ./scripts/run.sh down             멈추고 컨테이너를 지운다(데이터 볼륨은 남긴다)
 #   ./scripts/run.sh status           서비스 상태

@@ -5,5 +5,5 @@ plugins {
 
 rootProject.name = "kharmine"
 
-// 모듈은 서비스별 4개만 둔다 (ARCH 6장). 더 쪼개지 않는다.
-include("common", "core", "admin", "worker")
+// 모듈은 서비스별 5개만 둔다 (ARCH 6장). 더 쪼개지 않는다.
+include("common", "core", "admin", "worker", "mcp")

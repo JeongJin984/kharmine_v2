@@ -2,7 +2,7 @@
 rem Builds deployable artifacts on Windows (cmd). Same behavior as scripts/build.sh.
 rem Tests are not run here; use scripts/verify.sh for verification.
 rem   scripts\build.bat            three backend runnable JARs + frontend static files
-rem   scripts\build.bat --images   container images instead (api, admin, worker, web)
+rem   scripts\build.bat --images   container images instead (api, admin, worker, mcp, web)
 rem   scripts\build.bat --clean    remove earlier output first (can be combined with --images)
 setlocal EnableExtensions EnableDelayedExpansion
 
@@ -25,7 +25,7 @@ exit /b 2
 
 :usage
 echo scripts\build.bat            three backend runnable JARs + frontend static files
-echo scripts\build.bat --images   container images instead ^(api, admin, worker, web^)
+echo scripts\build.bat --images   container images instead ^(api, admin, worker, mcp, web^)
 echo scripts\build.bat --clean    remove earlier output first ^(can be combined with --images^)
 popd
 exit /b 0
@@ -42,7 +42,7 @@ if "%IMAGES%"=="1" goto build_images
 echo.
 echo == Backend runnable JARs (revision %REVISION%) ==
 cd /d "%ROOT%\backend" || goto fail
-set "GRADLE_TASKS=:core:bootJar :admin:bootJar :worker:bootJar"
+set "GRADLE_TASKS=:core:bootJar :admin:bootJar :worker:bootJar :mcp:bootJar"
 if "%CLEAN%"=="1" set "GRADLE_TASKS=clean %GRADLE_TASKS%"
 rem Full path: cmd does not search the current folder when NoDefaultCurrentDirectoryInExePath is set.
 call "%ROOT%\backend\gradlew.bat" %GRADLE_TASKS%
@@ -65,6 +65,7 @@ for %%F in (
     backend\core\build\libs\app.jar
     backend\admin\build\libs\app.jar
     backend\worker\build\libs\app.jar
+    backend\mcp\build\libs\app.jar
     frontend\dist\index.html
 ) do (
     if exist "%%F" (
@@ -100,10 +101,10 @@ for %%V in (DB_URL DB_USERNAME DB_PASSWORD DB_ROOT_PASSWORD DB_MIGRATION_USERNAM
 )
 set "BUILD_ARGS="
 if "%CLEAN%"=="1" set "BUILD_ARGS=--no-cache"
-docker compose --profile dev build %BUILD_ARGS% api admin worker web
+docker compose --profile dev build %BUILD_ARGS% api admin worker mcp web
 if errorlevel 1 goto fail
 echo.
-docker image ls --format "{{.Repository}}:{{.Tag}}  {{.Size}}" | findstr /r /c:"^kharmine-api:" /c:"^kharmine-admin:" /c:"^kharmine-worker:" /c:"^kharmine-web:"
+docker image ls --format "{{.Repository}}:{{.Tag}}  {{.Size}}" | findstr /r /c:"^kharmine-api:" /c:"^kharmine-admin:" /c:"^kharmine-worker:" /c:"^kharmine-mcp:" /c:"^kharmine-web:"
 echo.
 echo Images built (revision %REVISION%).
 popd

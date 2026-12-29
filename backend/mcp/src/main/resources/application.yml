@@ -1,0 +1,25 @@
+# DB 설정은 common의 kharmine-common.yml에 있다. 이 앱은 세션을 쓰지 않는다(요청마다 AI 연결 키로 인증).
+spring:
+  application:
+    name: kharmine-mcp
+  config:
+    import: classpath:kharmine-common.yml
+  autoconfigure:
+    exclude:
+      # 임시 비밀번호를 가진 기본 사용자를 만들지 않는다.
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
+server:
+  port: 8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  health:
+    mail:
+      enabled: false

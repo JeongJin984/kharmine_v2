@@ -1,5 +1,5 @@
 @echo off
-rem Starts the local stack (mysql, migrate, api, admin, worker, web, mailpit, objectstore) with Docker Compose.
+rem Starts the local stack (mysql, migrate, api, admin, worker, mcp, web, mailpit, objectstore) with Docker Compose.
 rem Same behavior as scripts/run.sh.
 rem   scripts\run.bat [up] [--build]   start and wait until ready (default). --build rebuilds the images
 rem   scripts\run.bat down             stop and remove containers (data volumes are kept)

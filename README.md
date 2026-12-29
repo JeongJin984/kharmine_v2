@@ -40,8 +40,8 @@
 
 | 명령 | 결과 |
 |---|---|
-| `./scripts/build.sh` | 실행 JAR 3개(`backend/{core,admin,worker}/build/libs/app.jar`)와 프런트 정적 파일(`frontend/dist`) |
-| `./scripts/build.sh --images` | 컨테이너 이미지 4개(`kharmine-api`, `kharmine-admin`, `kharmine-worker`, `kharmine-web`) |
+| `./scripts/build.sh` | 실행 JAR 4개(`backend/{core,admin,worker,mcp}/build/libs/app.jar`)와 프런트 정적 파일(`frontend/dist`) |
+| `./scripts/build.sh --images` | 컨테이너 이미지 5개(`kharmine-api`, `kharmine-admin`, `kharmine-worker`, `kharmine-mcp`, `kharmine-web`) |
 | `./scripts/build.sh --clean` | 이전 산출물을 지우고 새로 빌드(`--images`와 함께 쓰면 Docker 캐시 없이) |
 
 Windows `cmd`: `scripts\build.bat`(옵션 같음). 빌드는 테스트를 돌리지 않는다. 테스트는 [5. 검증](#5-검증)을 본다.
@@ -58,7 +58,7 @@ Windows `cmd`: `scripts\build.bat`(옵션 같음). 빌드는 테스트를 돌리
 
 Windows `cmd`: `scripts\run.bat`(명령 같음. `.env`가 없으면 직접 만든다).
 
-띄우는 순서는 `mysql` → `migrate`(스키마 적용) → `seed`(데이터 채우기) → `api`·`admin`·`worker` → `web`이고, `mailpit`·`objectstore`가 함께 뜬다.
+띄우는 순서는 `mysql` → `migrate`(스키마 적용) → `seed`(데이터 채우기) → `api`·`admin`·`worker`·`mcp` → `web`이고, `mailpit`·`objectstore`가 함께 뜬다.
 
 | 주소 | 내용 |
 |---|---|
@@ -234,7 +234,7 @@ cd frontend && npm run e2e      # 스택이 떠 있어야 한다
 ## 구조
 
 ```text
-backend/    Gradle 모듈 4개: common(라이브러리) · core(api) · admin · worker
+backend/    Gradle 모듈 5개: common(라이브러리) · core(api) · admin · worker · mcp(AI 연결)
 frontend/   React 19 + TypeScript + Vite, e2e/는 Playwright
 docker/     로컬 컨테이너 초기화 스크립트
 scripts/    dev-init, run, build, verify, scan, bootstrap-dev-user, reset-dev-data, aws/, perf/

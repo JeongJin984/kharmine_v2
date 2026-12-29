@@ -18,7 +18,7 @@ import { ReportLayout } from "../../shared/markdown/ReportLayout";
 import { outlineOf, readingMinutes } from "../../shared/markdown/outline";
 import { errorCode, errorMessage } from "../auth/formHelpers";
 import { PortfolioShell } from "../portfolios/PortfolioShell";
-import { REPORTS_KEY } from "./ReportList";
+import { REPORTS_KEY } from "./keys";
 import { TagInput } from "./TagInput";
 
 const BODY_MAX = 50_000;
@@ -327,6 +327,7 @@ function DraftForm({
           </div>
           <p className="hint">
             발행본은 고칠 수 없습니다. 고치려면 새 리비전을 발행합니다. 발행하면 지금 적용 중인 계획 버전이 함께 기록됩니다.
+            {report?.report.visibility === "PUBLIC" && " 공개 중인 리포트라 발행하면 새 내용이 바로 다른 회원에게 보입니다."}
           </p>
           {save.isSuccess && !dirty && (
             <p className="form-info" role="status">

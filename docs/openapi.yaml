@@ -2885,7 +2885,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     patch:
       operationId: Report_update
-      summary: '`tags`(전체 교체, 이름 목록)·`instrumentIds` 변경, `{"status":"ARCHIVED"}` 또는 `{"status":"ACTIVE"}` 보관·해제. 리비전을 만들지 않음'
+      summary: '`tags`(전체 교체, 이름 목록)·`instrumentIds` 변경, `{"status":"ARCHIVED"}` 또는 `{"status":"ACTIVE"}` 보관·해제, `{"visibility":"PUBLIC"}` 또는 `{"visibility":"PRIVATE"}` 공개·비공개. 리비전을 만들지 않음'
       x-conditions: M
       parameters:
       - name: reportId
@@ -3170,6 +3170,94 @@ paths:
       responses:
         '204':
           description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /shared-reports:
+    get:
+      operationId: Report_shared
+      summary: 회원들이 공개한 추가 리포트(내가 공개한 것 포함). 아래 공개 리포트 규칙
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: tag
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: instrumentId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SharedReportListResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /shared-reports/{reportId}:
+    get:
+      operationId: Report_sharedReport
+      summary: 공개 리포트의 최신 발행본(`report` 항목 + `bodyMarkdown, outline, readingMinutes`). 볼 수 없으면 404
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SharedReportResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
         default:
           description: 오류
           content:
@@ -5591,6 +5679,21 @@ components:
           type:
           - string
           - 'null'
+    ReportAuthorResponse:
+      type: object
+      properties:
+        publicProfileId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        nickname:
+          type:
+          - string
+          - 'null'
+      required:
+      - publicProfileId
+      - nickname
     ReportCreateRequest:
       type: object
       properties:
@@ -5754,6 +5857,14 @@ components:
           - ARCHIVED
           - DELETED
           - null
+        visibility:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PRIVATE
+          - PUBLIC
+          - null
         updatedAt:
           type:
           - string
@@ -5774,6 +5885,7 @@ components:
       - planVersionNumberAtPublish
       - hasUnpublishedDraft
       - status
+      - visibility
       - updatedAt
       - version
     ReportListResponse:
@@ -6248,6 +6360,96 @@ components:
           type:
           - string
           - 'null'
+    SharedReportItem:
+      type: object
+      properties:
+        reportId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        title:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        portfolioName:
+          type:
+          - string
+          - 'null'
+        author:
+          anyOf:
+          - $ref: '#/components/schemas/ReportAuthorResponse'
+          - type: 'null'
+        mine:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        instruments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportInstrumentResponse'
+        publishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - reportId
+      - title
+      - summary
+      - portfolioName
+      - author
+      - mine
+      - tags
+      - instruments
+      - publishedAt
+    SharedReportListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedReportItem'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+        prevCursor:
+          type:
+          - string
+          - 'null'
+      required:
+      - items
+      - nextCursor
+      - prevCursor
+    SharedReportResponse:
+      type: object
+      properties:
+        report:
+          anyOf:
+          - $ref: '#/components/schemas/SharedReportItem'
+          - type: 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+        outline:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutlineResponse'
+        readingMinutes:
+          type: integer
+      required:
+      - report
+      - bodyMarkdown
+      - outline
+      - readingMinutes
     SignUpRequest:
       type: object
       properties:

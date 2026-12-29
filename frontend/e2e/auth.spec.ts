@@ -52,6 +52,7 @@ test("sign up, confirm by mail, log in, see own session, log out", async ({ page
   expect(await page.evaluate(() => document.cookie)).not.toContain("KHARMINE_SESSION");
   expect(await page.evaluate(() => window.localStorage.length + window.sessionStorage.length)).toBe(0);
 
+  await page.getByRole("button", { name: `${nickname} 님` }).click();
   await page.getByRole("link", { name: "보안 설정", exact: true }).click();
   await expect(page.getByRole("heading", { name: "로그인된 기기" })).toBeVisible();
   await expect(page.getByRole("cell", { name: /\(이 기기\)/ })).toBeVisible();
@@ -60,6 +61,7 @@ test("sign up, confirm by mail, log in, see own session, log out", async ({ page
   await page.reload();
   await expect(page.getByRole("heading", { name: "보안" })).toBeVisible();
 
+  await page.getByRole("button", { name: `${nickname} 님` }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
   await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
   await page.goto("/settings/security");

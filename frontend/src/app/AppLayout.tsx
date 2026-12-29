@@ -6,6 +6,7 @@ import { errorMessage } from "../features/auth/formHelpers";
 import { ME_QUERY_KEY, useMe } from "../features/auth/useMe";
 import { Brand } from "../shared/Brand";
 import { DemoPriceBanner } from "../shared/MarketBar";
+import { ProfileMenu } from "../shared/ProfileMenu";
 
 /**
  * 로그인한 사용자용 틀. 로그인하지 않았으면 로그인 화면으로 보낸다.
@@ -56,13 +57,13 @@ export function AppLayout() {
           <Brand />
           <HeaderSearch />
           <span className="header-spacer" />
-          <div className="who">
-            <span>{me.data.nickname} 님</span>
+          <ProfileMenu nickname={me.data.nickname}>
+            <Link to="/my/reports">내 리포트</Link>
             <Link to="/settings/security">보안 설정</Link>
-            <button type="button" className="link" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+            <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
               로그아웃
             </button>
-          </div>
+          </ProfileMenu>
         </div>
         <nav aria-label="주 메뉴" className="main-menu">
           <MenuLink to="/" match="/">
@@ -80,7 +81,7 @@ export function AppLayout() {
           <MenuLink to="/portfolios" match="/portfolios/*">
             포트폴리오
           </MenuLink>
-          <MenuLink to="/reports" match="/reports">
+          <MenuLink to="/reports" match="/reports/*">
             리포트
           </MenuLink>
           <MenuLink to="/community" match="/community/*">

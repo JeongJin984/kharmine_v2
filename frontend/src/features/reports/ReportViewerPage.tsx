@@ -5,7 +5,8 @@ import { formatDateTime } from "../../shared/format";
 import { ReportLayout } from "../../shared/markdown/ReportLayout";
 import { outlineOf, readingMinutes } from "../../shared/markdown/outline";
 import { errorCode, errorMessage } from "../auth/formHelpers";
-import { REPORTS_KEY } from "./ReportList";
+import { REPORTS_KEY } from "./keys";
+import { ShareButton } from "./ShareReport";
 
 /**
  * S18 추가 리포트 뷰어. 투자 논리 뷰어와 별개 화면이고 목표 비중 표·시세·평가는 없다.
@@ -95,7 +96,7 @@ export function ReportViewerPage() {
 
   return (
     <main className="report-page">
-      <nav className="toolbar no-print" aria-label="리포트 이동">
+      <nav className="toolbar bar no-print" aria-label="리포트 이동">
         <Link to={base}>리포트 목록</Link>
         {revision && revision.previousRevisionNumber !== null && (
           <Link to={`${base}/${reportId}?revision=${revision.previousRevisionNumber}`}>‹ 이전 리비전 r{revision.previousRevisionNumber}</Link>
@@ -105,6 +106,7 @@ export function ReportViewerPage() {
         )}
         <Link to={`${base}/${reportId}/edit`}>편집</Link>
         {revision && <Link to={`${base}/${reportId}/edit?restore=${revision.revisionNumber}`}>이 리비전으로 새 초안</Link>}
+        <ShareButton report={meta} className="secondary" />
         <button type="button" className="secondary" disabled={archive.isPending} onClick={() => archive.mutate()}>
           {meta.status === "ACTIVE" ? "보관" : "보관 해제"}
         </button>
@@ -132,6 +134,7 @@ export function ReportViewerPage() {
             ["리비전", `r${revision.revisionNumber}`],
             ["발행", formatDateTime(revision.publishedAt)],
             ["작성 당시 계획", revision.planVersionNumberAtPublish === null ? "계획 없음" : `v${revision.planVersionNumberAtPublish}`],
+            ["공개", meta.visibility === "PUBLIC" ? "공개" : "비공개"],
             ["예상 읽기 시간", `약 ${revision.readingMinutes}분`],
           ]}
           outline={revision.outline}

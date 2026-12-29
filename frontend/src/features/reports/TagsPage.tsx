@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { type ReportTag, deleteTag, listTags, renameTag } from "../../api/reports";
 import { errorMessage } from "../auth/formHelpers";
-import { REPORTS_KEY } from "./ReportList";
+import { REPORTS_KEY } from "./keys";
 
 /** S20 태그 관리: 이름 바꾸기(같은 이름이 있으면 오류, 합치지 않음), 삭제(리포트에서 떼기만 한다). */
 export function TagsPage() {

@@ -10,6 +10,7 @@ import com.kharmine.core.support.ApiClient;
 import com.kharmine.core.support.ApiIntegrationTest;
 import com.kharmine.core.support.FakeReportBodyStore;
 import com.kharmine.core.support.LedgerFixture;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.time.Duration;
@@ -790,5 +791,193 @@ class ReportAcceptanceIT extends ApiIntegrationTest {
         }
         assertThat(storage.exists(keptKey)).isTrue();
         assertThat(status(keptKey)).isEqualTo("ATTACHED");
+    }
+
+    // --- 공개 ---
+
+    private static ApiClient.Response patch(ApiClient client, String reportId, Map<String, Object> changes) {
+        return client.send(
+                "PATCH", "/reports/" + reportId, changes,
+                Map.of("If-Match", client.get("/reports/" + reportId).etag()));
+    }
+
+    private static void share(ApiClient client, String reportId) {
+        ApiClient.Response response = patch(client, reportId, Map.of("visibility", "PUBLIC"));
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
+        assertThat(response.data().path("report").path("visibility").asString()).isEqualTo("PUBLIC");
+    }
+
+    /** 다른 테스트가 공개한 리포트와 섞이지 않게 포트폴리오 이름을 고유하게 짓는다. */
+    private static String word() {
+        return "w" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+    }
+
+    private static List<String> sharedIds(ApiClient client, String query) {
+        ApiClient.Response response = client.get("/shared-reports?" + query);
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
+        return ids(response.data());
+    }
+
+    @Test
+    void at98_onlyReportsTheAuthorSharedAreVisibleToOthersAndOnlyWhileShared() {
+        User author = user();
+        ApiClient reader = loggedIn(verifiedUser());
+        String word = word();
+        String portfolio = createPortfolio(author.client(), word + " 성장");
+        publishPlan(author.client(), portfolio, "비밀 투자 논리", "최초 계획");
+        String report = createOk(author.client(), portfolio, "반도체");
+
+        // 발행 전에는 공개할 수 없다.
+        assertThat(patch(author.client(), report, Map.of("visibility", "PUBLIC")).status()).isEqualTo(400);
+        publishOk(author.client(), report, "첫 리포트", "## 요약\n공개할 본문");
+
+        // 기본은 비공개다.
+        assertThat(author.client().get("/reports/" + report).data().path("report").path("visibility").asString())
+                .isEqualTo("PRIVATE");
+        assertThat(sharedIds(reader, "q=" + word)).isEmpty();
+        assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(404);
+        // 남은 공개 범위를 바꿀 수 없다.
+        assertThat(reader.send("PATCH", "/reports/" + report, Map.of("visibility", "PUBLIC"), Map.of("If-Match", "\"v0\""))
+                        .status())
+                .isEqualTo(404);
+        assertThat(browser().get("/shared-reports").status()).isEqualTo(401);
+
+        share(author.client(), report);
+        saveDraft(author.client(), report, "아직 발행하지 않은 제목", "발행하지 않은 본문");
+        assertThat(sharedIds(reader, "q=" + word)).containsExactly(report);
+        ApiClient.Response opened = reader.get("/shared-reports/" + report);
+        assertThat(opened.status()).isEqualTo(200);
+        assertThat(opened.data().path("bodyMarkdown").asString()).contains("공개할 본문");
+        assertThat(opened.data().path("report").path("mine").asBoolean()).isFalse();
+        assertThat(author.client().get("/shared-reports/" + report).data().path("report").path("mine").asBoolean())
+                .isTrue();
+        // 작성자·포트폴리오 ID, 초안, 투자 논리, 계획은 나가지 않는다.
+        for (String body : List.of(
+                opened.body().toString(), reader.get("/shared-reports?q=" + word).body().toString())) {
+            assertThat(body).doesNotContain(
+                    author.email(), userId(author.email()).toString(), portfolio, "발행하지 않은", "비밀 투자 논리",
+                    "portfolioId", "planVersion", "hasUnpublishedDraft", "tagId", "Weight", "quantity", "valueKrw");
+        }
+        // 소유자용 경로는 공개한 뒤에도 남에게 열리지 않는다.
+        assertThat(reader.get("/reports/" + report).status()).isEqualTo(404);
+        assertThat(reader.get("/reports/" + report + "/draft").status()).isEqualTo(404);
+        assertThat(reader.get("/portfolios/" + portfolio).status()).isEqualTo(404);
+
+        // 차단하면 목록과 직접 주소 모두에서 사라지고, 풀면 다시 보인다.
+        String profile = opened.data().path("report").path("author").path("publicProfileId").asString();
+        assertThat(reader.send("PUT", "/me/blocks/" + profile, null, Map.of()).status()).isEqualTo(204);
+        assertThat(sharedIds(reader, "q=" + word)).isEmpty();
+        assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(404);
+        assertThat(reader.send("DELETE", "/me/blocks/" + profile, null, Map.of()).status()).isEqualTo(204);
+        assertThat(sharedIds(reader, "q=" + word)).containsExactly(report);
+
+        // 비공개로 돌리면 바로 안 보인다.
+        assertThat(patch(author.client(), report, Map.of("visibility", "PRIVATE")).status()).isEqualTo(200);
+        assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(404);
+
+        // 보관하면 비공개가 되고, 보관을 풀어도 저절로 공개되지 않는다.
+        share(author.client(), report);
+        assertThat(patch(author.client(), report, Map.of("status", "ARCHIVED")).status()).isEqualTo(200);
+        assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(404);
+        assertThat(patch(author.client(), report, Map.of("visibility", "PUBLIC")).status()).isEqualTo(400);
+        assertThat(patch(author.client(), report, Map.of("status", "ACTIVE")).status()).isEqualTo(200);
+        assertThat(sharedIds(reader, "q=" + word)).isEmpty();
+
+        // 커뮤니티 제한 중에는 공개도, 공개 중인 리포트의 새 발행도 안 된다. 비공개로 돌리는 것은 된다.
+        share(author.client(), report);
+        restrict(author.email(), "DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 7 DAY)");
+        ApiClient.Response draft = author.client().get("/reports/" + report + "/draft");
+        ApiClient.Response refused = publish(author.client(), report, draft.etag(), LedgerFixture.key());
+        assertThat(refused.status()).as(refused.body().toString()).isEqualTo(403);
+        assertThat(refused.body().path("error").path("details").path("reason").asString())
+                .isEqualTo("COMMUNITY_RESTRICTED");
+        assertThat(patch(author.client(), report, Map.of("tags", List.of("새 태그"))).status()).isEqualTo(403);
+        assertThat(patch(author.client(), report, Map.of("visibility", "PRIVATE")).status()).isEqualTo(200);
+        assertThat(patch(author.client(), report, Map.of("visibility", "PUBLIC")).status()).isEqualTo(403);
+        restrict(author.email(), "NULL");
+
+        // 작성자 계정이 정지되거나 포트폴리오를 보관하면 안 보인다.
+        share(author.client(), report);
+        accountStatus(author.email(), "SUSPENDED");
+        assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(404);
+        accountStatus(author.email(), "ACTIVE");
+        assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(200);
+        jdbc.sql("UPDATE portfolio SET status = 'ARCHIVED' WHERE id = ?")
+                .param(UuidV7.toBytes(UUID.fromString(portfolio)))
+                .update();
+        assertThat(sharedIds(reader, "q=" + word)).isEmpty();
+        assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(404);
+    }
+
+    private void restrict(String email, String until) {
+        jdbc.sql("UPDATE app_user SET community_restricted_until = " + until + " WHERE email = ?").param(email).update();
+    }
+
+    private void accountStatus(String email, String status) {
+        jdbc.sql("UPDATE app_user SET account_status = ? WHERE email = ?").params(status, email).update();
+    }
+
+    @Test
+    void at99_sharedReportsAreSearchedByStockTagAndTitleWithStablePages() {
+        User one = user();
+        User two = user();
+        String word = word();
+        String growth = createPortfolio(one.client(), word + " Growth_100%");
+        String income = createPortfolio(two.client(), word + " 배당");
+
+        ApiClient.Response created = one.client().send(
+                "POST", "/portfolios/" + growth + "/reports",
+                Map.of("template", "BLANK", "tags", List.of("AI 반도체"), "instrumentIds", List.of(LedgerFixture.X)),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(created.status()).as(created.body().toString()).isEqualTo(201);
+        String withStock = created.data().path("report").path("reportId").asString();
+        String tagged = createOk(two.client(), income, "ai 전망", "배당");
+        String plain = createOk(two.client(), income);
+        publishOk(one.client(), withStock, "가 리포트", "본문");
+        clock.advance(Duration.ofMinutes(1));
+        publishOk(two.client(), tagged, "나 리포트", "본문");
+        clock.advance(Duration.ofMinutes(1));
+        publishOk(two.client(), plain, "다 리포트", "본문");
+        share(one.client(), withStock);
+        share(two.client(), tagged);
+        share(two.client(), plain);
+
+        ApiClient reader = one.client();
+        String q = "q=" + word;
+        // 내가 공개한 것과 남이 공개한 것이 함께, 최근 발행순으로 나온다.
+        assertThat(sharedIds(reader, q)).containsExactly(plain, tagged, withStock);
+        assertThat(sharedIds(reader, q + "&sort=title")).containsExactly(withStock, tagged, plain);
+        // 종목·태그(일부만 적어도, 대소문자·# 상관없이)·포트폴리오 이름.
+        assertThat(sharedIds(reader, q + "&instrumentId=" + LedgerFixture.X)).containsExactly(withStock);
+        assertThat(sharedIds(reader, q + "&tag=" + encode("#Ai"))).containsExactly(tagged, withStock);
+        assertThat(sharedIds(reader, q + "&tag=" + encode("배당"))).containsExactly(tagged);
+        assertThat(sharedIds(reader, "q=" + encode(word + " growth"))).containsExactly(withStock);
+        // LIKE 특수문자는 글자 그대로다.
+        assertThat(sharedIds(reader, "q=" + encode(word + " Growth_100%"))).containsExactly(withStock);
+        assertThat(sharedIds(reader, "q=" + encode(word + "%"))).isEmpty();
+
+        // 쪽 이동: 겹치거나 빠지지 않고, 다른 조건에는 cursor를 못 쓴다.
+        for (int i = 0; i < 9; i++) {
+            String more = createOk(two.client(), income);
+            publishOk(two.client(), more, "추가 " + i, "본문");
+            share(two.client(), more);
+        }
+        ApiClient.Response first = reader.get("/shared-reports?limit=10&" + q);
+        String next = first.data().path("nextCursor").asString();
+        assertThat(first.data().path("prevCursor").isNull()).isTrue();
+        ApiClient.Response second = reader.get("/shared-reports?limit=10&" + q + "&cursor=" + next);
+        List<String> all = new ArrayList<>(ids(first.data()));
+        all.addAll(ids(second.data()));
+        assertThat(all).hasSize(12).doesNotHaveDuplicates();
+        assertThat(second.data().path("nextCursor").isNull()).isTrue();
+        String back = second.data().path("prevCursor").asString();
+        assertThat(ids(reader.get("/shared-reports?limit=10&" + q + "&cursor=" + back).data())).isEqualTo(ids(first.data()));
+        assertThat(reader.get("/shared-reports?limit=10&q=other&cursor=" + next).status()).isEqualTo(400);
+        assertThat(reader.get("/shared-reports?sort=-updatedAt").status()).isEqualTo(400);
+        assertThat(reader.get("/shared-reports?q=" + "x".repeat(121)).status()).isEqualTo(400);
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 }

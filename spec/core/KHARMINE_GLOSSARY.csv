@@ -26,6 +26,7 @@ Report Object,리포트 파일,저장,"S3에 저장한 발행 리포트 본문. 
 REPORT_STORAGE_GC,리포트 파일 정리,배치,"연결 안 된 업로드(24시간)와 삭제 대기(30일) 파일을 S3에서 지우는 매일 작업",CORE 14
 Report Revision,리포트 리비전,도메인,"추가 리포트의 불변 발행본 rN. 발행 당시 적용 계획 버전을 기록",CORE 8
 Thesis Viewer,투자 논리 리포트 뷰어,화면,"/portfolios/:id/plans/:versionNumber/report. 목차·목표 비중 표·버전 이동·비교·인쇄. 계획 초안 미리보기도 이 뷰어",CORE 8·15
+Shared Report,공개 리포트,도메인,"작성자가 공개한 추가 리포트. 로그인 회원이 최신 발행본만 본다. visibility=PUBLIC, 기본은 PRIVATE",CORE 8
 Report Viewer,추가 리포트 뷰어,화면,"/portfolios/:id/reports/:reportId?revision=N. 투자 논리 뷰어와 별개 화면. 태그·관련 종목·리비전 이동·편집·보관",CORE 8·15
 Review,점검 기록,도메인,특정 계획 버전에 대한 점검. decision KEEP/REVISE/ABANDON. 작성 후 수정 불가,CORE 8
 PortfolioSnapshot,포트폴리오 평가 스냅샷,도메인,특정 평가시점·입력 집합·계획 버전으로 계산한 결과,CORE 9

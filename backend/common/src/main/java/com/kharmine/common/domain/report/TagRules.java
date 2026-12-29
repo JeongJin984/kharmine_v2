@@ -54,6 +54,13 @@ public final class TagRules {
         return new TagName(display, normalized);
     }
 
+    /** 검색어를 태그와 같은 방식으로 맞춘다. 앞의 {@code #}은 뗀다. 규칙에 안 맞아도 오류가 아니라 결과가 없을 뿐이다. */
+    public static String normalizedSearch(String raw) {
+        String text = Normalizer.normalize(raw, Normalizer.Form.NFC).replaceAll("[\\s\\p{Z}]+", " ").strip();
+        String name = text.startsWith("#") ? text.substring(1).strip() : text;
+        return Normalizer.normalize(name.toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+    }
+
     private static DomainException invalid(String message) {
         return new DomainException(ErrorCode.INVALID_REQUEST, message, Map.of("field", "tags"));
     }

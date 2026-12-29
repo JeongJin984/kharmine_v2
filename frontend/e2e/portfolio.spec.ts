@@ -119,9 +119,39 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   await page.reload();
   await expect(page.getByRole("row", { name: /E2E 분석 리포트/ })).toBeVisible();
 
-  // 전체 리포트와 태그 관리.
+  // 내 리포트(프로필 메뉴)에서 공개하면 리포트 페이지에서 태그·포트폴리오 이름으로 찾는다.
+  await page.getByRole("button", { name: / 님$/ }).click();
+  await page.screenshot({ path: "test-results/profile-menu.png" });
+  await page.getByRole("link", { name: "내 리포트", exact: true }).click();
+  await page.getByRole("combobox", { name: /^포트폴리오/ }).selectOption({ label: "E2E 장기 성장" });
+  const myReport = page.getByRole("row", { name: /E2E 분석 리포트/ });
+  await expect(myReport).toContainText("비공개");
+  await page.screenshot({ path: "test-results/my-reports.png", fullPage: true });
+  await myReport.getByRole("button", { name: "공개", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("목표 비중과 투자 논리");
+  await page.screenshot({ path: "test-results/share-dialog.png" });
+  await page.getByRole("button", { name: "공개하기" }).click();
+  await expect(myReport.getByRole("button", { name: "비공개로" })).toBeVisible();
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "리포트", exact: true }).click();
-  await expect(page.getByRole("row", { name: /E2E 분석 리포트/ })).toContainText("E2E 장기 성장");
+  await page.getByLabel("태그 검색").fill("분석");
+  await page.getByLabel("포트폴리오·리포트 제목 검색").fill("E2E 장기");
+  await page.getByRole("button", { name: "검색", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/reports\?q=.*&tag=/);
+  const shared = page.getByRole("row", { name: /E2E 분석 리포트/ }).first();
+  await expect(shared).toContainText("E2E 장기 성장");
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/shared-reports.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/shared-reports-narrow.png" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await shared.getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E 분석 리포트" })).toBeVisible();
+  await expect(page.getByText("목표 비중")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/shared-report.png", fullPage: true });
+
+  // 태그 관리.
+  await page.getByRole("button", { name: / 님$/ }).click();
+  await page.getByRole("link", { name: "내 리포트", exact: true }).click();
   await page.getByRole("link", { name: "태그 관리" }).click();
   await expect(page.getByRole("row", { name: /#분석/ })).toContainText("1");
 });

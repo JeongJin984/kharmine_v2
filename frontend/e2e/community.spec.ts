@@ -40,7 +40,8 @@ test("write an instrument post with self-declared labels; another member comment
   await page.screenshot({ path: "test-results/community-narrow.png" });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("link", { name: "글쓰기" }).click();
-  await page.getByRole("button", { name: "#종목 태그 붙이기" }).click();
+  await page.getByLabel(/^태그 \(/).fill("종목");
+  await page.getByLabel(/^태그 \(/).press("Enter");
   const tag = `분석${Date.now()}`;
   await page.getByLabel(/^태그 \(/).fill(tag);
   await page.getByLabel(/^태그 \(/).press("Enter");

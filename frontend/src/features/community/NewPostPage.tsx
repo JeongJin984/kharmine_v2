@@ -8,9 +8,6 @@ import { errorMessage } from "../auth/formHelpers";
 import { TagInput } from "../reports/TagInput";
 import { POSTS_KEY, useRestrictedUntil } from "./CommunityPage";
 
-/** 글쓰기에서 권하는 태그. 전에는 게시판이었다(ADR 0030). */
-const PRESET_TAGS = ["자유", "종목", "투자 논리"];
-
 /** S12 글쓰기. 태그와 종목은 선택이다. 보유 라벨은 종목을 단 글에만 붙는다. 포트폴리오·투자 논리 리포트는 자동으로 들어가지 않는다. */
 export function NewPostPage() {
   const navigate = useNavigate();
@@ -56,7 +53,7 @@ export function NewPostPage() {
     <main>
       <h1>글쓰기</h1>
       <form onSubmit={submit} aria-label="글쓰기">
-        <TagInput value={tags} onChange={setTags} suggestions={PRESET_TAGS} scope="post-tags" load={listPostTags} />
+        <TagInput value={tags} onChange={setTags} scope="post-tags" load={listPostTags} />
           <div>
             {instrument ? (
               <p className="picked">

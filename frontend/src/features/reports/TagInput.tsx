@@ -21,14 +21,11 @@ function normalized(name: string): string {
 export function TagInput({
   value,
   onChange,
-  suggestions: presets = [],
   scope = "report-tags",
   load = myReportTags,
 }: {
   value: string[];
   onChange: (tags: string[]) => void;
-  /** 미리 권하는 태그(템플릿 이름 등). 눌러야 붙는다. */
-  suggestions?: string[];
   /** 자동 완성 출처. 기본은 내 리포트 태그. */
   scope?: string;
   load?: (text: string) => Promise<TagSuggestion[]>;
@@ -71,7 +68,6 @@ export function TagInput({
     }
   };
   const offered = (suggestions.data ?? []).filter((tag) => !value.some((name) => normalized(name) === normalized(tag.name)));
-  const shownPresets = presets.filter((preset) => !value.some((name) => normalized(name) === normalized(preset)));
 
   return (
     <div className="tag-input">
@@ -95,15 +91,6 @@ export function TagInput({
           onBlur={() => add(text)}
         />
       </label>
-      {shownPresets.length > 0 && (
-        <span className="actions">
-          {shownPresets.map((preset) => (
-            <button key={preset} type="button" className="link" onClick={() => add(preset)}>
-              #{preset} 태그 붙이기
-            </button>
-          ))}
-        </span>
-      )}
       {offered.length > 0 && (
         <ul className="choices" aria-label="기존 태그">
           {offered.slice(0, 8).map((tag) => (

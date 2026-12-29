@@ -25,10 +25,10 @@ const BODY_MAX = 50_000;
 const MAX_INSTRUMENTS = 10;
 const STORAGE_ERRORS = ["REPORT_STORAGE_UNAVAILABLE", "REPORT_INTEGRITY_FAILED"];
 
-const TEMPLATES: { value: ReportTemplate; label: string; sections: string; tag: string | null }[] = [
-  { value: "ANALYSIS", label: "분석", sections: "요약 / 사업·산업 / 숫자로 본 근거 / 위험 / 결론", tag: "분석" },
-  { value: "REVIEW", label: "점검", sections: "기간 / 무엇이 맞았나 / 무엇이 틀렸나 / 다음 행동", tag: "점검" },
-  { value: "BLANK", label: "빈 문서", sections: "뼈대 없이 시작", tag: null },
+const TEMPLATES: { value: ReportTemplate; label: string; sections: string }[] = [
+  { value: "ANALYSIS", label: "분석", sections: "요약 / 사업·산업 / 숫자로 본 근거 / 위험 / 결론" },
+  { value: "REVIEW", label: "점검", sections: "기간 / 무엇이 맞았나 / 무엇이 틀렸나 / 다음 행동" },
+  { value: "BLANK", label: "빈 문서", sections: "뼈대 없이 시작" },
 ];
 
 /** S17 새 리포트: 템플릿(시작 뼈대일 뿐 저장되지 않음)·태그·관련 종목을 고르고 초안을 만든다. */
@@ -51,7 +51,6 @@ export function NewReportPage() {
     event.preventDefault();
     create.mutate();
   };
-  const chosen = TEMPLATES.find((option) => option.value === template);
   return (
     <PortfolioShell portfolioId={portfolioId}>
       {(detail) =>
@@ -69,7 +68,7 @@ export function NewReportPage() {
                 </label>
               ))}
             </fieldset>
-            <TagInput value={tags} onChange={setTags} suggestions={chosen?.tag ? [chosen.tag] : []} />
+            <TagInput value={tags} onChange={setTags} />
             <InstrumentPicker value={instruments} onChange={setInstruments} />
             <p className="hint">리포트는 목표 비중과 평가에 영향을 주지 않습니다. 본인만 볼 수 있습니다.</p>
             <div className="actions">

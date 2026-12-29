@@ -180,7 +180,7 @@ describe("커뮤니티 (S11·S12)", () => {
     await waitFor(() => expect(router.state.location.search).toBe(`?${new URLSearchParams({ tag: "투자 논리" })}`));
   });
 
-  it("글을 쓸 때 태그와 종목은 선택이고 권하는 태그를 눌러 붙인다", async () => {
+  it("글을 쓸 때 태그와 종목은 선택이고 태그는 직접 적는다", async () => {
     const api = stubApi((call) => {
       if (call.method === "POST" && call.path === "/posts") {
         return ok(post({ mine: true }), 201);
@@ -188,8 +188,10 @@ describe("커뮤니티 (S11·S12)", () => {
       return call.path.startsWith("/posts/post-1/comments") ? ok({ items: [], nextCursor: null }) : call.path === "/posts/post-1" ? ok(post()) : me(null)(call);
     });
     renderAt("/community/new");
-    fireEvent.click(await screen.findByRole("button", { name: "#투자 논리 태그 붙이기" }));
-    expect(screen.queryByRole("button", { name: "#투자 논리 태그 붙이기" })).toBeNull();
+    const tag = await screen.findByLabelText(/^태그 \(/);
+    expect(screen.queryByRole("button", { name: /태그 붙이기/ })).toBeNull();
+    fireEvent.change(tag, { target: { value: "투자 논리" } });
+    fireEvent.keyDown(tag, { key: "Enter" });
     fireEvent.change(screen.getByLabelText("제목 (1~120자)"), { target: { value: "제목" } });
     fireEvent.change(screen.getByLabelText(/본문/), { target: { value: "본문" } });
     fireEvent.click(screen.getByRole("button", { name: "게시" }));

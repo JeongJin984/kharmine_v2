@@ -50,7 +50,8 @@ public class AdminLayoutAdvice {
                 new MenuItem("수동 실행", "/admin/jobs/new", "/admin/jobs/new", Permissions.BATCH_RUN),
                 new MenuItem("스케줄", "/admin/schedules", "/admin/schedules", Permissions.BATCH_READ)));
         menu.put("커뮤니티", List.of(
-                new MenuItem("신고", "/admin/community-reports", "/admin/community-reports", Permissions.COMMUNITY_MODERATE)));
+                new MenuItem("신고", "/admin/community-reports", "/admin/community-reports", Permissions.COMMUNITY_MODERATE),
+                new MenuItem("공개 리포트", "/admin/shared-reports", "/admin/shared-reports", Permissions.COMMUNITY_MODERATE)));
         menu.put("사용자", List.of(
                 new MenuItem("사용자", "/admin/users", "/admin/users", Permissions.USER_READ),
                 new MenuItem("세션", "/admin/sessions", "/admin/sessions", Permissions.SESSION_READ_ANY)));

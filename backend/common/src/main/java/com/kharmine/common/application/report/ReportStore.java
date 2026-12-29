@@ -45,6 +45,7 @@ public interface ReportStore {
             UUID ownerUserId,
             ReportStatus status,
             Visibility visibility,
+            boolean hiddenByOperator,
             Integer latestRevisionNo,
             String latestTitle,
             String latestSummary,
@@ -146,7 +147,7 @@ public interface ReportStore {
     List<SharedRow> listShared(SharedQuery query, Position from, boolean backwards, int limit);
 
     /**
-     * 이 사람이 볼 수 있는 공개 리포트. 공개·활성·발행본 있음, 포트폴리오가 보관되지 않음, 작성자 계정이 활성,
+     * 이 사람이 볼 수 있는 공개 리포트. 공개·활성·발행본 있음, 운영자가 숨기지 않음, 포트폴리오가 보관되지 않음, 작성자 계정이 활성,
      * 보는 사람이 차단하지 않은 작성자일 때만 찾는다.
      */
     Optional<SharedRow> findShared(UUID reportId, UUID viewerUserId);

@@ -213,12 +213,12 @@
   - 필터: `tag`(tagId, 반복 가능, 최대 10개) + `tagMatch=ALL`(기본)·`ANY`, `instrumentId`, `status=ACTIVE`(기본)·`ARCHIVED`, (`/reports`만) `portfolioId`. 남의 tagId·portfolioId를 넣으면 결과 0건(존재 여부를 알려 주지 않음).
   - 정렬: `sort=-publishedAt`(기본, 미발행은 맨 뒤)·`-updatedAt`·`title`. 동점은 `id`로 끊는다.
   - 페이지: `limit` 10·20(기본)·50(그 밖은 400), `cursor`. 응답 `nextCursor`(없으면 마지막 페이지), `prevCursor`(첫 페이지면 null). cursor에는 정렬 키 + id + 방향이 들고, 필터·정렬·limit·인증 주체에 결합된다(다른 조건에 쓰면 400). 전체 건수는 주지 않는다.
-  - 항목: `reportId, portfolioId, portfolioName, title, summary, tags[], latestRevisionNumber, latestPublishedAt, planVersionNumberAtPublish, hasUnpublishedDraft, status, visibility`. 본문·목차는 넣지 않는다(목록은 S3를 읽지 않음).
+  - 항목: `reportId, portfolioId, portfolioName, title, summary, tags[], latestRevisionNumber, latestPublishedAt, planVersionNumberAtPublish, hasUnpublishedDraft, status, visibility, hiddenByOperator`. 본문·목차는 넣지 않는다(목록은 S3를 읽지 않음).
 - **공개 리포트 규칙(ADR 0029):**
-  - 조건: `visibility=PUBLIC`, 상태 `ACTIVE`, 발행본 있음, 포트폴리오가 보관되지 않음, 작성자 계정 `ACTIVE`, 보는 사람이 차단하지 않은 작성자. 목록과 뷰어가 같은 조건을 쓰고, 맞지 않으면 이유 없이 404다.
+  - 조건: `visibility=PUBLIC`, 상태 `ACTIVE`, 발행본 있음, 운영자가 숨기지 않음, 포트폴리오가 보관되지 않음, 작성자 계정 `ACTIVE`, 보는 사람이 차단하지 않은 작성자. 목록과 뷰어가 같은 조건을 쓰고, 맞지 않으면 이유 없이 404다.
   - 쿼리: `q`(포트폴리오 이름이나 리포트 제목에 들어 있는 글자), `tag`(태그 이름에 들어 있는 글자, 대소문자와 앞의 `#` 무시), `instrumentId`. 검색어는 120자까지, 특수문자는 글자 그대로 찾는다. `sort=-publishedAt`(기본)·`title`, `limit`·`cursor`는 위 목록 규칙과 같다.
   - 항목: `reportId, title, summary, portfolioName, author{publicProfileId, nickname}, mine, tags[](이름), instruments[], publishedAt`. 포트폴리오 ID·계획·초안·이전 리비전·보유·금액·비중은 넣지 않는다.
-  - 공개는 발행본이 있는 활성 리포트만 된다(아니면 400). 보관하면 `PRIVATE`으로 바뀐다. 커뮤니티 제한 중에는 공개, 공개 중인 리포트의 발행·태그·종목 변경이 `403 FORBIDDEN`(`reason=COMMUNITY_RESTRICTED`)이고 비공개·보관·삭제는 된다.
+  - 공개는 발행본이 있는 활성 리포트만 된다(아니면 400). 운영자가 숨긴 리포트는 `403 FORBIDDEN`(`reason=CONTENT_HIDDEN`). 보관하면 `PRIVATE`으로 바뀐다. 커뮤니티 제한 중에는 공개, 공개 중인 리포트의 발행·태그·종목 변경이 `403 FORBIDDEN`(`reason=COMMUNITY_RESTRICTED`)이고 비공개·보관·삭제는 된다.
 - `/reports/{id}`도 포트폴리오 소유자 조건으로 조회한다. 타인 것은 공개했어도 404(공개본은 `/shared-reports/{id}`). 보관된 포트폴리오의 리포트에 쓰기 요청은 `409 PORTFOLIO_ARCHIVED`.
 - 리비전 복원은 계획과 같은 방식(`GET ...?revision=N` → `PUT .../draft`).
 - **초안 미리보기**는 별도 API 없이 클라이언트가 편집 중인 내용을 같은 렌더러로 그린다(서버 저장 없음).

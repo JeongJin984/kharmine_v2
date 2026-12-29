@@ -19,7 +19,7 @@ const SHARED = {
 const MINE = {
   reportId: "r-9", portfolioId: "pf-1", portfolioName: "내 성장", title: "내 분석", summary: null, tags: [], instruments: [],
   latestRevisionNumber: 1, latestPublishedAt: "2026-12-28T00:00:00Z", planVersionNumberAtPublish: null,
-  hasUnpublishedDraft: false, status: "ACTIVE", visibility: "PRIVATE", updatedAt: "2026-12-28T00:00:00Z", version: 4,
+  hasUnpublishedDraft: false, status: "ACTIVE", visibility: "PRIVATE", hiddenByOperator: false, updatedAt: "2026-12-28T00:00:00Z", version: 4,
 };
 
 function base(call: RecordedCall): Response | undefined {
@@ -134,5 +134,16 @@ describe("my reports (S22)", () => {
       { visibility: "PUBLIC" },
       { visibility: "PRIVATE" },
     ]);
+  });
+
+  it("says when an operator hid the report and offers no way to share it again", async () => {
+    stubApi((call) =>
+      call.path.startsWith("/reports")
+        ? ok({ pinned: null, items: [{ ...MINE, hiddenByOperator: true }], nextCursor: null, prevCursor: null })
+        : base(call),
+    );
+    renderAt("/my/reports");
+    expect(await screen.findByText("운영자가 숨김")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "공개" })).not.toBeInTheDocument();
   });
 });

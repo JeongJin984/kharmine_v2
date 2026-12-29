@@ -5865,6 +5865,8 @@ components:
           - PRIVATE
           - PUBLIC
           - null
+        hiddenByOperator:
+          type: boolean
         updatedAt:
           type:
           - string
@@ -5886,6 +5888,7 @@ components:
       - hasUnpublishedDraft
       - status
       - visibility
+      - hiddenByOperator
       - updatedAt
       - version
     ReportListResponse:

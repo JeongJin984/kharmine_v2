@@ -8,6 +8,7 @@ import com.kharmine.common.application.admin.AdminQueries.Page;
 import com.kharmine.common.application.admin.AdminQueries.ReportRow;
 import com.kharmine.common.application.admin.AdminQueries.ReportedContent;
 import com.kharmine.common.application.admin.AdminQueries.SessionRow;
+import com.kharmine.common.application.admin.AdminQueries.SharedReportRow;
 import com.kharmine.common.application.admin.AdminQueries.UserFilter;
 import com.kharmine.common.application.admin.AdminQueries.UserRow;
 import com.kharmine.common.application.identity.SessionStore;
@@ -106,6 +107,16 @@ public class AdminDirectory {
     public Optional<ReportDetail> report(UUID reportId) {
         return queries.report(reportId).map(report -> new ReportDetail(
                 report, queries.reportedContent(report.targetType(), report.targetId()).orElse(null)));
+    }
+
+    /** 공개 리포트. {@code status}가 HIDDEN이면 숨긴 것, 그 밖에는 공개 중인 것. */
+    public Page<SharedReportRow> sharedReports(String status, String query, int page) {
+        String text = query == null || query.isBlank() ? null : query.strip();
+        return queries.sharedReports("HIDDEN".equals(status), text, page, PAGE_SIZE);
+    }
+
+    public Optional<SharedReportRow> sharedReport(UUID reportId) {
+        return queries.sharedReport(reportId);
     }
 
     public int openReports() {

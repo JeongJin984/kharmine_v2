@@ -28,7 +28,7 @@ class JdbcReportStore implements ReportStore {
 
     private static final String REPORT_SELECT = """
             SELECT r.id, r.portfolio_id, p.name AS portfolio_name, (p.status = 'ARCHIVED') AS portfolio_archived,
-                   r.owner_user_id, r.status, r.visibility, r.latest_revision_no, r.latest_title, r.latest_summary,
+                   r.owner_user_id, r.status, r.visibility, r.hidden_by_operator, r.latest_revision_no, r.latest_title, r.latest_summary,
                    r.latest_published_at, pv.version_no AS plan_version_no, r.sort_title, r.has_unpublished_draft,
                    r.version, r.created_at, r.updated_at
             FROM portfolio_report r
@@ -40,14 +40,14 @@ class JdbcReportStore implements ReportStore {
     /** 남에게 보이는 조건은 여기 한 곳에만 둔다. 목록과 뷰어가 같은 조건을 쓴다. */
     private static final String SHARED_SELECT = """
             SELECT r.id, r.portfolio_id, p.name AS portfolio_name, FALSE AS portfolio_archived,
-                   r.owner_user_id, r.status, r.visibility, r.latest_revision_no, r.latest_title, r.latest_summary,
+                   r.owner_user_id, r.status, r.visibility, r.hidden_by_operator, r.latest_revision_no, r.latest_title, r.latest_summary,
                    r.latest_published_at, NULL AS plan_version_no, r.sort_title, r.has_unpublished_draft,
                    r.version, r.created_at, r.updated_at, pp.id AS author_profile_id, pp.nickname AS author_nickname
             FROM portfolio_report r
             JOIN portfolio p ON p.id = r.portfolio_id
             JOIN app_user u ON u.id = r.owner_user_id
             JOIN public_profile pp ON pp.user_id = r.owner_user_id
-            WHERE r.visibility = 'PUBLIC' AND r.status = 'ACTIVE' AND r.latest_revision_no IS NOT NULL
+            WHERE r.visibility = 'PUBLIC' AND NOT r.hidden_by_operator AND r.status = 'ACTIVE' AND r.latest_revision_no IS NOT NULL
               AND p.status <> 'ARCHIVED' AND u.account_status = 'ACTIVE'
               AND NOT EXISTS (SELECT 1 FROM user_block b
                               WHERE b.blocker_user_id = :viewer AND b.blocked_user_id = r.owner_user_id)
@@ -513,6 +513,7 @@ class JdbcReportStore implements ReportStore {
                 uuid(rs, "owner_user_id"),
                 ReportStatus.valueOf(rs.getString("status")),
                 Visibility.valueOf(rs.getString("visibility")),
+                rs.getBoolean("hidden_by_operator"),
                 rs.getObject("latest_revision_no", Integer.class),
                 rs.getString("latest_title"),
                 rs.getString("latest_summary"),

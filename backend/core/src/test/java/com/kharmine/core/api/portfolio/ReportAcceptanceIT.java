@@ -896,6 +896,20 @@ class ReportAcceptanceIT extends ApiIntegrationTest {
         assertThat(patch(author.client(), report, Map.of("visibility", "PUBLIC")).status()).isEqualTo(403);
         restrict(author.email(), "NULL");
 
+        // AT-100 운영자가 숨기면 남에게 안 보이고, 작성자는 읽을 수 있지만 다시 공개하지 못한다.
+        share(author.client(), report);
+        operatorHidden(report, true);
+        assertThat(sharedIds(reader, "q=" + word)).isEmpty();
+        assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(404);
+        ApiClient.Response own = author.client().get("/reports/" + report);
+        assertThat(own.status()).isEqualTo(200);
+        assertThat(own.data().path("report").path("hiddenByOperator").asBoolean()).isTrue();
+        assertThat(patch(author.client(), report, Map.of("visibility", "PRIVATE")).status()).isEqualTo(200);
+        ApiClient.Response again = patch(author.client(), report, Map.of("visibility", "PUBLIC"));
+        assertThat(again.status()).isEqualTo(403);
+        assertThat(again.body().path("error").path("details").path("reason").asString()).isEqualTo("CONTENT_HIDDEN");
+        operatorHidden(report, false);
+
         // 작성자 계정이 정지되거나 포트폴리오를 보관하면 안 보인다.
         share(author.client(), report);
         accountStatus(author.email(), "SUSPENDED");
@@ -907,6 +921,12 @@ class ReportAcceptanceIT extends ApiIntegrationTest {
                 .update();
         assertThat(sharedIds(reader, "q=" + word)).isEmpty();
         assertThat(reader.get("/shared-reports/" + report).status()).isEqualTo(404);
+    }
+
+    private void operatorHidden(String reportId, boolean hidden) {
+        jdbc.sql("UPDATE portfolio_report SET hidden_by_operator = ? WHERE id = ?")
+                .params(hidden, UuidV7.toBytes(UUID.fromString(reportId)))
+                .update();
     }
 
     private void restrict(String email, String until) {

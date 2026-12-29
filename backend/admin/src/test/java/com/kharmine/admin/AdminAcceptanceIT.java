@@ -163,6 +163,7 @@ class AdminAcceptanceIT {
         assertThat(moderator.get("/admin/audit-logs").status()).isEqualTo(403);
         assertThat(moderator.get("/admin/users").status()).isEqualTo(403);
         assertThat(moderator.get("/admin/community-reports").status()).isEqualTo(200);
+        assertThat(moderator.get("/admin/shared-reports").status()).isEqualTo(200);
         assertThat(postAs(moderator, "/admin/jobs").status()).isEqualTo(403);
 
         // BATCH_OPERATOR → IAM·모더레이션 거부, 작업 조회·실행은 허용, 스케줄 변경은 거부(batch:configure 없음).
@@ -170,6 +171,8 @@ class AdminAcceptanceIT {
         assertThat(batchOperator.get("/admin/groups").status()).isEqualTo(403);
         assertThat(batchOperator.get("/admin/roles").status()).isEqualTo(403);
         assertThat(batchOperator.get("/admin/community-reports").status()).isEqualTo(403);
+        assertThat(batchOperator.get("/admin/shared-reports").status()).isEqualTo(403);
+        assertThat(postAs(batchOperator, "/admin/shared-reports/" + UUID.randomUUID() + "/hide").status()).isEqualTo(403);
         assertThat(postAs(batchOperator, "/admin/posts/" + UUID.randomUUID() + "/hide").status()).isEqualTo(403);
         assertThat(batchOperator.get("/admin/jobs").status()).isEqualTo(200);
         assertThat(batchOperator.get("/admin/jobs/new").status()).isEqualTo(200);

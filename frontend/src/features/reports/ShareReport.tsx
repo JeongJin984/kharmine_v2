@@ -5,6 +5,14 @@ import { Modal } from "../../shared/Modal";
 import { errorMessage } from "../auth/formHelpers";
 import { REPORTS_KEY, SHARED_REPORTS_KEY } from "./keys";
 
+/** 공개 상태 문구. 운영자가 숨겼으면 공개 여부보다 그것을 먼저 알린다. */
+export function visibilityLabel(report: ReportItem): string {
+  if (report.hiddenByOperator) {
+    return "운영자가 숨김";
+  }
+  return report.visibility === "PUBLIC" ? "공개" : "비공개";
+}
+
 /** 리포트 하나를 공개하거나 비공개로 돌리는 버튼. 공개는 무엇이 보이는지 알리고 한 번 더 묻는다. */
 export function ShareButton({ report, className = "link" }: { report: ReportItem; className?: string }) {
   const queryClient = useQueryClient();
@@ -35,8 +43,8 @@ export function ShareButton({ report, className = "link" }: { report: ReportItem
       </>
     );
   }
-  // 발행본이 있는 활성 리포트만 공개할 수 있다(서버도 막는다).
-  if (report.latestRevisionNumber === null || report.status !== "ACTIVE") {
+  // 발행본이 있고 운영자가 숨기지 않은 활성 리포트만 공개할 수 있다(서버도 막는다).
+  if (report.hiddenByOperator || report.latestRevisionNumber === null || report.status !== "ACTIVE") {
     return null;
   }
   return (

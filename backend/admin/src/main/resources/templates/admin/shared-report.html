@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('공개 리포트 상세')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true)}"></header>
+<div class="shell">
+<nav th:replace="~{admin/layout :: nav}"></nav>
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('커뮤니티', '공개 리포트 상세')}"></div>
+<main th:with="r=${report}, here=${'/admin/shared-reports/' + report.id}">
+    <h1>공개 리포트 상세</h1>
+    <p class="lead"><a th:href="@{/admin/shared-reports}">‹ 공개 리포트 목록</a></p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <section class="panel">
+        <h2>리포트</h2>
+        <table class="kv">
+            <tr><th>상태</th><td><span class="status" th:classappend="${r.hidden} ? 'st-HIDDEN' : 'st-VISIBLE'" th:text="${r.hidden} ? '숨김' : '공개 중'">공개 중</span></td></tr>
+            <tr><th>제목</th><td th:text="${r.title} ?: '–'">제목</td></tr>
+            <tr><th>요약</th><td class="prewrap" th:text="${r.summary} ?: '–'">–</td></tr>
+            <tr><th>작성자</th><td th:text="${r.authorNickname}">닉네임</td></tr>
+            <tr><th>최근 발행</th><td th:text="${@fmt.dt(r.publishedAt)}">–</td></tr>
+        </table>
+        <p class="note" th:if="${!r.shared}">작성자가 비공개로 돌렸거나 보관했습니다. 내용은 운영자에게도 보여 주지 않습니다.</p>
+        <p class="note" th:if="${r.shared and !r.hidden}">본문은 회원 화면에서 봅니다(사용자 앱 로그인 필요).
+            <a th:href="@{/reports/{id}(id=${r.id})}" target="_blank" rel="noopener">회원 화면에서 읽기</a></p>
+
+        <form th:unless="${r.hidden}" method="post" th:action="@{/admin/shared-reports/{id}/hide(id=${r.id})}"
+              data-confirm="숨길까요? 작성자만 보게 됩니다.">
+            <input th:replace="~{admin/layout :: token}">
+            <label th:replace="~{admin/layout :: reason('hide-reason')}"></label>
+            <button type="submit" class="danger">숨김</button>
+        </form>
+        <form th:if="${r.hidden}" method="post" th:action="@{/admin/shared-reports/{id}/restore(id=${r.id})}">
+            <input th:replace="~{admin/layout :: token}">
+            <label th:replace="~{admin/layout :: reason('restore-reason')}"></label>
+            <button type="submit" class="secondary">숨김 풀기</button>
+        </form>
+        <p class="note">운영자는 내용을 고칠 수 없습니다. 숨긴 리포트는 작성자가 다시 공개할 수 없습니다.</p>
+    </section>
+
+    <section class="panel">
+        <h2>작성자 커뮤니티 제한</h2>
+        <p class="note">글·댓글 쓰기와 리포트 공개를 기간 동안 막습니다. 읽기·자산 기능과 계정 상태는 그대로입니다.
+            <b th:if="${@fmt.future(r.authorRestrictedUntil)}"
+               th:text="${'현재 ' + @fmt.dt(r.authorRestrictedUntil) + '까지 제한 중'}">현재 제한 중</b></p>
+        <form method="post" th:action="@{/admin/users/{id}/community-restriction(id=${r.authorUserId})}">
+            <input th:replace="~{admin/layout :: token}">
+            <input type="hidden" name="returnTo" th:value="${here}">
+            <label for="until">제한 종료 일시 (KST) <input id="until" name="until" type="datetime-local" required></label>
+            <label th:replace="~{admin/layout :: reason('restrict-reason')}"></label>
+            <button type="submit" class="secondary">제한 설정</button>
+        </form>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

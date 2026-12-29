@@ -57,4 +57,24 @@ class JdbcModerationStore implements ModerationStore {
                 .params(status, bytes(resolverUserId), reason, bytes(reportId))
                 .update() == 1;
     }
+
+    @Override
+    public Optional<SharedReportState> lockSharedReport(UUID reportId) {
+        return jdbc.sql("""
+                        SELECT (visibility = 'PUBLIC' AND status = 'ACTIVE' AND latest_revision_no IS NOT NULL) AS shared,
+                               hidden_by_operator
+                        FROM portfolio_report WHERE id = ? AND status <> 'DELETED' FOR UPDATE
+                        """)
+                .param(bytes(reportId))
+                .query((rs, n) -> new SharedReportState(rs.getBoolean("shared"), rs.getBoolean("hidden_by_operator")))
+                .optional();
+    }
+
+    @Override
+    public void setSharedReportHidden(UUID reportId, boolean hidden) {
+        // 작성자의 편집 중인 버전(ETag)이 어긋나지 않게 낙관적 잠금 버전은 올리지 않는다.
+        jdbc.sql("UPDATE portfolio_report SET hidden_by_operator = ? WHERE id = ?")
+                .params(hidden, bytes(reportId))
+                .update();
+    }
 }

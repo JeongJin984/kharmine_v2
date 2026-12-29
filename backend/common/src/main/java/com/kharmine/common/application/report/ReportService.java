@@ -554,6 +554,10 @@ public class ReportService {
     }
 
     private static void requireShareable(ReportRow report, ReportStatus nextStatus) {
+        if (report.hiddenByOperator()) {
+            throw new DomainException(
+                    ErrorCode.FORBIDDEN, "운영자가 숨긴 리포트는 공개할 수 없습니다.", Map.of("reason", "CONTENT_HIDDEN"));
+        }
         if (report.latestRevisionNo() == null) {
             throw invalid("visibility", "발행한 리포트만 공개할 수 있습니다.");
         }

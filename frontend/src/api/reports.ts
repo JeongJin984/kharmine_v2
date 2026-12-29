@@ -38,6 +38,8 @@ export interface ReportItem {
   hasUnpublishedDraft: boolean;
   status: ReportStatus;
   visibility: ReportVisibility;
+  /** 운영자가 숨기면 공개해도 남에게 보이지 않는다. */
+  hiddenByOperator: boolean;
   updatedAt: string;
   version: number;
 }

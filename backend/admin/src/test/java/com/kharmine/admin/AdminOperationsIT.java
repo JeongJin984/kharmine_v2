@@ -266,7 +266,75 @@ class AdminOperationsIT {
         assertThat(second).doesNotContain("cursor=");
     }
 
+    @Test
+    @DisplayName("AT-100 공개 리포트를 숨기고 풀 수 있고, 비공개 리포트는 운영자에게 없는 것과 같다")
+    void sharedReportsAreHiddenWithoutExposingPrivateOnes() {
+        Account author = accounts.account(false);
+        AdminBrowser moderator = accounts.signedIn(accounts.accountWithRole("MODERATOR"));
+        String word = "w" + UUID.randomUUID().toString().substring(0, 8);
+        UUID shared = portfolioReport(author, word + " <b>공개</b> 분석", "PUBLIC");
+        UUID secret = portfolioReport(author, word + " 비공개 분석", "PRIVATE");
+        String page = "/admin/shared-reports/" + shared;
+
+        String list = moderator.get("/admin/shared-reports?q=" + word).body();
+        assertThat(list).contains(page, "&lt;b&gt;공개&lt;/b&gt;", author.nickname())
+                .doesNotContain("비공개 분석", secret.toString(), author.email(), "비밀 포트폴리오");
+        assertThat(moderator.get("/admin/shared-reports/" + secret).status()).isEqualTo(404);
+        moderator.submit(page, "/admin/shared-reports/" + secret + "/hide", Map.of("reason", "비공개 숨김 시도"));
+        assertThat(hidden(secret)).isFalse();
+
+        // 사유가 없으면 숨기지 않는다.
+        moderator.submit(page, page + "/hide", Map.of("reason", " "));
+        assertThat(hidden(shared)).isFalse();
+        moderator.submit(page, page + "/hide", Map.of("reason", "광고"));
+        assertThat(hidden(shared)).isTrue();
+        assertThat(moderator.get(page).body()).contains("숨겼습니다", "숨김 풀기");
+        assertThat(moderator.get("/admin/shared-reports?q=" + word).body()).doesNotContain(page);
+        assertThat(moderator.get("/admin/shared-reports?status=HIDDEN&q=" + word).body()).contains(page);
+
+        // 숨긴 뒤 작성자가 비공개로 돌리면 제목은 운영자에게도 안 보이지만, 숨김은 풀 수 있다.
+        jdbc.sql("UPDATE portfolio_report SET visibility = 'PRIVATE' WHERE id = ?").param(UuidV7.toBytes(shared)).update();
+        assertThat(moderator.get(page).body()).contains("작성자가 비공개로 돌렸거나").doesNotContain(word);
+        moderator.submit(page, page + "/restore", Map.of("reason", "오탐"));
+        assertThat(hidden(shared)).isFalse();
+        assertThat(moderator.get(page).status()).isEqualTo(404);
+
+        assertThat(accounts.auditCount("SHARED_REPORT_HIDE", shared)).isEqualTo(1);
+        assertThat(accounts.auditCount("SHARED_REPORT_RESTORE", shared)).isEqualTo(1);
+        assertThat(accounts.auditCount("SHARED_REPORT_HIDE", secret)).isZero();
+    }
+
     // --- 도우미 ---
+
+    private boolean hidden(UUID reportId) {
+        return jdbc.sql("SELECT hidden_by_operator FROM portfolio_report WHERE id = ?")
+                .param(UuidV7.toBytes(reportId))
+                .query(Boolean.class)
+                .single();
+    }
+
+    private UUID portfolioReport(Account author, String title, String visibility) {
+        UUID portfolioId = UUID.randomUUID();
+        jdbc.sql("""
+                        INSERT INTO portfolio (id, created_at, updated_at, version, owner_user_id, name, base_currency,
+                            status, state_generation)
+                        VALUES (?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, ?, '비밀 포트폴리오', 'KRW', 'ACTIVE', 0)
+                        """)
+                .params(UuidV7.toBytes(portfolioId), UuidV7.toBytes(author.id()))
+                .update();
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                        INSERT INTO portfolio_report (id, created_at, updated_at, version, portfolio_id, owner_user_id,
+                            status, visibility, latest_revision_no, latest_title, latest_published_at, sort_title,
+                            has_unpublished_draft)
+                        VALUES (?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, ?, ?, 'ACTIVE', ?, 1, ?, UTC_TIMESTAMP(6), ?,
+                            FALSE)
+                        """)
+                .params(UuidV7.toBytes(id), UuidV7.toBytes(portfolioId), UuidV7.toBytes(author.id()), visibility,
+                        title, title)
+                .update();
+        return id;
+    }
 
     private static Set<String> targets(String body) {
         Set<String> found = new HashSet<>();

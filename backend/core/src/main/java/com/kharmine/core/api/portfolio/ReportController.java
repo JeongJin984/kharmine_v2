@@ -119,6 +119,7 @@ class ReportController {
             boolean hasUnpublishedDraft,
             ReportStatus status,
             Visibility visibility,
+            boolean hiddenByOperator,
             Instant updatedAt,
             int version) {
 
@@ -131,7 +132,8 @@ class ReportController {
                     report.latestSummary(), meta.tags().stream().map(TagResponse::brief).toList(),
                     meta.instruments().stream().map(InstrumentResponse::of).toList(), report.latestRevisionNo(),
                     report.latestPublishedAt(), report.planVersionNoAtPublish(), report.hasUnpublishedDraft(),
-                    report.status(), report.visibility(), report.updatedAt(), report.version());
+                    report.status(), report.visibility(), report.hiddenByOperator(),
+                    report.updatedAt(), report.version());
         }
     }
 

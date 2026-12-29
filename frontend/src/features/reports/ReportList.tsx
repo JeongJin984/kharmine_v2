@@ -16,7 +16,7 @@ import { formatDate } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { InstrumentFilter } from "./InstrumentFilter";
 import { REPORTS_KEY } from "./keys";
-import { ShareButton } from "./ShareReport";
+import { ShareButton, visibilityLabel } from "./ShareReport";
 
 /**
  * 내 리포트 목록 (S16·S22 공통). 필터·정렬·쪽 위치가 주소의 쿼리에 남아 새로 고침·뒤로 가기에도 유지된다.
@@ -220,7 +220,7 @@ export function ReportList({
                   </td>
                   <td>{report.planVersionNumberAtPublish === null ? "–" : `v${report.planVersionNumberAtPublish}`}</td>
                   <td>{report.latestRevisionNumber === null ? "초안만" : report.hasUnpublishedDraft ? "초안 있음" : ""}</td>
-                  <td>{report.visibility === "PUBLIC" ? "공개" : "비공개"}</td>
+                  <td>{visibilityLabel(report)}</td>
                   <td>
                     {!readOnly && (
                       <span className="actions">

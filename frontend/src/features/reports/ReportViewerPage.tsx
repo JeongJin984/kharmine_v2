@@ -6,7 +6,7 @@ import { ReportLayout } from "../../shared/markdown/ReportLayout";
 import { outlineOf, readingMinutes } from "../../shared/markdown/outline";
 import { errorCode, errorMessage } from "../auth/formHelpers";
 import { REPORTS_KEY } from "./keys";
-import { ShareButton } from "./ShareReport";
+import { ShareButton, visibilityLabel } from "./ShareReport";
 
 /**
  * S18 추가 리포트 뷰어. 투자 논리 뷰어와 별개 화면이고 목표 비중 표·시세·평가는 없다.
@@ -134,7 +134,7 @@ export function ReportViewerPage() {
             ["리비전", `r${revision.revisionNumber}`],
             ["발행", formatDateTime(revision.publishedAt)],
             ["작성 당시 계획", revision.planVersionNumberAtPublish === null ? "계획 없음" : `v${revision.planVersionNumberAtPublish}`],
-            ["공개", meta.visibility === "PUBLIC" ? "공개" : "비공개"],
+            ["공개", visibilityLabel(meta)],
             ["예상 읽기 시간", `약 ${revision.readingMinutes}분`],
           ]}
           outline={revision.outline}

@@ -436,3 +436,4 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 배정 화면의 계좌별 수량, 수량 변경과 매도(2026-12-29, AT-97, ADR 0028): `./gradlew check --parallel --continue` 378건(실패·건너뜀 0), Vitest 77건, typecheck 통과. Playwright 11건(격리 `MOCK` 스택): 첫 실행에서 10건 통과, 1건은 옛 표시를 기대한 문장이라 고친 뒤 관련 3건을 다시 돌려 통과. 화면을 캡처로 확인. **미실행:** 실제 LS 시세로 보는 것.
 - 수량을 줄일 때 `미배정으로 전환` 버튼(2026-12-29, S08): typecheck, Vitest 77건, Playwright 11건(격리 `MOCK` 스택) 통과, 화면을 캡처로 확인. 백엔드는 바뀐 것이 없어 **미실행**.
 - 리포트 공개, 내 리포트, 프로필 메뉴(2026-12-29, AT-98·99, ADR 0029): `./gradlew check --parallel --continue` 380건(실패·건너뜀 0), Vitest 80건, typecheck 통과. Playwright 11건(격리 `MOCK` 스택): 첫 실행에서 10건 통과, 1건은 테스트의 선택자가 틀려 고쳤고, 배치를 고친 뒤 11건을 모두 다시 돌려 통과. 화면을 캡처로 확인(좁은 화면은 리포트 목록만). **미실행:** 데이터가 있는 DB를 V0085로 올리는 것, 공개 리포트가 많을 때의 검색 속도.
+- 운영자의 공개 리포트 숨김·풀기(2026-12-29, AT-100, ADR 0029): `./gradlew check --parallel --continue` 381건(실패·건너뜀 0), Vitest 81건, typecheck, Playwright 11건(격리 `MOCK` 스택) 통과, 어드민 화면을 캡처로 확인.

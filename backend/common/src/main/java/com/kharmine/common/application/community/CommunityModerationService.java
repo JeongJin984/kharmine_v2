@@ -4,6 +4,7 @@ import com.kharmine.common.application.admin.OperatorGuard;
 import com.kharmine.common.application.community.CommunityStore.CommentRow;
 import com.kharmine.common.application.community.CommunityStore.PostRow;
 import com.kharmine.common.application.community.ModerationStore.ReportState;
+import com.kharmine.common.application.community.ModerationStore.SharedReportState;
 import com.kharmine.common.application.iam.AuditLog;
 import com.kharmine.common.application.identity.UserAccountStore;
 import com.kharmine.common.domain.community.CommunityRules.ContentStatus;
@@ -20,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 커뮤니티 운영 (admin SPEC A3 커뮤니티 제한, A5 신고·숨김). 모두 {@code community:moderate} + 사유가 필요하고 감사 로그를
- * 남긴다. 운영자는 글·댓글 내용을 고치지 않고 숨기거나 되돌리기만 한다. 작성자가 지운 글·댓글은 되살리지 않는다.
+ * 남긴다. 운영자는 글·댓글·공개 리포트의 내용을 고치지 않고 숨기거나 되돌리기만 한다. 작성자가 지운 글·댓글은 되살리지 않는다.
  */
 @Service
 public class CommunityModerationService {
@@ -120,6 +121,38 @@ public class CommunityModerationService {
     public void restoreComment(UUID actorId, UUID commentId, String reason, String requestId) {
         changeComment(actorId, commentId, ContentStatus.HIDDEN, ContentStatus.VISIBLE, "COMMUNITY_COMMENT_RESTORE",
                 reason, requestId);
+    }
+
+    /**
+     * 공개 리포트를 숨긴다. 남에게 바로 안 보이고, 작성자가 비공개로 돌렸다가 다시 공개해도 풀리지 않는다. 작성자는 자기 리포트를
+     * 계속 읽고 고칠 수 있다. 공개하지 않은 리포트는 운영자가 다룰 수 없다.
+     */
+    @Transactional
+    public void hideSharedReport(UUID actorId, UUID reportId, String reason, String requestId) {
+        changeSharedReport(actorId, reportId, true, "SHARED_REPORT_HIDE", reason, requestId);
+    }
+
+    /** 숨김을 푼다. 작성자가 그 사이 비공개로 돌렸으면 비공개로 남는다. */
+    @Transactional
+    public void restoreSharedReport(UUID actorId, UUID reportId, String reason, String requestId) {
+        changeSharedReport(actorId, reportId, false, "SHARED_REPORT_RESTORE", reason, requestId);
+    }
+
+    private void changeSharedReport(
+            UUID actorId, UUID reportId, boolean hide, String action, String reason, String requestId) {
+        guard.require(actorId, Permissions.COMMUNITY_MODERATE);
+        String why = OperatorGuard.reason(reason);
+        SharedReportState report = store.lockSharedReport(reportId).orElseThrow(OperatorGuard::notFound);
+        if (report.hidden() == hide) {
+            throw new DomainException(
+                    ErrorCode.INVALID_REQUEST, hide ? "이미 숨겨진 상태입니다." : "숨겨진 리포트만 되돌릴 수 있습니다.");
+        }
+        if (hide && !report.shared()) {
+            throw OperatorGuard.notFound();
+        }
+        store.setSharedReportHidden(reportId, hide);
+        audit.success(actorId, action, "SHARED_REPORT", reportId.toString(), why, requestId,
+                Map.of("hidden", !hide), Map.of("hidden", hide));
     }
 
     private void changePost(

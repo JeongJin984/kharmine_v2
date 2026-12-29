@@ -98,7 +98,7 @@ export function NewPostPage() {
           비공개 포트폴리오 내용과 투자 논리 리포트는 자동으로 들어가지 않습니다. 계좌번호·잔액 같은 개인 정보는 쓰지 마세요.
         </p>
         <div className="actions">
-          <Link to="/community">취소</Link>
+          <Link className="button secondary" to="/community">취소</Link>
           <button type="submit" disabled={create.isPending}>
             게시
           </button>

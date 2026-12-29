@@ -443,3 +443,4 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 배정 화면에서 수량 0인 자산 숨김(2026-12-29, S08): typecheck, Vitest 85건, Playwright 11건(격리 `MOCK` 스택) 통과. 백엔드는 바뀐 것이 없어 **미실행**.
 - 자산 메뉴에서 수량 0인 항목 숨김(2026-12-29, S04): typecheck, Vitest 86건, Playwright 11건(격리 `MOCK` 스택) 통과. 백엔드는 바뀐 것이 없어 **미실행**.
 - 새 리포트 화면의 취소를 버튼으로 변경(2026-12-29, S17): typecheck, Vitest 86건 통과. Playwright(격리 `MOCK` 스택) 10건 통과·1건 실패(`portfolio.spec.ts`, 어드민 화면 캡처 중 브라우저 프로토콜 오류), 그 테스트만 두 번 다시 돌려 모두 통과. 백엔드는 바뀐 것이 없어 **미실행**.
+- 커뮤니티 글쓰기 화면의 취소를 버튼으로 변경(2026-12-29, S12): typecheck, Vitest 86건, Playwright 11건(격리 `MOCK` 스택) 통과. 백엔드는 바뀐 것이 없어 **미실행**.

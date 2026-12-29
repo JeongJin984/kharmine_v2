@@ -9,6 +9,7 @@ import com.kharmine.common.application.portfolio.SnapshotStore;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.AssetAccountStatus;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -60,9 +61,18 @@ public class AssetAccountService {
         this.clock = clock;
     }
 
+    /** 사용자가 직접 만드는 가상 계좌. */
     @Transactional
     public AccountRow create(
             UUID ownerUserId, String name, String institutionLabel, String memo, Boolean tradeAffectsCashDefault) {
+        return create(ownerUserId, name, institutionLabel, memo, tradeAffectsCashDefault, AssetAccountKind.VIRTUAL);
+    }
+
+    /** 구분은 만들 때 정해지고 바뀌지 않는다. REAL은 증권사에서 불러올 때만 쓴다. */
+    @Transactional
+    public AccountRow create(
+            UUID ownerUserId, String name, String institutionLabel, String memo, Boolean tradeAffectsCashDefault,
+            AssetAccountKind kind) {
         store.lockOwner(ownerUserId);
         requireRoomForActiveAccount(ownerUserId);
         AccountRow account = new AccountRow(
@@ -73,6 +83,7 @@ public class AssetAccountService {
                 optional(memo, 200, "memo", "메모는 200자까지 입력할 수 있습니다."),
                 tradeAffectsCashDefault == null || tradeAffectsCashDefault,
                 AssetAccountStatus.ACTIVE,
+                kind,
                 0,
                 0,
                 clock.instant());
@@ -136,6 +147,7 @@ public class AssetAccountService {
                         ? bool(changes.get("tradeAffectsCashDefault"), "tradeAffectsCashDefault")
                         : current.tradeAffectsCashDefault(),
                 status,
+                current.kind(),
                 current.ledgerGeneration(),
                 current.version() + 1,
                 current.createdAt());

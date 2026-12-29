@@ -108,7 +108,7 @@ class LeakScanIT extends ApiIntegrationTest {
                 "/transactions?accountId=" + account, "/instruments?q=KH", "/market-data/status", "/portfolios",
                 "/portfolios/" + portfolio, "/portfolios/" + portfolio + "/plans", "/portfolios/" + portfolio + "/plans/1",
                 "/portfolios/" + portfolio + "/plans/1/report", "/portfolios/" + portfolio + "/reviews",
-                "/portfolios/" + portfolio + "/snapshots", "/reports", "/report-tags", "/posts", "/me/blocks",
+                "/portfolios/" + portfolio + "/snapshots", "/reports", "/shared-reports", "/report-tags", "/posts", "/me/blocks",
                 "/me/badge-preferences", "/no-such-path")) {
             seen(client.get(path));
         }

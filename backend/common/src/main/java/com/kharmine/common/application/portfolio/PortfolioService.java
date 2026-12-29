@@ -7,11 +7,13 @@ import com.kharmine.common.application.portfolio.PortfolioStore.AllocationRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.DraftRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioStatus;
+import com.kharmine.common.application.portfolio.PortfolioStore.SlotAllocation;
 import com.kharmine.common.application.portfolio.PortfolioStore.SlotRow;
 import com.kharmine.common.application.portfolio.SnapshotStore.SnapshotRow;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.LedgerMath;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
@@ -71,10 +73,12 @@ public class PortfolioService {
 
     /**
      * @param snapshotId 지금 값과 같은 입력으로 저장된 최신 스냅샷. 아직 없으면 null
+     * @param accountKinds 담긴 자산의 계좌 구분. 비어 있으면 아직 정해지지 않았다
      * @param recalculationPending 입력이 바뀌었는데 worker가 아직 새 스냅샷을 만들지 않았으면 true
      */
     public record PortfolioView(
             PortfolioRow portfolio,
+            Set<AssetAccountKind> accountKinds,
             Evaluation evaluation,
             UUID snapshotId,
             boolean recalculationPending,
@@ -83,6 +87,20 @@ public class PortfolioService {
 
     /** 배정할 자산과 수량. {@code quantity}가 null이면 전량. */
     public record SlotShare(UUID assetSlotId, BigDecimal quantity) {
+    }
+
+    /**
+     * 한 계좌에서 담는 몫을 바꾸면 어떻게 되는지. 저장하지 않는다.
+     *
+     * @param allocationId 지금 이 포트폴리오의 배정. 없으면 null
+     * @param whole 지금 전량 배정인지
+     * @param unallocated 이 계좌에서 더 담을 수 있는 수량
+     * @param decrease 줄이는 수량. 매도·출금할 수량이다
+     * @param shortfall 보유로 채울 수 없어 더 사거나 입금해야 하는 수량
+     */
+    public record ShareChange(
+            UUID allocationId, boolean whole, BigDecimal current, BigDecimal held, BigDecimal unallocated,
+            BigDecimal increase, BigDecimal decrease, BigDecimal shortfall) {
     }
 
     public record AllocationView(AllocationRow allocation, SlotRow slot, ItemLabel label, String accountName) {
@@ -129,12 +147,13 @@ public class PortfolioService {
         }
         Instant now = clock.instant();
         PortfolioRow portfolio = new PortfolioRow(
-                ids.next(), ownerUserId, cleanName, cleanDescription, PortfolioStatus.DRAFT, null, null, 0, 0, now);
+                ids.next(), ownerUserId, cleanName, cleanDescription, PortfolioStatus.DRAFT, null, null, 0, false,
+                0, now);
         store.insertPortfolio(portfolio);
         // 버전 0의 빈 초안을 함께 만든다.
         store.insertDraft(new DraftRow(
-                portfolio.id(), null, "[]", null, null, THESIS_TEMPLATE, null, PlanTargets.DEFAULT_TOLERANCE_PP, 0,
-                now));
+                portfolio.id(), null, "[]", null, null, THESIS_TEMPLATE, null, PlanTargets.DEFAULT_TOLERANCE_PP,
+                false, 0, now));
         recalculations.forPortfolio(portfolio.id(), ownerUserId);
         return portfolio;
     }
@@ -151,6 +170,12 @@ public class PortfolioService {
     @Transactional(readOnly = true)
     public PortfolioView get(UUID ownerUserId, UUID portfolioId) {
         return view(require(ownerUserId, portfolioId));
+    }
+
+    /** 평가 없이 목록만. 금액이 필요 없는 곳에서 쓴다. */
+    @Transactional(readOnly = true)
+    public List<PortfolioRow> rows(UUID ownerUserId) {
+        return store.listPortfolios(ownerUserId);
     }
 
     @Transactional(readOnly = true)
@@ -227,6 +252,7 @@ public class PortfolioService {
      * 여러 슬롯을 한 번에 배정한다(전부 되거나 전부 안 된다). 수량을 정하지 않으면 전량이다.
      * 전량은 다른 배정이 없는 슬롯에만, 일부는 전량 배정이 없고 미배정 수량이 충분한 슬롯에만 된다.
      * 다른 배정을 조용히 빼앗지 않는다(409 ALLOCATION_CONFLICT, 422 ALLOCATION_EXCEEDED).
+     * 실물 계좌와 가상 계좌의 자산을 섞지 않는다(409 ACCOUNT_KIND_MISMATCH).
      */
     @Transactional
     public List<AllocationRow> allocate(UUID ownerUserId, UUID portfolioId, List<SlotShare> shares) {
@@ -250,6 +276,7 @@ public class PortfolioService {
             BigDecimal quantity = quantities.get(slotId);
             SlotRow slot = store.lockSlot(slotId, ownerUserId).orElseThrow(PortfolioService::notFound);
             requireActiveAccount(slot);
+            AccountKinds.requireSame(store, portfolioId, slot);
             List<AllocationRow> existing = store.activeAllocationsOfSlot(slotId);
             existing.stream()
                     .filter(row -> quantity == null || row.quantity() == null || row.portfolioId().equals(portfolioId))
@@ -273,6 +300,39 @@ public class PortfolioService {
         store.bumpStateGeneration(portfolioId);
         recalculations.forPortfolio(portfolioId, ownerUserId);
         return created.stream().map(id -> store.findAllocation(id, ownerUserId).orElseThrow()).toList();
+    }
+
+    /** 이 계좌의 몫을 {@code quantity}로 바꾸면 얼마를 더 담고, 줄이고, 모자라는지 알려 준다. 0이면 모두 줄인다. */
+    @Transactional(readOnly = true)
+    public ShareChange previewShare(UUID ownerUserId, UUID portfolioId, UUID assetSlotId, BigDecimal quantity) {
+        requireNotArchived(store.findPortfolio(portfolioId, ownerUserId).orElseThrow(PortfolioService::notFound));
+        SlotRow slot = store.findSlot(assetSlotId, ownerUserId).orElseThrow(PortfolioService::notFound);
+        requireActiveAccount(slot);
+        if (quantity == null || quantity.signum() < 0) {
+            throw invalid("quantity", "수량은 0 이상이어야 합니다.");
+        }
+        requireShareScale(slot, quantity);
+        BigDecimal held = store.holdingQuantity(slot.id());
+        SlotAllocation mine = null;
+        BigDecimal others = BigDecimal.ZERO;
+        for (SlotAllocation row : store.activeAllocationsOfOwner(ownerUserId)) {
+            if (!row.assetSlotId().equals(slot.id())) {
+                continue;
+            }
+            if (row.portfolioId().equals(portfolioId)) {
+                mine = row;
+            } else {
+                others = others.add(row.quantity() == null ? held : row.quantity());
+            }
+        }
+        boolean whole = mine != null && mine.quantity() == null;
+        BigDecimal current = mine == null ? BigDecimal.ZERO : whole ? held : mine.quantity();
+        BigDecimal available = held.subtract(others).max(BigDecimal.ZERO);
+        return new ShareChange(
+                mine == null ? null : mine.allocationId(), whole, current, held,
+                available.subtract(current).max(BigDecimal.ZERO),
+                quantity.subtract(current).max(BigDecimal.ZERO), current.subtract(quantity).max(BigDecimal.ZERO),
+                quantity.subtract(available).max(BigDecimal.ZERO));
     }
 
     /** 배정 수량을 바꾼다. {@code quantity}가 null이면 전량으로 바꾼다. 이전 배정은 이력으로 남는다. */
@@ -335,6 +395,7 @@ public class PortfolioService {
         }
         SlotRow slot = store.lockSlot(seen.assetSlotId(), ownerUserId).orElseThrow(PortfolioService::notFound);
         requireActiveAccount(slot);
+        AccountKinds.requireSame(store, targetPortfolioId, slot);
 
         Instant now = clock.instant();
         BigDecimal quantity = seen.quantity();
@@ -394,7 +455,7 @@ public class PortfolioService {
         Map<TargetKey, ItemLabel> labels =
                 labels(evaluation.result().items().stream().map(PortfolioValuation.Item::key).toList());
         return new PortfolioView(
-                portfolio, evaluation, upToDate ? current.get().id() : null, !upToDate, labels);
+                portfolio, store.accountKinds(portfolio.id()), evaluation, upToDate ? current.get().id() : null, !upToDate, labels);
     }
 
     /** 항목 키를 화면 이름으로 바꾼다(종목은 한 번에 읽는다). 상장이 끝난 종목도 자산·거래 목록처럼 이름을 보여 준다. */
@@ -417,18 +478,26 @@ public class PortfolioService {
     }
 
     /** 일부 배정이면 수량 형식과 남은 수량을 확인한다. 계좌 행을 잠근 뒤에 부른다. */
-    private void requireAvailable(SlotRow slot, BigDecimal quantity, List<AllocationRow> others) {
-        if (quantity == null) {
-            return;
-        }
-        if (quantity.signum() <= 0 || quantity.stripTrailingZeros().scale() > DecimalPolicy.AMOUNT_SCALE) {
+    private void requireShareScale(SlotRow slot, BigDecimal quantity) {
+        int scale = quantity.stripTrailingZeros().scale();
+        if (scale > DecimalPolicy.AMOUNT_SCALE) {
             throw invalid("quantity", "배정할 수량은 0보다 크고 소수점 아래 10자리까지여야 합니다.");
         }
         boolean wholeOnly = slot.kind() == SlotKind.SECURITY
                 && !ledger.findInstrument(slot.instrumentId()).orElseThrow(PortfolioService::notFound).fractionalAllowed();
-        if (wholeOnly && quantity.stripTrailingZeros().scale() > 0) {
+        if (wholeOnly && scale > 0) {
             throw invalid("quantity", "이 종목은 소수 수량으로 배정할 수 없습니다.");
         }
+    }
+
+    private void requireAvailable(SlotRow slot, BigDecimal quantity, List<AllocationRow> others) {
+        if (quantity == null) {
+            return;
+        }
+        if (quantity.signum() <= 0) {
+            throw invalid("quantity", "배정할 수량은 0보다 크고 소수점 아래 10자리까지여야 합니다.");
+        }
+        requireShareScale(slot, quantity);
         BigDecimal available = store.lockHoldingQuantity(slot.id())
                 .subtract(AllocationShares.sum(others.stream().map(AllocationRow::quantity).toList()))
                 .max(BigDecimal.ZERO);

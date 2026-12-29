@@ -6,6 +6,7 @@ import com.kharmine.common.application.portfolio.PlanService.DraftInput;
 import com.kharmine.common.application.portfolio.PlanService.DraftView;
 import com.kharmine.common.application.portfolio.PlanService.Published;
 import com.kharmine.common.application.portfolio.PlanService.ReportView;
+import com.kharmine.common.application.portfolio.PortfolioDeletionService;
 import com.kharmine.common.application.portfolio.PortfolioHistoryService;
 import com.kharmine.common.application.portfolio.PortfolioHistoryService.ReviewInput;
 import com.kharmine.common.application.portfolio.PortfolioService;
@@ -37,6 +38,8 @@ import com.kharmine.core.api.portfolio.PortfolioDtos.PlanDetailResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PlanSummary;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PortfolioDetailResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PortfolioResponse;
+import com.kharmine.core.api.portfolio.PortfolioDtos.SharePreviewRequest;
+import com.kharmine.core.api.portfolio.PortfolioDtos.SharePreviewResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PublishedResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.ReportResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.ReviewRequest;
@@ -83,15 +86,17 @@ class PortfolioController {
     private static final Pattern DRAFT_ETAG = Pattern.compile("^\"draft-v(\\d{1,9})\"$");
 
     private final PortfolioService portfolios;
+    private final PortfolioDeletionService deletions;
     private final PlanService plans;
     private final PortfolioHistoryService history;
     private final Idempotency idempotency;
     private final JsonMapper json;
 
     PortfolioController(
-            PortfolioService portfolios, PlanService plans, PortfolioHistoryService history, Idempotency idempotency,
-            JsonMapper json) {
+            PortfolioService portfolios, PortfolioDeletionService deletions, PlanService plans,
+            PortfolioHistoryService history, Idempotency idempotency, JsonMapper json) {
         this.portfolios = portfolios;
+        this.deletions = deletions;
         this.plans = plans;
         this.history = history;
         this.idempotency = idempotency;
@@ -141,9 +146,11 @@ class PortfolioController {
                 .toList();
         Set<String> shownKeys = holdings.stream().map(HoldingResponse::key).collect(Collectors.toSet());
         PortfolioReturns.Result returns = PortfolioEvaluator.returnsOf(view.evaluation().holdings());
+        Map<TargetKey, BigDecimal> quantities = PortfolioEvaluator.quantitiesOf(view.evaluation().holdings());
         List<ItemResponse> items = view.evaluation().result().items().stream()
                 .filter(item -> account == null || shownKeys.contains(item.key().text()))
-                .map(item -> ItemResponse.of(item, view.labels().get(item.key()), returns.items().get(item.key())))
+                .map(item -> ItemResponse.of(
+                        item, view.labels().get(item.key()), quantities.get(item.key()), returns.items().get(item.key())))
                 .toList();
         boolean partial = account != null && holdings.size() < view.evaluation().holdings().size();
         DraftView draft = plans.draft(user.userId(), portfolioId);
@@ -180,6 +187,20 @@ class PortfolioController {
         return ResponseEntity.ok()
                 .eTag(ApiSupport.etag(view.portfolio().version()))
                 .body(ApiResponses.of(PortfolioResponse.of(view), request));
+    }
+
+    record DeleteRequest(String confirmName) {
+    }
+
+    /** 딸린 기록까지 지운다. 지금 이름을 다시 적어야 한다(M). 계좌와 거래는 그대로다. */
+    @DeleteMapping("/portfolios/{portfolioId}")
+    ResponseEntity<Void> delete(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID portfolioId,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @RequestBody DeleteRequest body) {
+        deletions.delete(user.userId(), portfolioId, ApiSupport.expectedVersion(ifMatch), body.confirmName());
+        return ResponseEntity.noContent().build();
     }
 
     // --- 배정 ---
@@ -226,6 +247,20 @@ class PortfolioController {
                 .toList();
         return ResponseEntity.created(URI.create("/api/v1/portfolios/" + portfolioId + "/allocations?active=true"))
                 .body(ApiResponses.page(created, request));
+    }
+
+    /** 한 자산의 몫을 바꾸면 미배정에서 담는지, 줄이는지, 더 사야 하는지 알려 준다. 저장하지 않는다. */
+    @PostMapping("/portfolios/{portfolioId}/allocations/previews")
+    ApiResponse<SharePreviewResponse> previewShare(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID portfolioId,
+            @RequestBody SharePreviewRequest body,
+            HttpServletRequest request) {
+        return ApiResponses.of(
+                SharePreviewResponse.of(portfolios.previewShare(
+                        user.userId(), portfolioId, requiredUuid(body.assetSlotId(), "assetSlotId"),
+                        ApiSupport.decimal(body.quantity(), "quantity"))),
+                request);
     }
 
     /** 본인의 다른 포트폴리오로 이동하거나 배정 수량을 바꾼다. 이전 배정은 이력으로 남는다. */

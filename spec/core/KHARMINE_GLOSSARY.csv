@@ -4,6 +4,7 @@ Account,계좌(기록용),도메인,사용자가 만드는 보유 기록 묶음.
 Account Import,계좌 불러오기,도메인,"사용자가 넣은 증권사 키로 잔고를 한 번 읽어 보여 주고, 사용자가 고르면 계좌 하나와 포트폴리오 하나로 저장하는 기능. 키는 저장하지 않음","CORE 6.1, ARCH 8.2"
 Instrument,종목,도메인,시장·상장 단위 종목. MIC+코드+통화+자산 종류로 식별. 티커 문자열만으로 식별하지 않음,CORE 4
 MIC,시장 식별 코드,도메인,거래소(시장) 식별 코드. 종목 식별의 일부,CORE 4
+AssetAccountKind,계좌 구분,도메인,REAL=실물(증권사에서 불러옴) VIRTUAL=가상(직접 만듦). 한 포트폴리오에 섞지 않음. 데모 시세(MOCK)와 무관,"CORE 6, 7"
 AssetSlot,자산 슬롯,도메인,"배정 단위. SECURITY=계좌+종목, CASH=계좌+현금통화. 슬롯 ID는 불변",CORE 7
 Allocation,배정,도메인,"AssetSlot의 전량 또는 일부 수량·금액을 포트폴리오에 귀속하는 논리적 배정. 전량은 슬롯당 1개, 일부는 포트폴리오당 1개",CORE 7
 Portfolio,포트폴리오,도메인,계좌와 독립적인 투자 목적별 묶음. 상태 DRAFT/ACTIVE/ARCHIVED,CORE 7
@@ -25,6 +26,7 @@ Report Object,리포트 파일,저장,"S3에 저장한 발행 리포트 본문. 
 REPORT_STORAGE_GC,리포트 파일 정리,배치,"연결 안 된 업로드(24시간)와 삭제 대기(30일) 파일을 S3에서 지우는 매일 작업",CORE 14
 Report Revision,리포트 리비전,도메인,"추가 리포트의 불변 발행본 rN. 발행 당시 적용 계획 버전을 기록",CORE 8
 Thesis Viewer,투자 논리 리포트 뷰어,화면,"/portfolios/:id/plans/:versionNumber/report. 목차·목표 비중 표·버전 이동·비교·인쇄. 계획 초안 미리보기도 이 뷰어",CORE 8·15
+Shared Report,공개 리포트,도메인,"작성자가 공개한 추가 리포트. 로그인 회원이 최신 발행본만 본다. visibility=PUBLIC, 기본은 PRIVATE",CORE 8
 Report Viewer,추가 리포트 뷰어,화면,"/portfolios/:id/reports/:reportId?revision=N. 투자 논리 뷰어와 별개 화면. 태그·관련 종목·리비전 이동·편집·보관",CORE 8·15
 Review,점검 기록,도메인,특정 계획 버전에 대한 점검. decision KEEP/REVISE/ABANDON. 작성 후 수정 불가,CORE 8
 PortfolioSnapshot,포트폴리오 평가 스냅샷,도메인,특정 평가시점·입력 집합·계획 버전으로 계산한 결과,CORE 9
@@ -48,7 +50,7 @@ PARTIAL_FAILED,부분 실패,상태값,"일부 대상 성공, 일부 실패인 �
 Idempotency-Key,멱등키,API,같은 변경 요청의 중복 생성을 막는 헤더. 수명 24시간,REST_API 1.9
 ETag / If-Match,낙관적 잠금,API,"자원 버전 기반 충돌 검사. 누락 428, 불일치 412",REST_API 1.8
 Public Profile,공개 프로필,커뮤니티,로그인 ID와 분리된 커뮤니티용 가명 식별자,CORE 10
-Board,게시판,커뮤니티,GENERAL / INSTRUMENT(종목 필수) / THESIS,CORE 10
+Post Tag,글 태그,커뮤니티,글에 붙이는 이름 0~10개. 게시판을 대신한다(ADR 0030),CORE 10
 Badge,라벨,커뮤니티,커뮤니티에 표시하는 보유 라벨. 본인 입력 기준. 공개 동의 기본 OFF,CORE 10
 Account Status,계정 상태,상태값,PENDING_VERIFICATION / ACTIVE / SUSPENDED / WITHDRAWAL_PENDING / WITHDRAWN,CORE 5
 Community Restriction,커뮤니티 제한,운영,읽기·자산 기능은 유지하고 글·댓글 쓰기만 막는 제재. communityRestrictedUntil,"CORE 5, ADMIN A3"
@@ -74,3 +76,5 @@ Total Assets,전체 자산,도메인,사용자 활성 계좌의 종목·현금 �
 PRICE_REFRESH,화면 시세 갱신,배치,시세 화면을 열거나 갱신 버튼을 누를 때 그 화면 종목의 시세를 받는 작업. 60초 공유 캐시,CORE 13·14
 Price Cache,시세 캐시,연동,종목별로 모든 사용자가 공유하는 마지막 가격. 60초 안이면 제공자를 다시 부르지 않음,CORE 13
 SPRING_BATCH / LIGHTWEIGHT,실행 방식,배치,Spring Batch로 돌리는 작업(재시작·단계 기록 필요)과 워커가 바로 처리하는 가벼운 작업(화면 시세 갱신 등)의 구분,DB 9.1
+AI Access Key,AI 연결 키,계정,사용자의 AI 앱이 MCP로 붙을 때 쓰는 키. 원문은 한 번만 보이고 해시만 저장. 정해진 도구로 가상 자산만 다룸,CORE 11.1
+MCP,AI 연결 방식,연동,AI 앱이 외부 서비스의 도구를 부르는 공개 규약(Model Context Protocol). mcp 앱의 /mcp,CORE 11.1

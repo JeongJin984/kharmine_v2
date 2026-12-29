@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { fetchAssets, listAccounts } from "../../api/ledger";
+import { KindBadge } from "../../shared/AccountKind";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { AssetTable, SummaryLine } from "../assets/AssetTable";
 import { errorMessage } from "../auth/formHelpers";
@@ -57,7 +58,10 @@ export function AccountDetailPage() {
       <p>
         <Link to="/accounts">← 계좌 목록</Link>
       </p>
-      <h1>{account.name}</h1>
+      <div className="title-with-action">
+        <h1>{account.name}</h1>
+        <KindBadge kind={account.kind} />
+      </div>
       {account.institutionLabel && <p className="muted">{account.institutionLabel}</p>}
 
       {account.status === "ARCHIVED" ? (

@@ -93,7 +93,7 @@ paths:
   /accounts:
     get:
       operationId: Account_list
-      summary: 본인 기록용 계좌 목록(`status` 필터)
+      summary: '본인 기록용 계좌 목록(`status` 필터). `kind`: `REAL`(증권사에서 불러옴)·`VIRTUAL`(직접 만듦)'
       x-conditions: '`account:read:own`'
       parameters:
       - name: status
@@ -979,6 +979,107 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /me/ai-keys:
+    get:
+      operationId: AiAccessKey_list
+      summary: 내 AI 연결 키 목록(이름·끝 4자·만든 때·만료·마지막 사용). 원문은 없다
+      x-conditions: 로그인
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AiKeyResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: AiAccessKey_create
+      summary: AI 연결 키 만들기. 본문 `{name}`. `key`는 이 응답에서만 나온다. 5개 초과 422
+      x-conditions: 로그인, R
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiKeyRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiKeyCreatedResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/ai-keys/{keyId}:
+    delete:
+      operationId: AiAccessKey_delete
+      summary: AI 연결 키 지우기. 바로 막힌다
+      x-conditions: 로그인
+      parameters:
+      - name: keyId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /me/badge-preferences:
     get:
       operationId: Community_badgePreferences
@@ -1401,7 +1502,7 @@ paths:
   /portfolios:
     get:
       operationId: Portfolio_list
-      summary: 본인 목록
+      summary: '본인 목록. `kind`: 담긴 자산의 계좌 구분 `REAL`·`VIRTUAL`·`MIXED`, 비어 있으면 null'
       responses:
         '200':
           description: 성공
@@ -1478,6 +1579,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
   /portfolios/{portfolioId}:
+    delete:
+      operationId: Portfolio_delete
+      summary: 삭제. 본문 `{confirmName}`이 지금 이름과 다르면 400(`details.confirmName`). 딸린 기록까지 지우고 원장은 그대로다. 보관한 것도 된다
+      x-conditions: M
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRequest'
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     get:
       operationId: Portfolio_detail
       summary: 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount`
@@ -1670,6 +1807,49 @@ paths:
                     required:
                     - items
                     - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/allocations/previews:
+    post:
+      operationId: Portfolio_previewShare
+      summary: '`{assetSlotId, quantity}`: 이 자산의 몫을 그 수량(0 이상)으로 바꾸면 어떻게 되는지. `currentQuantity`·`heldQuantity`·`unallocatedQuantity`·`increase`·`decrease`(매도·출금할 수량)·`shortfall`(더 사거나 입금할 수량). 저장하지 않는다'
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharePreviewRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SharePreviewResponse'
                   meta:
                     $ref: '#/components/schemas/Meta'
                 required:
@@ -2217,13 +2397,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /post-tags:
+    get:
+      operationId: Community_postTags
+      summary: 태그 자동 완성. `?q=`(들어 있는 글자), 항목 `name, postCount`, 많이 쓰인 순 10개. 피드에 보이는 글의 태그만
+      x-conditions: '`post:read`'
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PostTagResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /posts:
     get:
       operationId: Community_posts
-      summary: '`boardType`·`instrumentId`·`q`(검색)·`sort`·cursor'
+      summary: '`tag`(태그 이름에 들어 있는 글자, 대소문자와 앞의 `#` 무시, 30자까지)·`instrumentId`·`q`(제목·본문)·`sort`·cursor'
       x-conditions: '`post:read`'
       parameters:
-      - name: boardType
+      - name: tag
         in: query
         required: false
         schema:
@@ -2288,7 +2512,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       operationId: Community_createPost
-      summary: 글 작성
+      summary: 글 작성(`tags`·`instrumentId`는 선택)
       x-conditions: '`post:create`, I'
       parameters:
       - name: idempotencyKey
@@ -2388,7 +2612,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     patch:
       operationId: Community_updatePost
-      summary: 본인 글 수정
+      summary: 본인 글 수정(`title`·`bodyMarkdown`·`tags`, 뺀 항목은 그대로)
       x-conditions: '`post:update:own`, M'
       parameters:
       - name: postId
@@ -2842,7 +3066,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     patch:
       operationId: Report_update
-      summary: '`tags`(전체 교체, 이름 목록)·`instrumentIds` 변경, `{"status":"ARCHIVED"}` 또는 `{"status":"ACTIVE"}` 보관·해제. 리비전을 만들지 않음'
+      summary: '`tags`(전체 교체, 이름 목록)·`instrumentIds` 변경, `{"status":"ARCHIVED"}` 또는 `{"status":"ACTIVE"}` 보관·해제, `{"visibility":"PUBLIC"}` 또는 `{"visibility":"PRIVATE"}` 공개·비공개. 리비전을 만들지 않음'
       x-conditions: M
       parameters:
       - name: reportId
@@ -2896,7 +3120,7 @@ paths:
   /reports/{reportId}/draft:
     get:
       operationId: Report_draft
-      summary: '초안, `ETag: "draft-vN"`'
+      summary: '초안(`aiWritten`: 마지막으로 AI가 저장했는지), `ETag: "draft-vN"`'
       parameters:
       - name: reportId
         in: path
@@ -3133,6 +3357,137 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /shared-report-tags:
+    get:
+      operationId: Report_sharedTags
+      summary: 공개 리포트 태그 자동 완성. `?q=`(들어 있는 글자, 30자까지), 항목 `name, reportCount`, 많이 쓰인 순 10개. 볼 수 있는 공개 리포트의 태그만
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SharedTagResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /shared-reports:
+    get:
+      operationId: Report_shared
+      summary: 회원들이 공개한 추가 리포트(내가 공개한 것 포함). 아래 공개 리포트 규칙
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: tag
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: instrumentId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SharedReportListResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /shared-reports/{reportId}:
+    get:
+      operationId: Report_sharedReport
+      summary: 공개 리포트의 최신 발행본(`report` 항목 + `bodyMarkdown, outline, readingMinutes`). 볼 수 없으면 404
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SharedReportResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /transactions:
     get:
       operationId: Transaction_list
@@ -3209,7 +3564,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     post:
       operationId: Transaction_create
-      summary: '거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션). 나눠 배정한 자산이 줄면 `allocationReductions: [{allocationId, quantity}]`로 어느 배정에서 줄일지 정하고, 줄인 뒤에도 배정 합계가 보유보다 많으면 422 `ALLOCATION_EXCEEDED`(정정·삭제도 같다). 매수·입금에 `portfolioId`를 주면 산 수량(입금액)을 그 포트폴리오의 몫에 더한다(한 트랜잭션). `portfolioQuantity`를 함께 주면 몫을 그 수량으로 맞춘다. 다른 포트폴리오에 전량 배정된 자산이면 409 `ALLOCATION_CONFLICT`이고, `fixWholeAllocation=true`면 그 배정을 사기 전 수량으로 고정하고 담는다'
+      summary: '거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션). 나눠 배정한 자산이 줄면 `allocationReductions: [{allocationId, quantity}]`로 어느 배정에서 줄일지 정하고, 줄인 뒤에도 배정 합계가 보유보다 많으면 422 `ALLOCATION_EXCEEDED`(정정·삭제도 같다). 매수·입금에 `portfolioId`를 주면 산 수량(입금액)을 그 포트폴리오의 몫에 더한다(한 트랜잭션). `portfolioQuantity`를 함께 주면 몫을 그 수량으로 맞춘다. 매수에 `portfolioRestAccountId`를 더하면 산 수량은 매수 계좌의 몫에 더하고, 나머지(`portfolioQuantity` − 산 수량)는 그 계좌의 같은 종목 보유분에서 담는다. 다른 포트폴리오에 전량 배정된 자산이면 409 `ALLOCATION_CONFLICT`이고, `fixWholeAllocation=true`면 그 배정을 사기 전 수량으로 고정하고 담는다'
       x-conditions: '`transaction:write:own`, I'
       parameters:
       - name: idempotencyKey
@@ -3529,6 +3884,14 @@ components:
           - ACTIVE
           - ARCHIVED
           - null
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - REAL
+          - VIRTUAL
+          - null
         version:
           type: integer
         createdAt:
@@ -3543,6 +3906,7 @@ components:
       - memo
       - tradeAffectsCashDefault
       - status
+      - kind
       - version
       - createdAt
     AccountStatusResponse:
@@ -3561,6 +3925,65 @@ components:
           - null
       required:
       - accountStatus
+    AiKeyCreatedResponse:
+      type: object
+      properties:
+        item:
+          anyOf:
+          - $ref: '#/components/schemas/AiKeyResponse'
+          - type: 'null'
+        key:
+          type:
+          - string
+          - 'null'
+      required:
+      - item
+      - key
+    AiKeyRequest:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+    AiKeyResponse:
+      type: object
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        hint:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expiresAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        lastUsedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - name
+      - hint
+      - createdAt
+      - expiresAt
+      - lastUsedAt
     AllocateRequest:
       type: object
       properties:
@@ -3703,6 +4126,14 @@ components:
           type:
           - string
           - 'null'
+        accountKind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - REAL
+          - VIRTUAL
+          - null
         institutionLabel:
           type:
           - string
@@ -3819,6 +4250,7 @@ components:
       - assetSlotId
       - accountId
       - accountName
+      - accountKind
       - institutionLabel
       - kind
       - instrumentId
@@ -4163,6 +4595,13 @@ components:
       required:
       - token
       - headerName
+    DeleteRequest:
+      type: object
+      properties:
+        confirmName:
+          type:
+          - string
+          - 'null'
     DraftRequest:
       type: object
       properties:
@@ -4231,6 +4670,8 @@ components:
           type:
           - string
           - 'null'
+        aiWritten:
+          type: boolean
         updatedAt:
           type:
           - string
@@ -4246,6 +4687,7 @@ components:
       - reportSummary
       - thesisMarkdown
       - changeReason
+      - aiWritten
       - updatedAt
     EmailRequest:
       type: object
@@ -4290,6 +4732,7 @@ components:
               - ACCOUNT_ARCHIVED
               - ALLOCATION_CONFLICT
               - ALLOCATION_EXCEEDED
+              - ACCOUNT_KIND_MISMATCH
               - PORTFOLIO_ARCHIVED
               - TAG_CONFLICT
               - TARGET_WEIGHT_SUM_INVALID
@@ -4299,6 +4742,7 @@ components:
               - REPORT_LIMIT_EXCEEDED
               - TAG_LIMIT_EXCEEDED
               - PORTFOLIO_LIMIT_EXCEEDED
+              - AI_KEY_LIMIT_EXCEEDED
               - REPORT_INTEGRITY_FAILED
               - REPORT_STORAGE_UNAVAILABLE
               - NICKNAME_CONFLICT
@@ -4597,6 +5041,10 @@ components:
           type:
           - string
           - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
         valueKrw:
           type:
           - string
@@ -4643,6 +5091,7 @@ components:
       - name
       - market
       - currency
+      - quantity
       - valueKrw
       - targetWeightPct
       - currentWeightPct
@@ -5128,6 +5577,15 @@ components:
           - ACTIVE
           - ARCHIVED
           - null
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - REAL
+          - VIRTUAL
+          - MIXED
+          - null
         createdAt:
           type:
           - string
@@ -5149,6 +5607,7 @@ components:
       - description
       - baseCurrency
       - status
+      - kind
       - createdAt
       - version
       - currentPlan
@@ -5164,13 +5623,17 @@ components:
           type:
           - string
           - 'null'
+        tags:
+          type: array
+          items:
+            type: string
     PostRequest:
       type: object
       properties:
-        boardType:
-          type:
-          - string
-          - 'null'
+        tags:
+          type: array
+          items:
+            type: string
         instrumentId:
           type:
           - string
@@ -5191,15 +5654,10 @@ components:
           - string
           - 'null'
           format: uuid
-        boardType:
-          type:
-          - string
-          - 'null'
-          enum:
-          - GENERAL
-          - INSTRUMENT
-          - THESIS
-          - null
+        tags:
+          type: array
+          items:
+            type: string
         instrument:
           anyOf:
           - $ref: '#/components/schemas/CommunityInstrumentResponse'
@@ -5249,7 +5707,7 @@ components:
           type: integer
       required:
       - postId
-      - boardType
+      - tags
       - instrument
       - title
       - bodyMarkdown
@@ -5262,6 +5720,18 @@ components:
       - mine
       - blockedAuthor
       - version
+    PostTagResponse:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+        postCount:
+          type: integer
+      required:
+      - name
+      - postCount
     PreviewCashResponse:
       type: object
       properties:
@@ -5514,6 +5984,21 @@ components:
           type:
           - string
           - 'null'
+    ReportAuthorResponse:
+      type: object
+      properties:
+        publicProfileId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        nickname:
+          type:
+          - string
+          - 'null'
+      required:
+      - publicProfileId
+      - nickname
     ReportCreateRequest:
       type: object
       properties:
@@ -5583,6 +6068,8 @@ components:
           type:
           - string
           - 'null'
+        aiWritten:
+          type: boolean
         updatedAt:
           type:
           - string
@@ -5594,6 +6081,7 @@ components:
       - reportTitle
       - reportSummary
       - bodyMarkdown
+      - aiWritten
       - updatedAt
     ReportInstrumentResponse:
       type: object
@@ -5677,6 +6165,16 @@ components:
           - ARCHIVED
           - DELETED
           - null
+        visibility:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PRIVATE
+          - PUBLIC
+          - null
+        hiddenByOperator:
+          type: boolean
         updatedAt:
           type:
           - string
@@ -5697,6 +6195,8 @@ components:
       - planVersionNumberAtPublish
       - hasUnpublishedDraft
       - status
+      - visibility
+      - hiddenByOperator
       - updatedAt
       - version
     ReportListResponse:
@@ -6106,6 +6606,60 @@ components:
       - lastSeenAt
       - maskedIp
       - userAgentSummary
+    SharePreviewRequest:
+      type: object
+      properties:
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+    SharePreviewResponse:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        whole:
+          type: boolean
+        currentQuantity:
+          type:
+          - string
+          - 'null'
+        heldQuantity:
+          type:
+          - string
+          - 'null'
+        unallocatedQuantity:
+          type:
+          - string
+          - 'null'
+        increase:
+          type:
+          - string
+          - 'null'
+        decrease:
+          type:
+          - string
+          - 'null'
+        shortfall:
+          type:
+          - string
+          - 'null'
+      required:
+      - allocationId
+      - whole
+      - currentQuantity
+      - heldQuantity
+      - unallocatedQuantity
+      - increase
+      - decrease
+      - shortfall
     ShareRequest:
       type: object
       properties:
@@ -6117,6 +6671,108 @@ components:
           type:
           - string
           - 'null'
+    SharedReportItem:
+      type: object
+      properties:
+        reportId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        title:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        portfolioName:
+          type:
+          - string
+          - 'null'
+        author:
+          anyOf:
+          - $ref: '#/components/schemas/ReportAuthorResponse'
+          - type: 'null'
+        mine:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        instruments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportInstrumentResponse'
+        publishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - reportId
+      - title
+      - summary
+      - portfolioName
+      - author
+      - mine
+      - tags
+      - instruments
+      - publishedAt
+    SharedReportListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedReportItem'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+        prevCursor:
+          type:
+          - string
+          - 'null'
+      required:
+      - items
+      - nextCursor
+      - prevCursor
+    SharedReportResponse:
+      type: object
+      properties:
+        report:
+          anyOf:
+          - $ref: '#/components/schemas/SharedReportItem'
+          - type: 'null'
+        bodyMarkdown:
+          type:
+          - string
+          - 'null'
+        outline:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutlineResponse'
+        readingMinutes:
+          type: integer
+      required:
+      - report
+      - bodyMarkdown
+      - outline
+      - readingMinutes
+    SharedTagResponse:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+        reportCount:
+          type: integer
+      required:
+      - name
+      - reportCount
     SignUpRequest:
       type: object
       properties:
@@ -6512,6 +7168,10 @@ components:
           - string
           - 'null'
         portfolioQuantity:
+          type:
+          - string
+          - 'null'
+        portfolioRestAccountId:
           type:
           - string
           - 'null'

@@ -8,6 +8,7 @@ import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
 import com.kharmine.common.application.portfolio.AllocationShares.Destination;
 import com.kharmine.common.application.portfolio.AllocationShares.Impact;
 import com.kharmine.common.application.portfolio.AllocationShares.Reduction;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.AssetAccountStatus;
 import com.kharmine.common.domain.ledger.EntryType;
 import com.kharmine.common.domain.ledger.LedgerLine;
@@ -31,6 +32,7 @@ final class LedgerDtos {
     record AccountRequest(String name, String institutionLabel, String memo, Boolean tradeAffectsCashDefault) {
     }
 
+    /** kind: REAL은 증권사에서 불러온 실물 계좌, VIRTUAL는 직접 만든 가상 계좌. */
     record AccountResponse(
             UUID id,
             String name,
@@ -38,13 +40,14 @@ final class LedgerDtos {
             String memo,
             boolean tradeAffectsCashDefault,
             AssetAccountStatus status,
+            AssetAccountKind kind,
             int version,
             Instant createdAt) {
 
         static AccountResponse of(AccountRow account) {
             return new AccountResponse(
                     account.id(), account.name(), account.institutionLabel(), account.memo(),
-                    account.tradeAffectsCashDefault(), account.status(), account.version(), account.createdAt());
+                    account.tradeAffectsCashDefault(), account.status(), account.kind(), account.version(), account.createdAt());
         }
     }
 
@@ -105,6 +108,7 @@ final class LedgerDtos {
             List<ReductionRequest> allocationReductions,
             String portfolioId,
             String portfolioQuantity,
+            String portfolioRestAccountId,
             Boolean fixWholeAllocation,
             String adjustmentTarget,
             String note) {
@@ -120,7 +124,8 @@ final class LedgerDtos {
         Destination destination() {
             UUID target = ApiSupport.uuid(portfolioId, "portfolioId");
             return target == null ? null : new Destination(
-                    target, ApiSupport.decimal(portfolioQuantity, "portfolioQuantity"), Boolean.TRUE.equals(fixWholeAllocation));
+                    target, ApiSupport.decimal(portfolioQuantity, "portfolioQuantity"),
+                    ApiSupport.uuid(portfolioRestAccountId, "portfolioRestAccountId"), Boolean.TRUE.equals(fixWholeAllocation));
         }
 
         TransactionInput toInput() {

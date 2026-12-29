@@ -94,6 +94,33 @@ export function terminateOtherSessions(): Promise<void> {
 }
 
 /** 민감한 동작 전 비밀번호 재확인. 5분 동안 유효하다. */
+export interface AiKey {
+  id: string;
+  name: string;
+  hint: string;
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+}
+
+/** `key`는 만들 때만 온다. */
+export interface AiKeyCreated {
+  item: AiKey;
+  key: string;
+}
+
+export async function listAiKeys(): Promise<AiKey[]> {
+  return (await apiFetch<{ items: AiKey[] }>("/me/ai-keys")).items;
+}
+
+export function createAiKey(name: string): Promise<AiKeyCreated> {
+  return apiSend("POST", "/me/ai-keys", { name });
+}
+
+export function deleteAiKey(id: string): Promise<void> {
+  return apiSend("DELETE", `/me/ai-keys/${id}`);
+}
+
 export function reauthenticate(password: string): Promise<void> {
   return apiSend("POST", "/reauthentications", { password });
 }

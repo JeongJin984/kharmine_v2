@@ -20,7 +20,7 @@ EXPLAIN ANALYZE SELECT DISTINCT s.instrument_id FROM asset_slot s JOIN asset_acc
 SELECT 'Q5 커뮤니티 피드(전체)' AS q;
 EXPLAIN ANALYZE SELECT p.id FROM community_post p WHERE p.status = 'VISIBLE'
  AND p.author_user_id NOT IN (SELECT b.blocked_user_id FROM user_block b WHERE b.blocker_user_id = @u) ORDER BY p.created_at DESC, p.id DESC LIMIT 21;
-SELECT 'Q6 종목 게시판' AS q;
+SELECT 'Q6 종목을 단 글' AS q;
 EXPLAIN ANALYZE SELECT p.id FROM community_post p WHERE p.status = 'VISIBLE'
  AND p.author_user_id NOT IN (SELECT b.blocked_user_id FROM user_block b WHERE b.blocker_user_id = @u) AND p.instrument_id = @i ORDER BY p.created_at DESC, p.id DESC LIMIT 21;
 SELECT 'Q7 글 검색(맞는 글이 거의 없을 때)' AS q;

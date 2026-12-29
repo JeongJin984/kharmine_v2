@@ -108,6 +108,34 @@ public interface AdminQueries {
 
     int countOpenReports();
 
+    // --- 공개 리포트 ---
+
+    /**
+     * 작성자가 공개한 추가 리포트. 본문은 없다(admin은 저장소를 읽지 않는다). 포트폴리오 이름도 주지 않는다.
+     *
+     * @param shared 작성자가 지금도 공개해 두었는지. 아니면 제목·요약은 null이다(비공개 내용은 운영자도 못 본다)
+     */
+    record SharedReportRow(
+            UUID id,
+            String title,
+            String summary,
+            boolean shared,
+            boolean hidden,
+            Instant publishedAt,
+            String authorNickname,
+            UUID authorUserId,
+            Instant authorRestrictedUntil) {
+    }
+
+    /**
+     * @param hidden true면 숨긴 것, false면 지금 공개 중인 것
+     * @param text 제목에 들어 있거나 작성자 닉네임과 같은 글자. null이면 거르지 않는다
+     */
+    Page<SharedReportRow> sharedReports(boolean hidden, String text, int page, int size);
+
+    /** 공개 중이거나 숨긴 리포트만. 비공개 리포트는 있는지도 알려 주지 않는다. */
+    Optional<SharedReportRow> sharedReport(UUID reportId);
+
     // --- 감사 로그 ---
 
     record AuditFilter(

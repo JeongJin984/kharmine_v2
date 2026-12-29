@@ -21,13 +21,13 @@ const REASON: Record<UnsupportedReason, string> = {
   FRACTIONAL_QUANTITY: "소수 수량을 기록할 수 없는 종목",
 };
 
-/** S21 계좌 불러오기 버튼과 모달. 닫으면 입력한 키와 불러온 내용이 화면에서 사라진다. */
+/** S21 실물 계좌 연동 버튼과 모달(ADR 0020 계좌 불러오기). 안내는 모달에만 둔다. 닫으면 입력한 키와 불러온 내용이 화면에서 사라진다. */
 export function AccountImportButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className="secondary" onClick={() => setOpen(true)}>
-        계좌 불러오기
+        실물 계좌 연동하기
       </button>
       {open && <AccountImportDialog onClose={() => setOpen(false)} />}
     </>
@@ -44,7 +44,7 @@ function AccountImportDialog({ onClose }: { onClose: () => void }) {
   }, []);
   return (
     <dialog ref={dialog} className="account-import" aria-labelledby="import-title" onCancel={onClose}>
-      <h2 id="import-title">{preview === null ? "계좌 불러오기" : "예상 포트폴리오 구성"}</h2>
+      <h2 id="import-title">{preview === null ? "실물 계좌 연동하기" : "예상 포트폴리오 구성"}</h2>
       {preview === null ? (
         <KeyForm onLoaded={setPreview} onClose={onClose} />
       ) : (
@@ -80,7 +80,10 @@ function KeyForm({ onLoaded, onClose }: { onLoaded: (preview: ImportPreview) => 
   }
   return (
     <form onSubmit={submit} autoComplete="off">
-      <p className="muted">증권사 계좌의 보유 종목과 현금을 한 번 읽어 옵니다. 주문은 하지 않습니다.</p>
+      <p>
+        증권사 계좌의 보유 종목과 현금을 한 번 읽어 와 새 계좌 하나와, 그 계좌를 통째로 담은 포트폴리오 하나로 저장합니다.
+      </p>
+      <p className="muted">자동으로 갱신되지는 않습니다. 주문은 하지 않습니다.</p>
       <label htmlFor="import-broker">증권사</label>
       <select id="import-broker" value={broker} onChange={(event) => setBroker(event.target.value as Broker)}>
         <option value="LS_SEC">LS증권</option>

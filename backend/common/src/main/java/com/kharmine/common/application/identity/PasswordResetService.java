@@ -1,5 +1,6 @@
 package com.kharmine.common.application.identity;
 
+import com.kharmine.common.application.ailink.AiAccessKeyService;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.identity.AccountStatus;
 import com.kharmine.common.domain.identity.EmailAddress;
@@ -14,7 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 비밀번호 재설정 (AUTH-04). 요청 응답은 항상 같고, 성공하면 그 사용자의 세션을 모두 끊는다. */
+/** 비밀번호 재설정 (AUTH-04). 요청 응답은 항상 같고, 성공하면 그 사용자의 세션과 AI 연결 키를 모두 끊는다. */
 @Service
 public class PasswordResetService {
 
@@ -23,6 +24,7 @@ public class PasswordResetService {
     private final UserAccountStore users;
     private final VerificationTokenStore tokens;
     private final SessionStore sessions;
+    private final AiAccessKeyService.Store aiKeys;
     private final PasswordHasher hasher;
     private final AccountMailer mailer;
     private final Ids ids;
@@ -33,6 +35,7 @@ public class PasswordResetService {
             UserAccountStore users,
             VerificationTokenStore tokens,
             SessionStore sessions,
+            AiAccessKeyService.Store aiKeys,
             PasswordHasher hasher,
             AccountMailer mailer,
             Ids ids,
@@ -41,6 +44,7 @@ public class PasswordResetService {
         this.users = users;
         this.tokens = tokens;
         this.sessions = sessions;
+        this.aiKeys = aiKeys;
         this.hasher = hasher;
         this.mailer = mailer;
         this.ids = ids;
@@ -86,6 +90,8 @@ public class PasswordResetService {
             tokens.consumeAllUnused(user.id(), TokenPurpose.PASSWORD_RESET, now);
             users.changePasswordHash(user.id(), newHash);
             sessions.terminateAllOfUser(user.id(), null);
+            // 계정을 빼앗겼다 되찾는 경로이므로 그 사이 만들어졌을 수 있는 키도 없앤다.
+            aiKeys.deleteAllOfUser(user.id());
         });
     }
 }

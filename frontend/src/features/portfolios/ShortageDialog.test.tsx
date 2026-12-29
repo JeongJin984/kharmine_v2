@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearCsrfToken } from "../../api/client";
@@ -7,7 +7,7 @@ import { json, ok, stubApi } from "../../test/fakeApi";
 import { type ShareTarget, ShortageDialog, setShare } from "./ShortageDialog";
 
 const US: ShareTarget = {
-  accountId: "a-1", accountName: "해외", currency: "USD", assetSlotId: "s-1",
+  accountId: "a-1", accountName: "해외", accountKind: "VIRTUAL", currency: "USD", assetSlotId: "s-1",
   instrument: { id: "i-us", name: "가상종목 US", symbol: "KHUS", currency: "USD" },
 };
 const PREVIEW = {
@@ -17,10 +17,11 @@ const PREVIEW = {
 const error = (status: number, code: string, details: object) =>
   json(status, { error: { code, message: "거절", details }, meta: { requestId: "t" } });
 
-function show(target: ShareTarget, onSaved = vi.fn(), save = () => ok({}, 201)) {
+function show(target: ShareTarget, onSaved = vi.fn(), save = () => ok({}, 201), kind: "REAL" | "VIRTUAL" | null = "VIRTUAL") {
   const api = stubApi((call) => {
     if (call.path === "/market-data/refreshes") return ok({ refreshId: "r", status: "DONE", targetCount: 1, updatedCount: 1, failedCount: 0, skippedCount: 0 }, 202);
     if (call.path === "/instruments/i-us/quote") return ok({ instrumentId: "i-us", currency: "USD", price: "100", priceAsOf: "2026-12-28T00:00:00Z", freshness: "FRESH", priceSource: "LIVE" });
+    if (call.path.startsWith("/accounts")) return ok({ items: [{ id: "a-1", name: "해외", kind: "VIRTUAL" }, { id: "a-2", name: "연금", kind: "VIRTUAL" }, { id: "a-3", name: "증권사", kind: "REAL" }], nextCursor: null });
     if (call.path === "/transactions/previews") return ok(PREVIEW);
     if (call.path === "/transactions") return save();
     return undefined;
@@ -28,7 +29,7 @@ function show(target: ShareTarget, onSaved = vi.fn(), save = () => ok({}, 201)) 
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <ShortageDialog shortage={{ target, shortfall: "10", portfolioQuantity: "30" }} portfolio={{ id: "p-1", name: "장기" }} onSaved={onSaved} onClose={vi.fn()} />
+        <ShortageDialog shortage={{ target, shortfall: "10", portfolioQuantity: "30" }} portfolio={{ id: "p-1", name: "장기", kind }} onSaved={onSaved} onClose={vi.fn()} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -61,6 +62,33 @@ describe("모자란 만큼 추가 (AT-89~91)", () => {
       entryType: "BUY", instrumentId: "i-us", quantity: "10", unitPrice: "100", currency: "USD", depositShortfall: true,
       portfolioId: "p-1", portfolioQuantity: "30",
     });
+  });
+
+  it("매수할 계좌를 바꾸면 그 계좌로 계산하고, 나머지는 원래 계좌에서 담는다 (AT-95)", async () => {
+    const { calls, saves, onSaved } = show(US);
+    const account = await screen.findByLabelText("매수할 계좌");
+    expect(account).toHaveValue("a-1");
+    await screen.findByRole("option", { name: "연금 (가상)" });
+    fireEvent.change(account, { target: { value: "a-2" } });
+    expect(screen.getByText("해외에 남은 보유분도 함께 담아 모두 30주가 됩니다.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.filter((call) => call.path === "/transactions/previews").at(-1)?.body).toMatchObject({ accountId: "a-2" });
+    expect(saves()[0]?.body).toMatchObject({
+      accountId: "a-2", quantity: "10", portfolioId: "p-1", portfolioQuantity: "30", portfolioRestAccountId: "a-1",
+    });
+  });
+
+  it("포트폴리오와 구분이 같은 계좌만 고를 수 있고, 섞으려 하면 알림이 뜬다 (AT-96)", async () => {
+    show(US, vi.fn(), () => error(409, "ACCOUNT_KIND_MISMATCH", {}));
+    await screen.findByRole("option", { name: "연금 (가상)" });
+    expect(screen.queryByRole("option", { name: /증권사/ })).toBeNull();
+    expect(screen.getByText("가상 포트폴리오라 가상 계좌만 고를 수 있습니다.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" }));
+    const alert = await screen.findByRole("alertdialog");
+    expect(alert).toHaveTextContent("실물과 가상은 함께 담을 수 없습니다");
+    fireEvent.click(within(alert).getByRole("button", { name: "확인" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
   it("다른 포트폴리오의 전량 배정은 동의한 뒤에만 고정한다", async () => {

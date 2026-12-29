@@ -12,13 +12,15 @@ import {
   fetchPost,
   listComments,
   reportContent,
+  listPostTags,
   updateComment,
   updatePost,
 } from "../../api/community";
 import { formatDateTime } from "../../shared/format";
 import { SafeMarkdown } from "../../shared/markdown/SafeMarkdown";
 import { errorMessage } from "../auth/formHelpers";
-import { BOARD_LABEL, BadgeList, POSTS_KEY, useRestrictedUntil } from "./CommunityPage";
+import { TagInput } from "../reports/TagInput";
+import { BadgeList, POSTS_KEY, useRestrictedUntil } from "./CommunityPage";
 
 const REASON_LABEL: Record<ReportReason, string> = {
   SPAM: "스팸",
@@ -90,8 +92,8 @@ export function PostPage() {
   return (
     <main>
       <p className="muted">
-        <Link to="/community">커뮤니티</Link> / {BOARD_LABEL[data.boardType]}
-        {data.instrument && ` · ${data.instrument.name} (${data.instrument.symbol})`}
+        <Link to="/community">커뮤니티</Link>
+        {data.instrument && ` / ${data.instrument.name} (${data.instrument.symbol})`}
       </p>
       {data.status === "HIDDEN" && (
         <p className="form-info" role="status">
@@ -111,6 +113,15 @@ export function PostPage() {
               {data.editedAt && ` (수정됨 ${formatDateTime(data.editedAt)})`}
             </span>
           </p>
+          {data.tags.length > 0 && (
+            <p>
+              {data.tags.map((tag) => (
+                <Link key={tag} className="chip" to={`/community?tag=${encodeURIComponent(tag)}`}>
+                  #{tag}
+                </Link>
+              ))}
+            </p>
+          )}
           {data.badges.length > 0 && (
             <p className="hint">라벨은 작성자가 직접 입력한 기록으로 계산한 것이며, 서비스가 보유를 확인한 것이 아닙니다.</p>
           )}
@@ -182,9 +193,10 @@ export function PostPage() {
 function PostEditForm({ post, onDone }: { post: Post; onDone: () => void }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(post.title ?? "");
+  const [tags, setTags] = useState(post.tags);
   const [body, setBody] = useState(post.bodyMarkdown ?? "");
   const save = useMutation({
-    mutationFn: () => updatePost(post, { title, bodyMarkdown: body }),
+    mutationFn: () => updatePost(post, { title, bodyMarkdown: body, tags }),
     onSuccess: async (updated) => {
       queryClient.setQueryData(["post", post.postId], updated);
       await queryClient.invalidateQueries({ queryKey: POSTS_KEY });
@@ -197,6 +209,7 @@ function PostEditForm({ post, onDone }: { post: Post; onDone: () => void }) {
   };
   return (
     <form onSubmit={submit} aria-label="글 수정">
+      <TagInput value={tags} onChange={setTags} scope="post-tags" load={listPostTags} />
       <label>
         제목 (1~120자)
         <input value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} required />

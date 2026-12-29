@@ -76,6 +76,9 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
     @Autowired
     FakeReportBodyStore storage;
 
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager transactions;
+
     TestWorker worker;
 
     @BeforeEach
@@ -859,6 +862,122 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         assertThat(record(s.client(), into(five, foreign, true)).status()).isEqualTo(404);
         assertDecimal(asset(s.client(), s.slotX()).path("quantity"), "135");
         assertThat(stranger.get("/portfolios/" + foreign + "/allocations").data().path("items")).isEmpty();
+    }
+
+    @Test
+    void at95_theMissingPartCanBeBoughtInAnotherAccount() {
+        ApiClient client = loggedIn(verifiedUser());
+        String first = LedgerFixture.createAccount(client, "하나");
+        String second = LedgerFixture.createAccount(client, "둘");
+        String portfolio = createPortfolio(client, "두 계좌");
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(first, LedgerFixture.X, "10", "40000")));
+        String slotFirst = slots(client).get(key(LedgerFixture.X));
+        assertThat(allocatePart(client, portfolio, slotFirst, "4").status()).isEqualTo(201);
+
+        // 12주를 담으려는데 첫 계좌에는 10주뿐이다. 모자란 2주를 둘째 계좌에서 산다.
+        Map<String, Object> buy =
+                into(noCash(LedgerFixture.buy(second, LedgerFixture.X, "2", "50000")), portfolio, null);
+        buy.put("portfolioRestAccountId", first);
+        assertThat(record(client, buy).status()).isEqualTo(400); // 담을 수량이 없다.
+        buy.put("portfolioQuantity", "1");
+        assertThat(record(client, buy).status()).isEqualTo(400); // 산 수량보다 적다.
+        buy.put("portfolioQuantity", "13");
+        assertThat(record(client, buy).errorCode()).isEqualTo("ALLOCATION_EXCEEDED");
+        // 거절되면 매수도 남지 않는다.
+        assertThat(client.get("/accounts/" + second).data().path("holdings")).isEmpty();
+        assertDecimal(holdingOf(client, portfolio, slotFirst).path("quantity"), "4");
+
+        buy.put("portfolioQuantity", "12");
+        ApiClient.Response bought = record(client, buy);
+        assertThat(bought.status()).as(bought.body().toString()).isEqualTo(201);
+        assertDecimal(holdingOf(client, portfolio, slotFirst).path("quantity"), "10");
+        String slotSecond = client.get("/accounts/" + second).data().path("holdings").get(0).path("assetSlotId").asString();
+        assertDecimal(holdingOf(client, portfolio, slotSecond).path("quantity"), "2");
+        // 가진 10주는 자산의 평단가 40,000, 산 2주는 50,000으로 담는다.
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "41666.6666666667");
+
+        // 첫 계좌에서 담을 것이 없으면 산 만큼만 더한다.
+        Map<String, Object> only =
+                into(noCash(LedgerFixture.buy(second, LedgerFixture.Y, "3", "50000")), portfolio, null);
+        only.put("portfolioQuantity", "3");
+        only.put("portfolioRestAccountId", first);
+        assertThat(record(client, only).status()).isEqualTo(201);
+        assertThat(client.get("/accounts/" + first).data().path("holdings")).hasSize(1);
+
+        // 남의 계좌는 쓸 수 없다.
+        String foreign = LedgerFixture.createAccount(loggedIn(verifiedUser()), "남의 계좌");
+        only.put("portfolioRestAccountId", foreign);
+        assertThat(record(client, only).status()).isEqualTo(404);
+    }
+
+    @Test
+    void at97_changingAShareTellsWhetherToAllocateSellOrBuy() {
+        ApiClient client = loggedIn(verifiedUser());
+        String account = LedgerFixture.createAccount(client, "하나");
+        String second = LedgerFixture.createAccount(client, "둘");
+        String portfolio = createPortfolio(client, "장기");
+        String other = createPortfolio(client, "단기");
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "100", "50000")));
+        String slot = slots(client).get(key(LedgerFixture.X));
+        assertThat(allocatePart(client, portfolio, slot, "60").status()).isEqualTo(201);
+        assertThat(allocatePart(client, other, slot, "30").status()).isEqualTo(201);
+
+        // 미배정 10주까지는 사지 않고 담는다. 그보다 많으면 넘는 만큼만 모자란다.
+        assertShare(sharePreview(client, portfolio, slot, "70"), "60", "10", "10", "0", "0");
+        assertShare(sharePreview(client, portfolio, slot, "75"), "60", "10", "15", "0", "5");
+        assertShare(sharePreview(client, portfolio, slot, "45"), "60", "10", "0", "15", "0");
+        assertShare(sharePreview(client, portfolio, slot, "0"), "60", "10", "0", "60", "0");
+        for (String bad : List.of("-1", "0.5", "abc")) {
+            assertThat(previewResponse(client, portfolio, slot, bad).status()).as(bad).isEqualTo(400);
+        }
+        assertThat(previewResponse(loggedIn(verifiedUser()), portfolio, slot, "1").status()).isEqualTo(404);
+        assertDecimal(holdingOf(client, portfolio, slot).path("quantity"), "60"); // 미리보기는 아무것도 바꾸지 않는다.
+
+        // 줄이는 만큼 그 계좌에서 팔면 이 포트폴리오의 몫만 줄고, 몫보다 많이 팔 수는 없다.
+        JsonNode down = sharePreview(client, portfolio, slot, "45");
+        Map<String, Object> sale = noCash(LedgerFixture.buy(account, LedgerFixture.X, down.path("decrease").asString(), "50000"));
+        sale.put("entryType", "SELL");
+        String allocation = down.path("allocationId").asString();
+        assertThat(record(client, withReductions(sale, Map.of(allocation, "15"))).status()).isEqualTo(201);
+        assertDecimal(holdingOf(client, portfolio, slot).path("quantity"), "45");
+        assertDecimal(holdingOf(client, other, slot).path("quantity"), "30");
+        assertDecimal(asset(client, slot).path("unallocatedQuantity"), "10");
+        sale.put("quantity", "46");
+        assertThat(record(client, withReductions(sale, Map.of(
+                sharePreview(client, portfolio, slot, "0").path("allocationId").asString(), "46"))).status()).isEqualTo(400);
+
+        // 같은 종목은 계좌를 합친 수량을 함께 준다. 전량 배정은 가진 만큼이 몫이다.
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(second, LedgerFixture.X, "5", "50000")));
+        String slotSecond = client.get("/accounts/" + second).data().path("holdings").get(0).path("assetSlotId").asString();
+        assertShare(sharePreview(client, portfolio, slotSecond, "3"), "0", "5", "3", "0", "0");
+        assertThat(client.send("POST", "/portfolios/" + portfolio + "/allocations", Map.of("assetSlotIds", List.of(slotSecond)),
+                Map.of("Idempotency-Key", LedgerFixture.key())).status()).isEqualTo(201);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("quantity"), "50");
+        JsonNode whole = sharePreview(client, portfolio, slotSecond, "2");
+        assertThat(whole.path("whole").asBoolean()).isTrue();
+        assertShare(whole, "5", "0", "0", "3", "0");
+        // 다른 포트폴리오에 전량 배정된 자산은 남는 것이 없다.
+        assertShare(sharePreview(client, other, slotSecond, "2"), "0", "0", "2", "0", "2");
+    }
+
+    private static ApiClient.Response previewResponse(ApiClient client, String portfolioId, String slotId, String quantity) {
+        return client.post("/portfolios/" + portfolioId + "/allocations/previews",
+                Map.of("assetSlotId", slotId, "quantity", quantity));
+    }
+
+    private static JsonNode sharePreview(ApiClient client, String portfolioId, String slotId, String quantity) {
+        ApiClient.Response response = previewResponse(client, portfolioId, slotId, quantity);
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
+        return response.data();
+    }
+
+    private static void assertShare(
+            JsonNode preview, String current, String unallocated, String increase, String decrease, String shortfall) {
+        assertDecimal(preview.path("currentQuantity"), current);
+        assertDecimal(preview.path("unallocatedQuantity"), unallocated);
+        assertDecimal(preview.path("increase"), increase);
+        assertDecimal(preview.path("decrease"), decrease);
+        assertDecimal(preview.path("shortfall"), shortfall);
     }
 
     @Test
@@ -1711,6 +1830,110 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         // 현재 평가는 남은 자산(계좌2의 현금)으로 계산된다.
         assertDecimal(detail(f.client(), f.portfolioId()).path("portfolio").path("valuation").path("totalValueKrw"),
                 "1000000");
+    }
+
+    // --- 삭제 (ADR 0033) ---
+
+    private static ApiClient.Response deletePortfolio(ApiClient client, String portfolioId, String etag, String name) {
+        return client.send("DELETE", "/portfolios/" + portfolioId, Map.of("confirmName", name), Map.of("If-Match", etag));
+    }
+
+    /** AT-117 이름을 다시 적어야 지워지고, 딸린 기록은 모두 사라지며 원장과 다른 포트폴리오는 그대로다. */
+    @Test
+    void at117_deletingNeedsTheNameAndRemovesEverythingButTheLedger() {
+        Fixture f = fixture();
+        ApiClient client = f.client();
+        String other = createPortfolio(client, "다른 포트폴리오");
+        publishPlan(client, f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        publishPlan(client, f.portfolioId(), fixtureTargets(), "계획 2", "본문 2", "목표를 다시 정리함");
+        String base = "/portfolios/" + f.portfolioId();
+        ApiClient.Response review = client.send("POST", base + "/reviews", Map.of("decision", "KEEP"),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(review.status()).as(review.body().toString()).isEqualTo(201);
+        ApiClient.Response correction = client.send("POST", base + "/reviews",
+                Map.of("decision", "REVISE", "correctionOfReviewId", review.data().path("reviewId").asString()),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(correction.status()).as(correction.body().toString()).isEqualTo(201);
+
+        ApiClient.Response report = client.send("POST", base + "/reports",
+                Map.of("template", "BLANK", "tags", List.of("반도체"), "instrumentIds", List.of(LedgerFixture.X.toString())),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(report.status()).as(report.body().toString()).isEqualTo(201);
+        String reportId = report.data().path("report").path("reportId").asString();
+        ApiClient.Response saved = client.send("PUT", "/reports/" + reportId + "/draft",
+                Map.of("reportTitle", "공개 분석", "bodyMarkdown", "## 근거"),
+                Map.of("If-Match", client.get("/reports/" + reportId + "/draft").etag()));
+        assertThat(client.send("POST", "/reports/" + reportId + "/revisions", null,
+                                Map.of("If-Match", saved.etag(), "Idempotency-Key", LedgerFixture.key()))
+                        .status())
+                .isEqualTo(201);
+        assertThat(client.send("PATCH", "/reports/" + reportId, Map.of("visibility", "PUBLIC"),
+                                Map.of("If-Match", client.get("/reports/" + reportId).etag()))
+                        .status())
+                .isEqualTo(200);
+        ApiClient reader = loggedIn(verifiedUser());
+        assertThat(reader.get("/shared-reports/" + reportId).status()).isEqualTo(200);
+
+        String etag = client.get(base).etag();
+        JsonNode slotsBefore = client.get("/asset-slots").data();
+        JsonNode entriesBefore = client.get("/transactions").data();
+        List<String> bodies = jdbc.sql("""
+                        SELECT body_object_key FROM portfolio_plan_version WHERE portfolio_id = :id
+                        UNION ALL SELECT v.body_object_key FROM portfolio_report_revision v
+                        JOIN portfolio_report r ON r.id = v.report_id WHERE r.portfolio_id = :id
+                        """)
+                .param("id", UuidV7.toBytes(UUID.fromString(f.portfolioId())))
+                .query(String.class).list();
+        assertThat(bodies).hasSize(3);
+
+        // 지워지지 않는 경우: 남, 다른 이름, 이름 없음, 옛 버전.
+        assertThat(deletePortfolio(reader, f.portfolioId(), etag, "장기 성장").status()).isEqualTo(404);
+        ApiClient.Response wrong = deletePortfolio(client, f.portfolioId(), etag, "장기성장");
+        assertThat(wrong.status()).isEqualTo(400);
+        assertThat(wrong.body().path("error").path("details").has("confirmName")).isTrue();
+        assertThat(client.send("DELETE", base, Map.of(), Map.of("If-Match", etag)).status()).isEqualTo(400);
+        assertThat(deletePortfolio(client, f.portfolioId(), "\"v99\"", "장기 성장").errorCode())
+                .isEqualTo("VERSION_CONFLICT");
+        assertThat(client.get(base + "/plans").data().path("items")).hasSize(2);
+
+        assertThat(deletePortfolio(client, f.portfolioId(), etag, " 장기 성장 ").status()).isEqualTo(204);
+
+        for (String path : List.of("", "/plans", "/allocations", "/reviews", "/snapshots", "/reports")) {
+            assertThat(client.get(base + path).status()).as(path).isEqualTo(404);
+        }
+        assertThat(client.get("/reports/" + reportId).status()).isEqualTo(404);
+        assertThat(reader.get("/shared-reports/" + reportId).status()).isEqualTo(404);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM portfolio WHERE id = ?")
+                        .param(UuidV7.toBytes(UUID.fromString(f.portfolioId()))).query(Integer.class).single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT DISTINCT status FROM report_object WHERE object_key IN (:keys)")
+                        .param("keys", bodies).query(String.class).list())
+                .containsExactly("DELETE_PENDING");
+        assertThat(client.get("/asset-slots").data()).isEqualTo(slotsBefore);
+        assertThat(client.get("/transactions").data()).isEqualTo(entriesBefore);
+        assertThat(client.get("/portfolios").data().path("items")).hasSize(1);
+
+        // 담겼던 자산은 미배정이 되어 다른 포트폴리오에 담을 수 있고, 뒤늦은 재계산은 건너뛴다.
+        allocateOk(client, other, List.of(f.slotByKey().get(key(LedgerFixture.X))));
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(
+                status -> recalculations.forPortfolio(UUID.fromString(f.portfolioId()), null));
+        worker.drain();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM job_task WHERE status = 'FAILED' AND target_id = ?")
+                        .param(f.portfolioId()).query(Integer.class).single())
+                .isZero();
+    }
+
+    /** AT-117 보관한 포트폴리오도 지울 수 있다. */
+    @Test
+    void at117_archivedPortfoliosCanBeDeleted() {
+        ApiClient client = loggedIn(verifiedUser());
+        String portfolioId = createPortfolio(client, "보관할 것");
+        ApiClient.Response archived = client.send("PATCH", "/portfolios/" + portfolioId, Map.of("status", "ARCHIVED"),
+                Map.of("If-Match", client.get("/portfolios/" + portfolioId).etag(),
+                        "Idempotency-Key", LedgerFixture.key()));
+        assertThat(archived.status()).isEqualTo(200);
+        assertThat(deletePortfolio(client, portfolioId, archived.etag(), "보관할 것").status()).isEqualTo(204);
+        assertThat(client.get("/portfolios").data().path("items")).isEmpty();
     }
 
     // --- 점검 기록 ---

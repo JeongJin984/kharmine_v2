@@ -18,22 +18,39 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** {@link ReportStore}의 명시적 SQL 구현. 모든 조회에 소유자 조건이 들어가고 삭제된 리포트는 빠진다. */
+/** {@link ReportStore}의 명시적 SQL 구현. 소유자 조건 없이 찾는 것은 공개 리포트({@code SHARED_SELECT})뿐이고, 삭제된 리포트는 빠진다. */
 @Repository
 class JdbcReportStore implements ReportStore {
 
     private static final String REPORT_SELECT = """
             SELECT r.id, r.portfolio_id, p.name AS portfolio_name, (p.status = 'ARCHIVED') AS portfolio_archived,
-                   r.owner_user_id, r.status, r.latest_revision_no, r.latest_title, r.latest_summary,
+                   r.owner_user_id, r.status, r.visibility, r.hidden_by_operator, r.latest_revision_no, r.latest_title, r.latest_summary,
                    r.latest_published_at, pv.version_no AS plan_version_no, r.sort_title, r.has_unpublished_draft,
                    r.version, r.created_at, r.updated_at
             FROM portfolio_report r
             JOIN portfolio p ON p.id = r.portfolio_id
             LEFT JOIN portfolio_report_revision rv ON rv.report_id = r.id AND rv.revision_no = r.latest_revision_no
             LEFT JOIN portfolio_plan_version pv ON pv.id = rv.plan_version_id
+            """;
+
+    /** 남에게 보이는 조건은 여기 한 곳에만 둔다. 목록과 뷰어가 같은 조건을 쓴다. */
+    private static final String SHARED_SELECT = """
+            SELECT r.id, r.portfolio_id, p.name AS portfolio_name, FALSE AS portfolio_archived,
+                   r.owner_user_id, r.status, r.visibility, r.hidden_by_operator, r.latest_revision_no, r.latest_title, r.latest_summary,
+                   r.latest_published_at, NULL AS plan_version_no, r.sort_title, r.has_unpublished_draft,
+                   r.version, r.created_at, r.updated_at, pp.id AS author_profile_id, pp.nickname AS author_nickname
+            FROM portfolio_report r
+            JOIN portfolio p ON p.id = r.portfolio_id
+            JOIN app_user u ON u.id = r.owner_user_id
+            JOIN public_profile pp ON pp.user_id = r.owner_user_id
+            WHERE r.visibility = 'PUBLIC' AND NOT r.hidden_by_operator AND r.status = 'ACTIVE' AND r.latest_revision_no IS NOT NULL
+              AND p.status <> 'ARCHIVED' AND u.account_status = 'ACTIVE'
+              AND NOT EXISTS (SELECT 1 FROM user_block b
+                              WHERE b.blocker_user_id = :viewer AND b.blocked_user_id = r.owner_user_id)
             """;
 
     private static final String REVISION_SELECT = """
@@ -45,7 +62,7 @@ class JdbcReportStore implements ReportStore {
             """;
 
     private static final String DRAFT_COLUMNS =
-            "report_id, base_revision_no, report_title, report_summary, body_markdown, version, updated_at";
+            "report_id, base_revision_no, report_title, report_summary, body_markdown, ai_written, version, updated_at";
 
     private final JdbcClient jdbc;
 
@@ -92,22 +109,13 @@ class JdbcReportStore implements ReportStore {
     }
 
     @Override
-    public boolean updateStatus(UUID reportId, ReportStatus status, int expectedVersion, Instant now) {
+    public boolean updateState(
+            UUID reportId, ReportStatus status, Visibility visibility, int expectedVersion, Instant now) {
         return jdbc.sql("""
-                        UPDATE portfolio_report SET status = ?, version = version + 1, updated_at = ?
+                        UPDATE portfolio_report SET status = ?, visibility = ?, version = version + 1, updated_at = ?
                         WHERE id = ? AND version = ? AND status <> 'DELETED'
                         """)
-                .params(status.name(), utc(now), bytes(reportId), expectedVersion)
-                .update() == 1;
-    }
-
-    @Override
-    public boolean touch(UUID reportId, int expectedVersion, Instant now) {
-        return jdbc.sql("""
-                        UPDATE portfolio_report SET version = version + 1, updated_at = ?
-                        WHERE id = ? AND version = ? AND status <> 'DELETED'
-                        """)
-                .params(utc(now), bytes(reportId), expectedVersion)
+                .params(status.name(), visibility.name(), utc(now), bytes(reportId), expectedVersion)
                 .update() == 1;
     }
 
@@ -115,7 +123,7 @@ class JdbcReportStore implements ReportStore {
     public void markDeleted(UUID reportId, Instant now) {
         jdbc.sql("""
                         UPDATE portfolio_report
-                        SET status = 'DELETED', deleted_at = ?, version = version + 1, updated_at = ?
+                        SET status = 'DELETED', visibility = 'PRIVATE', deleted_at = ?, version = version + 1, updated_at = ?
                         WHERE id = ?
                         """)
                 .params(utc(now), utc(now), bytes(reportId))
@@ -186,8 +194,71 @@ class JdbcReportStore implements ReportStore {
             params.put("instrument", bytes(query.instrumentId()));
         }
 
-        boolean titleSort = query.sort() == Sort.TITLE_ASC;
-        String column = switch (query.sort()) {
+        return page(sql, params, query.sort(), from, backwards, limit, JdbcReportStore::report);
+    }
+
+    @Override
+    public List<SharedRow> listShared(SharedQuery query, Position from, boolean backwards, int limit) {
+        StringBuilder sql = new StringBuilder(SHARED_SELECT);
+        Map<String, Object> params = new HashMap<>();
+        params.put("viewer", bytes(query.viewerUserId()));
+        if (query.title() != null) {
+            sql.append(" AND (p.name LIKE :title OR r.latest_title LIKE :title)");
+            params.put("title", contains(query.title()));
+        }
+        if (query.normalizedTag() != null) {
+            sql.append("""
+                     AND EXISTS (SELECT 1 FROM portfolio_report_tag l JOIN report_tag t ON t.id = l.tag_id
+                                 WHERE l.report_id = r.id AND t.normalized_name LIKE :tag)
+                    """);
+            params.put("tag", contains(query.normalizedTag()));
+        }
+        if (query.instrumentId() != null) {
+            sql.append("""
+                     AND EXISTS (SELECT 1 FROM portfolio_report_instrument i
+                                 WHERE i.report_id = r.id AND i.instrument_id = :instrument)
+                    """);
+            params.put("instrument", bytes(query.instrumentId()));
+        }
+        return page(sql, params, query.sort(), from, backwards, limit, JdbcReportStore::shared);
+    }
+
+    @Override
+    public Optional<SharedRow> findShared(UUID reportId, UUID viewerUserId) {
+        return jdbc.sql(SHARED_SELECT + " AND r.id = :id")
+                .param("viewer", bytes(viewerUserId))
+                .param("id", bytes(reportId))
+                .query(JdbcReportStore::shared)
+                .optional();
+    }
+
+    @Override
+    public List<TagCount> sharedTags(UUID viewerUserId, String normalizedText, int limit) {
+        return jdbc.sql("SELECT MIN(t.display_name) AS name, COUNT(*) AS report_count FROM (" + SHARED_SELECT + """
+                        ) s
+                        JOIN portfolio_report_tag l ON l.report_id = s.id
+                        JOIN report_tag t ON t.id = l.tag_id
+                        WHERE t.normalized_name LIKE :text
+                        GROUP BY t.normalized_name ORDER BY report_count DESC, t.normalized_name LIMIT :limit
+                        """)
+                .param("viewer", bytes(viewerUserId))
+                .param("text", contains(normalizedText == null ? "" : normalizedText))
+                .param("limit", limit)
+                .query((rs, n) -> new TagCount(rs.getString("name"), rs.getInt("report_count")))
+                .list();
+    }
+
+    /** LIKE 특수문자는 글자 그대로 찾는다. */
+    private static String contains(String text) {
+        return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+    }
+
+    /** 조건까지 붙인 SQL에 keyset 위치·정렬·개수를 붙여 한 쪽을 읽는다. 결과는 항상 정렬 순서대로다. */
+    private <T> List<T> page(
+            StringBuilder sql, Map<String, Object> params, Sort sort, Position from, boolean backwards, int limit,
+            RowMapper<T> mapper) {
+        boolean titleSort = sort == Sort.TITLE_ASC;
+        String column = switch (sort) {
             case PUBLISHED_DESC -> "r.published_sort_at";
             case UPDATED_DESC -> "r.updated_at";
             case TITLE_ASC -> "r.sort_title";
@@ -204,7 +275,7 @@ class JdbcReportStore implements ReportStore {
                 .append(" LIMIT :limit");
         params.put("limit", limit);
 
-        List<ReportRow> rows = new ArrayList<>(jdbc.sql(sql.toString()).params(params).query(JdbcReportStore::report).list());
+        List<T> rows = new ArrayList<>(jdbc.sql(sql.toString()).params(params).query(mapper).list());
         if (backwards) {
             Collections.reverse(rows);
         }
@@ -217,11 +288,11 @@ class JdbcReportStore implements ReportStore {
     public void insertDraft(DraftRow draft) {
         jdbc.sql("""
                         INSERT INTO portfolio_report_draft (report_id, base_revision_no, report_title, report_summary,
-                            body_markdown, version, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                            body_markdown, ai_written, version, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(bytes(draft.reportId()), draft.baseRevisionNo(), draft.title(), draft.summary(),
-                        draft.bodyMarkdown(), draft.version(), utc(draft.updatedAt()))
+                        draft.bodyMarkdown(), draft.aiWritten(), draft.version(), utc(draft.updatedAt()))
                 .update();
     }
 
@@ -245,12 +316,12 @@ class JdbcReportStore implements ReportStore {
     public boolean updateDraft(DraftRow draft, int expectedVersion) {
         return jdbc.sql("""
                         UPDATE portfolio_report_draft
-                        SET base_revision_no = ?, report_title = ?, report_summary = ?, body_markdown = ?,
+                        SET base_revision_no = ?, report_title = ?, report_summary = ?, body_markdown = ?, ai_written = ?,
                             version = version + 1, updated_at = ?
                         WHERE report_id = ? AND version = ?
                         """)
                 .params(draft.baseRevisionNo(), draft.title(), draft.summary(), draft.bodyMarkdown(),
-                        utc(draft.updatedAt()), bytes(draft.reportId()), expectedVersion)
+                        draft.aiWritten(), utc(draft.updatedAt()), bytes(draft.reportId()), expectedVersion)
                 .update() == 1;
     }
 
@@ -457,6 +528,8 @@ class JdbcReportStore implements ReportStore {
                 rs.getBoolean("portfolio_archived"),
                 uuid(rs, "owner_user_id"),
                 ReportStatus.valueOf(rs.getString("status")),
+                Visibility.valueOf(rs.getString("visibility")),
+                rs.getBoolean("hidden_by_operator"),
                 rs.getObject("latest_revision_no", Integer.class),
                 rs.getString("latest_title"),
                 rs.getString("latest_summary"),
@@ -469,6 +542,10 @@ class JdbcReportStore implements ReportStore {
                 instant(rs, "updated_at"));
     }
 
+    private static SharedRow shared(ResultSet rs, int rowNum) throws SQLException {
+        return new SharedRow(report(rs, rowNum), uuid(rs, "author_profile_id"), rs.getString("author_nickname"));
+    }
+
     private static DraftRow draft(ResultSet rs, int rowNum) throws SQLException {
         return new DraftRow(
                 uuid(rs, "report_id"),
@@ -476,6 +553,7 @@ class JdbcReportStore implements ReportStore {
                 rs.getString("report_title"),
                 rs.getString("report_summary"),
                 rs.getString("body_markdown"),
+                rs.getBoolean("ai_written"),
                 rs.getInt("version"),
                 instant(rs, "updated_at"));
     }

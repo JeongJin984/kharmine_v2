@@ -1,18 +1,13 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { type Badge, type BoardType, listPosts } from "../../api/community";
+import { type Badge, listPostTags, listPosts } from "../../api/community";
 import { formatDate, formatDateTime } from "../../shared/format";
+import { TagSearch } from "../../shared/TagSearch";
 import { errorMessage } from "../auth/formHelpers";
 import { useMe } from "../auth/useMe";
 
 export const POSTS_KEY = ["posts"] as const;
-
-export const BOARD_LABEL: Record<BoardType, string> = {
-  GENERAL: "자유",
-  INSTRUMENT: "종목",
-  THESIS: "투자 논리",
-};
 
 /**
  * 보유 라벨. 문구는 서버가 준 그대로 쓰고, "본인 입력 기준, 확인되지 않음"과 계산일을 항상 함께 보여 준다.
@@ -45,67 +40,56 @@ export function useRestrictedUntil(): string | null {
   return until !== null && new Date(until).getTime() > Date.now() ? until : null;
 }
 
-/** S11 커뮤니티 목록: 게시판 탭, 검색, 최신순. 로그인 회원만 본다. */
+/** S11 커뮤니티 목록: 자동 완성되는 태그 검색, 제목·본문 검색, 최신순. 조건은 주소에 남는다. 로그인 회원만 본다. */
 export function CommunityPage() {
   const [search, setSearch] = useSearchParams();
-  const board = (search.get("boardType") as BoardType | null) ?? null;
+  const tag = search.get("tag");
   const q = search.get("q");
-  const [text, setText] = useState(q ?? "");
   const restrictedUntil = useRestrictedUntil();
   const posts = useInfiniteQuery({
-    queryKey: [...POSTS_KEY, board, q],
-    queryFn: ({ pageParam }) => listPosts({ boardType: board, q, cursor: pageParam }),
+    queryKey: [...POSTS_KEY, tag, q],
+    queryFn: ({ pageParam }) => listPosts({ tag, q, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     retry: false,
   });
-
-  const change = (next: { boardType?: BoardType | null; q?: string | null }) => {
+  const find = (next: Conditions) => {
     const params = new URLSearchParams();
-    const nextBoard = next.boardType === undefined ? board : next.boardType;
-    const nextQuery = next.q === undefined ? q : next.q;
-    if (nextBoard) {
-      params.set("boardType", nextBoard);
+    if (next.tag) {
+      params.set("tag", next.tag);
     }
-    if (nextQuery) {
-      params.set("q", nextQuery);
+    if (next.q) {
+      params.set("q", next.q);
     }
     setSearch(params);
   };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    change({ q: text.trim() === "" ? null : text.trim() });
-  };
+  const filtering = tag !== null || q !== null;
   const items = posts.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <main>
-      <h1>커뮤니티</h1>
-      <p className="muted">로그인 회원만 볼 수 있습니다. 투자 추천이나 순위가 아닙니다. 글쓴이는 닉네임으로만 보입니다.</p>
-      <div className="toolbar">
-        {restrictedUntil ? (
-          <span className="form-info" role="status">
-            {formatDateTime(restrictedUntil)}까지 글·댓글 작성이 제한됩니다. 삭제·신고·차단은 할 수 있습니다.
-          </span>
-        ) : (
-          <Link to="/community/new">글쓰기</Link>
+      <div className="title-with-action">
+        <h1>커뮤니티</h1>
+        {!restrictedUntil && (
+          <Link to="/community/new" className="button">
+            글쓰기
+          </Link>
         )}
-        <form onSubmit={submit} className="inline" role="search">
-          <input aria-label="제목·본문 검색" placeholder="검색 (2자 이상)" value={text} onChange={(event) => setText(event.target.value)} />
-          <button type="submit" className="secondary">
-            검색
-          </button>
-        </form>
       </div>
-      <div role="tablist" aria-label="게시판" className="tabs">
-        <button type="button" role="tab" aria-selected={board === null} onClick={() => change({ boardType: null })}>
-          전체
-        </button>
-        {(Object.keys(BOARD_LABEL) as BoardType[]).map((type) => (
-          <button key={type} type="button" role="tab" aria-selected={board === type} onClick={() => change({ boardType: type })}>
-            {BOARD_LABEL[type]}
+      <p className="muted">로그인 회원만 볼 수 있습니다. 투자 추천이나 순위가 아닙니다. 글쓴이는 닉네임으로만 보입니다.</p>
+      {restrictedUntil && (
+        <p className="form-info" role="status">
+          {formatDateTime(restrictedUntil)}까지 글·댓글 작성이 제한됩니다. 삭제·신고·차단은 할 수 있습니다.
+        </p>
+      )}
+      <div className="toolbar bar">
+        {/* 주소가 바뀌면(뒤로 가기, 태그 칩) 입력칸도 그 값으로 다시 연다. */}
+        <SearchForm key={`${tag ?? ""}|${q ?? ""}`} current={{ tag, q }} onSearch={find} />
+        {filtering && (
+          <button type="button" className="link" onClick={() => find({ tag: null, q: null })}>
+            검색 지우기
           </button>
-        ))}
+        )}
       </div>
 
       {posts.isPending && <p role="status">불러오는 중…</p>}
@@ -118,15 +102,16 @@ export function CommunityPage() {
         </p>
       )}
       {posts.data && items.length === 0 && (
-        <p className="empty">{q ? "검색 결과가 없습니다." : "아직 글이 없습니다."}</p>
+        <p className="empty">{filtering ? "검색 결과가 없습니다." : "아직 글이 없습니다."}</p>
       )}
       {items.length > 0 && (
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th scope="col">게시판</th>
                 <th scope="col">제목</th>
+                <th scope="col">종목</th>
+                <th scope="col">태그</th>
                 <th scope="col">작성자</th>
                 <th scope="col" className="num">
                   댓글
@@ -138,11 +123,15 @@ export function CommunityPage() {
               {items.map((post) => (
                 <tr key={post.postId}>
                   <td>
-                    {BOARD_LABEL[post.boardType]}
-                    {post.instrument && ` · ${post.instrument.name}`}
-                  </td>
-                  <td>
                     <Link to={`/community/posts/${post.postId}`}>{post.title}</Link>
+                  </td>
+                  <td>{post.instrument?.name ?? "–"}</td>
+                  <td>
+                    {post.tags.map((name) => (
+                      <button key={name} type="button" className="link chip" onClick={() => find({ tag: name, q })}>
+                        #{name}
+                      </button>
+                    ))}
                   </td>
                   <td>
                     {post.author.nickname} <BadgeList badges={post.badges} />
@@ -164,5 +153,34 @@ export function CommunityPage() {
       )}
       <p className="muted">차단한 사용자의 글은 목록에 나오지 않습니다. 라벨은 본인 입력 기준이며 확인된 것이 아닙니다.</p>
     </main>
+  );
+}
+
+interface Conditions {
+  tag: string | null;
+  q: string | null;
+}
+
+function SearchForm({ current, onSearch }: { current: Conditions; onSearch: (next: Conditions) => void }) {
+  const [tag, setTag] = useState(current.tag ?? "");
+  const [text, setText] = useState(current.q ?? "");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSearch({ tag: tag.trim() || null, q: text.trim() || null });
+  };
+  return (
+    <form onSubmit={submit} className="inline" role="search" aria-label="태그·글 검색">
+      <TagSearch
+        value={tag}
+        onChange={setTag}
+        onPick={(name) => onSearch({ tag: name, q: text.trim() || null })}
+        scope="post-tags"
+        load={listPostTags}
+      />
+      <input aria-label="제목·본문 검색" placeholder="제목·본문 (2자 이상)" value={text} onChange={(event) => setText(event.target.value)} />
+      <button type="submit" className="secondary">
+        검색
+      </button>
+    </form>
   );
 }

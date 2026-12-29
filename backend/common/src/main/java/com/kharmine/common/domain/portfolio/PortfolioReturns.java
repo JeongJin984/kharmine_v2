@@ -83,7 +83,8 @@ public final class PortfolioReturns {
     private static BigDecimal percent(BigDecimal cost, BigDecimal value) {
         return cost == null || value == null || cost.signum() <= 0
                 ? null
-                : DecimalPolicy.toWeightScale(
-                        DecimalPolicy.divide(value.subtract(cost).multiply(PlanTargets.HUNDRED), cost));
+                // 저장하지 않는 값이라 비중 컬럼의 자릿수 제한(999.999999)을 받지 않는다. 열 배 넘게 오르면 그만큼 보여 준다.
+                : DecimalPolicy.divide(value.subtract(cost).multiply(PlanTargets.HUNDRED), cost)
+                        .setScale(DecimalPolicy.WEIGHT_SCALE, DecimalPolicy.ROUNDING);
     }
 }

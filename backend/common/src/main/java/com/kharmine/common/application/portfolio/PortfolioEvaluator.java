@@ -74,6 +74,18 @@ public class PortfolioEvaluator {
                 .toList());
     }
 
+    /** 같은 종목·통화를 계좌 구분 없이 합친 수량. */
+    public static Map<TargetKey, BigDecimal> quantitiesOf(List<HoldingValue> holdings) {
+        Map<TargetKey, BigDecimal> quantities = new HashMap<>();
+        for (HoldingValue value : holdings) {
+            TargetKey key = value.holding().kind() == SlotKind.SECURITY
+                    ? TargetKey.security(value.holding().instrumentId())
+                    : TargetKey.cash(value.holding().currency());
+            quantities.merge(key, value.holding().quantity(), BigDecimal::add);
+        }
+        return quantities;
+    }
+
     public record Evaluation(
             UUID portfolioId,
             Instant valuationAt,

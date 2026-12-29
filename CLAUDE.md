@@ -36,7 +36,7 @@ ui/           HTML 와이어프레임 = 화면 배치 기준 (Figma 없음)
 
 ## 핵심 결정 (바꾸지 말 것)
 
-- **모듈:** backend는 서비스별 Gradle 모듈 4개만 둔다(jay 2026-12-21): `common`(도메인·JPA·Flyway·시세·S3 공용 라이브러리), `core`(사용자 REST API 실행 앱), `admin`(Thymeleaf 어드민 실행 앱, 별도 프로세스), `worker`(Spring Batch 실행 앱). 첫 버전은 api·admin·worker를 하나씩 띄운다. 모듈을 더 쪼개지 않는다. core는 admin 없이 동작해야 한다.
+- **모듈:** backend는 서비스별 Gradle 모듈 5개만 둔다(jay 2026-12-21, `mcp`는 2026-12-29): `common`(도메인·JPA·Flyway·시세·S3 공용 라이브러리), `core`(사용자 REST API 실행 앱), `admin`(Thymeleaf 어드민 실행 앱, 별도 프로세스), `worker`(Spring Batch 실행 앱), `mcp`(AI 앱이 붙는 `/mcp` 실행 앱). 첫 버전은 api·admin·worker·mcp를 하나씩 띄운다. 모듈을 더 쪼개지 않는다. core는 admin 없이 동작해야 한다.
 - **어드민:** Thymeleaf 서버 렌더링, 별도 admin 앱이 `/admin/**`를 서빙(세션은 core 앱과 Spring Session JDBC로 공유). React·JSON Admin API 없음. PRG, 1회용 제출 토큰, hidden version 필드.
 - **사용자 앱:** React 19 + TypeScript + Vite, TanStack Query. 서버 계산값만 표시한다.
 - **백엔드:** Java 21, Spring Boot 4.x 정식(Boot BOM 버전 고정), Spring Security + Spring Session JDBC, JPA, Gradle KTS.
@@ -44,7 +44,8 @@ ui/           HTML 와이어프레임 = 화면 배치 기준 (Figma 없음)
 - **데이터 출처:** 사용자가 계좌·보유·거래를 직접 입력하고, 보유 = 거래 원장 합계다. 시세·종목 마스터·환율은 `MarketDataAdapter` 하나로만 받는다(P0 `MOCK`, P1 `LS_SEC` 시세 TR). 예외로 **계좌 불러오기**(jay 2026-12-28, ADR 0020)는 사용자가 그때 넣은 증권사 키로 잔고를 한 번 읽어 보여 주고, 사용자가 고르면 원장에 저장한다. 자동 동기화는 없다.
 - **시세 갱신:** 화면을 열 때와 갱신 버튼으로 `POST /market-data/refreshes` → 202 → 워커가 처리. 종목별 60초 캐시, single-flight, 전역 토큰 버킷, 버튼 30초 쿨다운. **GET API와 요청 스레드는 제공자를 절대 부르지 않는다.** 유일한 예외는 `POST /account-imports/preview`다(키를 큐에 넣으면 저장되기 때문, ADR 0020).
 - **배치:** Spring Batch 6.x, JDBC JobRepository를 명시적으로 켠다(기본은 resourceless). `spring.batch.job.enabled=false`. 우리 큐 테이블은 `job_*`, 메타는 `BATCH_*`(schema-mysql.sql 그대로 Flyway에). PRICE_REFRESH는 LIGHTWEIGHT로 Batch를 거치지 않는다. JVM `-Duser.timezone=UTC`.
-- **투자 논리 = 리포트:** 계획 버전마다 제목·요약·Markdown 본문을 가진 리포트. 전용 뷰어 `/portfolios/:id/plans/:versionNumber/report`(목차·목표 비중 표·버전 이동·인쇄)로 읽고, 시세·평가는 넣지 않는다. 계획과 별개인 추가 리포트(태그로 정리, 포트폴리오당 최대 100개, 불변 리비전 rN)도 여러 개 쓸 수 있다. 목록은 태그(ALL/ANY)·종목·상태 필터와 keyset 페이지네이션. 발행된 본문은 S3, 메타·목차·태그·초안은 MySQL(DB 6.1, ARCH 5.1). 리포트는 목표·평가에 영향이 없고 소유자만 본다(core SPEC 8장).
+- **투자 논리 = 리포트:** 계획 버전마다 제목·요약·Markdown 본문을 가진 리포트. 전용 뷰어 `/portfolios/:id/plans/:versionNumber/report`(목차·목표 비중 표·버전 이동·인쇄)로 읽고, 시세·평가는 넣지 않는다. 계획과 별개인 추가 리포트(태그로 정리, 포트폴리오당 최대 100개, 불변 리비전 rN)도 여러 개 쓸 수 있다. 목록은 태그(ALL/ANY)·종목·상태 필터와 keyset 페이지네이션. 발행된 본문은 S3, 메타·목차·태그·초안은 MySQL(DB 6.1, ARCH 5.1). 리포트는 목표·평가에 영향이 없다. 투자 논리는 소유자만 보고, 추가 리포트는 작성자가 공개한 것만 다른 회원이 본다(기본 비공개, core SPEC 8장, ADR 0029).
+- **AI 연결(MCP, ADR 0031·0032):** 사용자가 만든 AI 연결 키로 사용자의 AI 앱이 `mcp` 앱에 붙어 **가상** 계좌·자산·포트폴리오·리포트 초안을 조회·생성·수정·삭제한다. 실물 계좌·자산과 실물 자산이 담긴 적이 있는 포트폴리오는 읽기도 막고 없는 것처럼 답한다(INV-23). 발행·공개 도구를 만들지 않는다. Kharmine이 AI를 부르지 않는다.
 - **숫자·시간:** 금액·수량·환율은 `BigDecimal`/`DECIMAL`, float/double 금지. UTC `Instant` 저장, 테스트는 주입 `Clock`.
 
 ## 보안 규칙 (어기면 빌드 실패로 취급)
@@ -58,7 +59,7 @@ ui/           HTML 와이어프레임 = 화면 배치 기준 (Figma 없음)
 
 ## 마일스톤
 
-순서대로 진행한다: **M0 저장소 → M1 인증·소유권(+어드민 IAM) → M2 원장·시세 → M3 포트폴리오 → M4 커뮤니티 → M5 Admin → M6 P0 인수 → M7 P1 실제 시세.** 작업 내용과 완료 기준은 `spec/core/KHARMINE_CODE_ARCHITECTURE.md` 9장과 `spec/admin/KHARMINE_CODE_ARCHITECTURE.md` 3장, 필수 AT는 `spec/core/KHARMINE_TEST.md` 7장에 있다. M0~M6은 외부 키 없이 Mock만으로 끝나야 한다.
+순서대로 진행한다: **M0 저장소 → M1 인증·소유권(+어드민 IAM) → M2 원장·시세 → M3 포트폴리오 → M4 커뮤니티 → M5 Admin → M6 P0 인수 → M7 P1 실제 시세 → M8 AI 연결(MCP).** 작업 내용과 완료 기준은 `spec/core/KHARMINE_CODE_ARCHITECTURE.md` 9장과 `spec/admin/KHARMINE_CODE_ARCHITECTURE.md` 3장, 필수 AT는 `spec/core/KHARMINE_TEST.md` 7장에 있다. M0~M6은 외부 키 없이 Mock만으로 끝나야 한다.
 
 한 마일스톤은 코드·Flyway 마이그레이션·테스트·문서를 함께 만든다. 앞 마일스톤의 필수 AT가 통과하기 전에 다음으로 넘어가지 않는다.
 

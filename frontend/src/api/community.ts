@@ -1,8 +1,8 @@
 // 커뮤니티·차단·라벨 공개 설정 API (REST_API 2.4).
 // 작성자는 공개 프로필 ID와 닉네임으로만 온다. 라벨에는 문구·기준 안내·계산 시각·데모 여부만 있고 금액·수량·비중은 없다.
 import { apiFetch, apiSend } from "./client";
+import type { TagSuggestion } from "../shared/TagSearch";
 
-export type BoardType = "GENERAL" | "INSTRUMENT" | "THESIS";
 export type ContentStatus = "VISIBLE" | "HIDDEN" | "DELETED";
 export type ReportReason = "SPAM" | "ABUSE" | "PERSONAL_INFO" | "OTHER";
 
@@ -22,7 +22,8 @@ export interface Badge {
 
 export interface Post {
   postId: string;
-  boardType: BoardType;
+  tags: string[];
+  /** 종목을 단 글에만 있다. 보유 라벨은 이런 글과 그 댓글에만 붙는다. */
   instrument: { instrumentId: string; symbol: string; name: string } | null;
   /** 차단한 작성자의 글이면 null. */
   title: string | null;
@@ -79,14 +80,14 @@ function idempotencyKey(): string {
 const MERGE_PATCH = "application/merge-patch+json";
 
 export function listPosts(params: {
-  boardType?: BoardType | null;
+  tag?: string | null;
   instrumentId?: string | null;
   q?: string | null;
   cursor?: string | null;
 }): Promise<Page<Post>> {
   const query = new URLSearchParams();
-  if (params.boardType) {
-    query.set("boardType", params.boardType);
+  if (params.tag) {
+    query.set("tag", params.tag);
   }
   if (params.instrumentId) {
     query.set("instrumentId", params.instrumentId);
@@ -101,12 +102,20 @@ export function listPosts(params: {
   return apiFetch(`/posts${suffix ? `?${suffix}` : ""}`);
 }
 
+/** 자동 완성: 피드에 보이는 글의 태그, 많이 쓰인 순. */
+export async function listPostTags(text: string): Promise<TagSuggestion[]> {
+  const page = await apiFetch<{ items: { name: string; postCount: number }[] }>(
+    `/post-tags${text ? `?q=${encodeURIComponent(text)}` : ""}`,
+  );
+  return page.items.map((tag) => ({ name: tag.name, count: tag.postCount }));
+}
+
 export function fetchPost(postId: string): Promise<Post> {
   return apiFetch(`/posts/${postId}`);
 }
 
 export function createPost(input: {
-  boardType: BoardType;
+  tags: string[];
   instrumentId?: string | null;
   title: string;
   bodyMarkdown: string;
@@ -114,7 +123,10 @@ export function createPost(input: {
   return apiSend("POST", "/posts", input, { "Idempotency-Key": idempotencyKey() });
 }
 
-export function updatePost(post: Pick<Post, "postId" | "version">, changes: { title: string; bodyMarkdown: string }): Promise<Post> {
+export function updatePost(
+  post: Pick<Post, "postId" | "version">,
+  changes: { title: string; bodyMarkdown: string; tags: string[] },
+): Promise<Post> {
   return apiSend("PATCH", `/posts/${post.postId}`, changes, {
     "Content-Type": MERGE_PATCH,
     "If-Match": `"v${post.version}"`,

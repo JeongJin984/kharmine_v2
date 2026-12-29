@@ -47,6 +47,13 @@ class PortfolioReturnsTest {
     }
 
     @Test
+    void aGainOfMoreThanTenTimesIsStillShown() {
+        Result result = PortfolioReturns.evaluate(List.of(lot(A, "3", "1000", "71000", "1", false)));
+        assertThat(result.items().get(A).returnPct()).isEqualByComparingTo("7000");
+        assertThat(result.returnPct()).isEqualByComparingTo("7000");
+    }
+
+    @Test
     void aMissingPriceOrRateLeavesNoTotal() {
         for (Lot missing : List.of(lot(B, "1", "10", null, "1", false), lot(B, "1", "10", "10", null, false))) {
             Result result = PortfolioReturns.evaluate(List.of(lot(A, "10", "100", "110", "1", false), missing));

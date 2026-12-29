@@ -13,6 +13,7 @@ import com.kharmine.common.application.ledger.LedgerStore.InstrumentRow;
 import com.kharmine.common.application.portfolio.PortfolioService;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.EntryType;
 import com.kharmine.common.domain.ledger.LedgerLine;
 import com.kharmine.common.domain.marketdata.MarketDataException;
@@ -131,7 +132,8 @@ public class AccountImportService {
         cash.forEach(item -> requireOnce(seen, item.currency()));
 
         LocalDate today = LocalDate.now(clock.withZone(SERVICE_ZONE));
-        UUID accountId = accounts.create(ownerUserId, name, broker.displayName(), null, null).id();
+        UUID accountId = accounts.create(
+                ownerUserId, name, broker.displayName(), null, null, AssetAccountKind.REAL).id();
         for (SaveHolding holding : holdings) {
             InstrumentRow instrument = holding.instrumentId() == null ? null
                     : store.findInstrument(holding.instrumentId()).orElse(null);

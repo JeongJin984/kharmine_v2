@@ -115,6 +115,13 @@ public class PlanService {
     /** 초안 전체 저장. 합계가 100이 아니어도, 제목이 없어도 저장된다. */
     @Transactional
     public DraftView saveDraft(UUID ownerUserId, UUID portfolioId, int expectedVersion, DraftInput input) {
+        return saveDraft(ownerUserId, portfolioId, expectedVersion, input, false);
+    }
+
+    /** @param aiWritten AI 연결 키로 저장하면 true. 화면이 사람이 확인하라고 알린다 (ADR 0031) */
+    @Transactional
+    public DraftView saveDraft(
+            UUID ownerUserId, UUID portfolioId, int expectedVersion, DraftInput input, boolean aiWritten) {
         PortfolioRow portfolio = store.lockPortfolio(portfolioId, ownerUserId).orElseThrow(PortfolioService::notFound);
         PortfolioService.requireNotArchived(portfolio);
         DraftRow current = store.lockDraft(portfolioId).orElseThrow(PortfolioService::notFound);
@@ -150,7 +157,7 @@ public class PlanService {
 
         DraftRow updated = new DraftRow(
                 portfolioId, basePlanVersionId, targetsJson(targets), title, summary, body, reason, tolerance,
-                expectedVersion + 1, clock.instant());
+                aiWritten, expectedVersion + 1, clock.instant());
         if (!store.updateDraft(updated, expectedVersion)) {
             throw PortfolioService.versionConflict();
         }
@@ -217,7 +224,7 @@ public class PlanService {
             // 초안은 방금 발행한 버전에서 이어 간다. 변경 사유는 다음 발행 때 새로 적는다.
             DraftRow next = new DraftRow(
                     portfolioId, plan.id(), locked.targetsJson(), locked.reportTitle(), locked.reportSummary(), body,
-                    null, locked.defaultTolerancePp(), expectedDraftVersion + 1, now);
+                    null, locked.defaultTolerancePp(), false, expectedDraftVersion + 1, now);
             if (!store.updateDraft(next, expectedDraftVersion)) {
                 throw PortfolioService.versionConflict();
             }

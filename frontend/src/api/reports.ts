@@ -1,8 +1,11 @@
 // 추가 리포트·태그 API (REST_API 2.3). 목록 쿼리 이름은 화면 주소의 쿼리와 같다(필터가 URL에 남는다).
 import { apiFetch, apiSend } from "./client";
+import type { TagSuggestion } from "../shared/TagSearch";
 import type { OutlineEntry } from "./portfolios";
 
 export type ReportStatus = "ACTIVE" | "ARCHIVED";
+/** PUBLIC이면 다른 회원도 최신 발행본을 본다. */
+export type ReportVisibility = "PRIVATE" | "PUBLIC";
 export type ReportSort = "-publishedAt" | "-updatedAt" | "title";
 export type TagMatch = "ALL" | "ANY";
 export type ReportTemplate = "ANALYSIS" | "REVIEW" | "BLANK";
@@ -35,6 +38,9 @@ export interface ReportItem {
   planVersionNumberAtPublish: number | null;
   hasUnpublishedDraft: boolean;
   status: ReportStatus;
+  visibility: ReportVisibility;
+  /** 운영자가 숨기면 공개해도 남에게 보이지 않는다. */
+  hiddenByOperator: boolean;
   updatedAt: string;
   version: number;
 }
@@ -80,6 +86,7 @@ export interface ReportDraft {
   reportTitle: string | null;
   reportSummary: string | null;
   bodyMarkdown: string | null;
+  aiWritten: boolean;
   updatedAt: string;
 }
 
@@ -156,6 +163,73 @@ export function listAllReports(params: ReportListParams): Promise<ReportList> {
   return apiFetch(withQuery("/reports", reportListQuery(params)));
 }
 
+/** 공개 리포트의 목록 항목. 작성자는 닉네임으로만 드러난다. */
+export interface SharedReport {
+  reportId: string;
+  title: string;
+  summary: string | null;
+  portfolioName: string;
+  author: { publicProfileId: string; nickname: string };
+  mine: boolean;
+  tags: string[];
+  instruments: ReportInstrument[];
+  publishedAt: string;
+}
+
+export interface SharedReportList {
+  items: SharedReport[];
+  nextCursor: string | null;
+  prevCursor: string | null;
+}
+
+export interface SharedReportDetail {
+  report: SharedReport;
+  bodyMarkdown: string;
+  outline: OutlineEntry[];
+  readingMinutes: number;
+}
+
+export interface SharedReportParams {
+  /** 포트폴리오 이름이나 리포트 제목. */
+  q: string | null;
+  tag: string | null;
+  instrumentId: string | null;
+  sort: "-publishedAt" | "title";
+  cursor: string | null;
+}
+
+export function sharedReportQuery(params: SharedReportParams): string {
+  const query = new URLSearchParams();
+  for (const name of ["q", "tag", "instrumentId", "cursor"] as const) {
+    const value = params[name];
+    if (value) {
+      query.set(name, value);
+    }
+  }
+  if (params.sort !== "-publishedAt") {
+    query.set("sort", params.sort);
+  }
+  return query.toString();
+}
+
+export function sharedReportParams(search: URLSearchParams): SharedReportParams {
+  return {
+    q: search.get("q"),
+    tag: search.get("tag"),
+    instrumentId: search.get("instrumentId"),
+    sort: search.get("sort") === "title" ? "title" : "-publishedAt",
+    cursor: search.get("cursor"),
+  };
+}
+
+export function listSharedReports(params: SharedReportParams): Promise<SharedReportList> {
+  return apiFetch(withQuery("/shared-reports", sharedReportQuery(params)));
+}
+
+export function fetchSharedReport(reportId: string): Promise<SharedReportDetail> {
+  return apiFetch(`/shared-reports/${reportId}`);
+}
+
 export function createReport(
   portfolioId: string,
   input: { template: ReportTemplate; tags: string[]; instrumentIds: string[] },
@@ -169,7 +243,7 @@ export function fetchReport(reportId: string, revision?: number | null): Promise
 
 export function updateReport(
   report: Pick<ReportItem, "reportId" | "version">,
-  changes: { tags?: string[]; instrumentIds?: string[]; status?: ReportStatus },
+  changes: { tags?: string[]; instrumentIds?: string[]; status?: ReportStatus; visibility?: ReportVisibility },
 ): Promise<ReportDetail> {
   return apiSend("PATCH", `/reports/${report.reportId}`, changes, {
     "Content-Type": MERGE_PATCH,
@@ -201,6 +275,14 @@ export function publishReport(
     "If-Match": `"draft-v${draftVersion}"`,
     "Idempotency-Key": idempotencyKey(),
   });
+}
+
+/** 자동 완성: 볼 수 있는 공개 리포트의 태그, 많이 쓰인 순. */
+export async function listSharedTags(text: string): Promise<TagSuggestion[]> {
+  const page = await apiFetch<{ items: { name: string; reportCount: number }[] }>(
+    `/shared-report-tags${text ? `?q=${encodeURIComponent(text)}` : ""}`,
+  );
+  return page.items.map((tag) => ({ name: tag.name, count: tag.reportCount }));
 }
 
 export async function listTags(query?: string): Promise<ReportTag[]> {

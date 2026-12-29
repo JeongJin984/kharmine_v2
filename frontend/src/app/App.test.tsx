@@ -82,7 +82,17 @@ describe("navigation", () => {
     renderAt("/");
 
     expect(await screen.findByRole("heading", { name: "제이 님, 환영합니다" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "로그아웃" })).toBeInTheDocument();
+    // 보안 설정·내 리포트·로그아웃은 프로필 메뉴 안에 있다. Esc로 닫힌다.
+    expect(screen.queryByRole("button", { name: "로그아웃" })).not.toBeInTheDocument();
+    const profile = screen.getByRole("button", { name: "제이 님" });
+    fireEvent.click(profile);
+    const menu = screen.getByRole("navigation", { name: "프로필 메뉴" });
+    expect(within(menu).getByRole("link", { name: "내 리포트" })).toHaveAttribute("href", "/my/reports");
+    expect(within(menu).getByRole("link", { name: "보안 설정" })).toHaveAttribute("href", "/settings/security");
+    expect(within(menu).getByRole("button", { name: "로그아웃" })).toBeInTheDocument();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("navigation", { name: "프로필 메뉴" })).not.toBeInTheDocument();
+    expect(profile).toHaveAttribute("aria-expanded", "false");
     // 모의 시세 환경에서는 데모 배너가 항상 보인다.
     expect(await screen.findByText("데모 시세 — 실제 가격이 아닙니다")).toBeInTheDocument();
     // 가격이 없으면 0원이 아니라 "계산 불가"와 확인된 금액만 보여 준다.

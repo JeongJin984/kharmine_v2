@@ -87,7 +87,8 @@ public class AdminSecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/admin/sessions/**")
                         .access(admin(mfa, Permissions.SESSION_READ_ANY))
 
-                        .requestMatchers("/admin/community-reports/**", "/admin/posts/**", "/admin/comments/**")
+                        .requestMatchers("/admin/community-reports/**", "/admin/shared-reports/**", "/admin/posts/**",
+                                "/admin/comments/**")
                         .access(admin(mfa, Permissions.COMMUNITY_MODERATE))
 
                         .requestMatchers(HttpMethod.GET, "/admin/audit-logs/**")

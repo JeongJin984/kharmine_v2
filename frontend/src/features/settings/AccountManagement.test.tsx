@@ -194,6 +194,24 @@ describe("계좌 삭제 (S03·S14)", () => {
 });
 
 describe("자산 필터 (S04)", () => {
+  it("수량이 0인 항목은 계좌별·종목별 보기 모두에서 숨긴다", async () => {
+    const cash = { assetSlotId: "s-krw", accountId: "a-1", accountName: "계좌1", accountKind: "VIRTUAL", institutionLabel: null, kind: "CASH", instrumentId: null, symbol: null, instrumentName: null, market: null, currency: "KRW", quantity: "1000.0000000000", averageCost: null, returnPct: null, price: null, priceAsOf: null, fxRate: null, valueKrw: "1000", calculationStatus: "COMPLETE", freshness: "FRESH", priceSource: null, lastEntryDate: null, allocationStatus: "UNALLOCATED", unallocatedQuantity: "1000", allocations: [] };
+    const empty = { ...cash, assetSlotId: "s-usd", currency: "USD", quantity: "0.0000000000", valueKrw: "0" };
+    const group = (item: typeof cash, accounts: (typeof cash)[]) => ({ ...item, valuation: SUMMARY, accounts });
+    stubApi((call) =>
+      call.path.startsWith("/assets")
+        ? ok({ view: "ACCOUNT", valuedAt: "2026-12-10T01:00:00Z", items: [cash, empty], instruments: [group(cash, [cash, { ...cash, assetSlotId: "s-old", quantity: "0" }]), group(empty, [empty])], filteredSubtotal: SUMMARY, unfilteredSummary: SUMMARY })
+        : base(call),
+    );
+    renderAt("/assets");
+    expect(await screen.findByRole("cell", { name: /KRW/ })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /USD/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "종목별" }));
+    expect(await screen.findByText(/수량 1,000/)).toHaveTextContent("계좌 1개");
+    expect(screen.queryByText(/USD/, { selector: "summary" })).toBeNull();
+  });
+
   it("내 보유에 있는 값만 고를 수 있고 서버에 그대로 보낸다", async () => {
     const { calls } = stubApi(base);
     renderAt("/assets");

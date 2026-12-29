@@ -16,14 +16,14 @@ public final class ErrorMessages {
                 HttpStatus.FORBIDDEN;
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case LAST_IAM_ADMIN_REQUIRED, NICKNAME_CONFLICT, IDEMPOTENCY_KEY_REUSED, JOB_ALREADY_RUNNING, INVALID_JOB_STATE,
-                    ACCOUNT_ARCHIVED, ALLOCATION_CONFLICT, PORTFOLIO_ARCHIVED, TAG_CONFLICT ->
+                    ACCOUNT_ARCHIVED, ACCOUNT_KIND_MISMATCH, ALLOCATION_CONFLICT, PORTFOLIO_ARCHIVED, TAG_CONFLICT ->
                 HttpStatus.CONFLICT;
             case VERSION_CONFLICT -> HttpStatus.PRECONDITION_FAILED;
             case PRECONDITION_REQUIRED -> HttpStatus.PRECONDITION_REQUIRED;
             case TOKEN_INVALID, ACCOUNT_LIMIT_EXCEEDED, BROKER_CREDENTIALS_REJECTED, NEGATIVE_HOLDING, NEGATIVE_CASH, ALLOCATION_EXCEEDED,
                     NO_ELIGIBLE_TARGETS,
                     TARGET_WEIGHT_SUM_INVALID, UNSUPPORTED_ASSET_BASIS, HISTORICAL_INPUT_UNAVAILABLE, REPORT_INVALID,
-                    REPORT_LIMIT_EXCEEDED, TAG_LIMIT_EXCEEDED, PORTFOLIO_LIMIT_EXCEEDED ->
+                    REPORT_LIMIT_EXCEEDED, TAG_LIMIT_EXCEEDED, PORTFOLIO_LIMIT_EXCEEDED, AI_KEY_LIMIT_EXCEEDED ->
                 HttpStatus.UNPROCESSABLE_CONTENT;
             case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
             case PROVIDER_NOT_IMPLEMENTED -> HttpStatus.NOT_IMPLEMENTED;
@@ -57,6 +57,7 @@ public final class ErrorMessages {
             case NO_ELIGIBLE_TARGETS -> "실행할 대상이 없습니다.";
             case ALLOCATION_CONFLICT -> "이미 다른 포트폴리오에 배정된 자산입니다.";
             case ALLOCATION_EXCEEDED -> "배정한 수량이 보유보다 많습니다.";
+            case ACCOUNT_KIND_MISMATCH -> "실물 계좌와 가상 계좌의 자산은 한 포트폴리오에 함께 담을 수 없습니다.";
             case PORTFOLIO_ARCHIVED -> "보관된 포트폴리오는 바꿀 수 없습니다.";
             case TAG_CONFLICT -> "같은 이름의 태그가 이미 있습니다.";
             case TARGET_WEIGHT_SUM_INVALID -> "목표 비중의 합계는 100%여야 합니다.";
@@ -66,6 +67,7 @@ public final class ErrorMessages {
             case REPORT_LIMIT_EXCEEDED -> "포트폴리오마다 추가 리포트는 100개까지 만들 수 있습니다.";
             case TAG_LIMIT_EXCEEDED -> "태그 수 한도를 넘었습니다.";
             case PORTFOLIO_LIMIT_EXCEEDED -> "포트폴리오는 20개까지 만들 수 있습니다.";
+            case AI_KEY_LIMIT_EXCEEDED -> "AI 연결 키는 5개까지 만들 수 있습니다.";
             case REPORT_INTEGRITY_FAILED -> "리포트 파일을 확인하지 못해 본문을 표시할 수 없습니다.";
             case REPORT_STORAGE_UNAVAILABLE -> "리포트 저장소에 연결할 수 없습니다. 잠시 후 다시 시도하세요.";
             case VERSION_CONFLICT -> "다른 곳에서 먼저 바뀌었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.";

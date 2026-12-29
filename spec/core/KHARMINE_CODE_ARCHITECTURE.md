@@ -32,7 +32,7 @@
 
 | ID | 결정 |
 |---|---|
-| D-01 | 모듈형 단일 코드베이스(Gradle 모듈 4개: common·core·admin·worker, 6장), 실행 프로세스 3개: api(core 앱)·admin(admin 앱)·worker. **첫 버전은 각각 1개만 띄운다**(jay 2026-12-21). 그래서 요청 제한(로그인·글쓰기)은 api·admin 각자 메모리(로그인 한도도 프로세스별로 센다), 운영자 키 토큰 버킷은 worker 메모리에 둔다. 여러 개로 늘릴 때는 이 둘을 DB로 옮기는 ADR이 먼저다 |
+| D-01 | 모듈형 단일 코드베이스(Gradle 모듈 5개: common·core·admin·worker·mcp, 6장), 실행 프로세스 4개: api(core 앱)·admin(admin 앱)·worker·mcp(AI 연결, ADR 0031). **첫 버전은 각각 1개만 띄운다**(jay 2026-12-21). 그래서 요청 제한(로그인·글쓰기)은 api·admin 각자 메모리(로그인 한도도 프로세스별로 센다), 운영자 키 토큰 버킷은 worker 메모리에 둔다. 여러 개로 늘릴 때는 이 둘을 DB로 옮기는 ADR이 먼저다 |
 | D-02 | MySQL = 원천·세션·작업 큐 (D-03 Redis 불필요). DB 선택은 jay 결정(2026-12-21), 원본의 PostgreSQL을 대체 |
 | D-04 | 금액·수량·환율 Decimal. float/double 금지 |
 | D-05 | UTC Instant 저장, 서비스 날짜·화면 시간대 별도 |
@@ -47,7 +47,9 @@
 Browser
   ├─ /            → web 정적 파일
   ├─ /admin/*     → Admin 앱 (Thymeleaf) ──▶ MySQL
-  └─ /api/v1/*    → API 서버 (core 앱) ──▶ MySQL ◀── Batch Worker ──▶ MarketDataAdapter (MOCK / LS_SEC 시세 …)
+  ├─ /api/v1/*    → API 서버 (core 앱) ──▶ MySQL ◀── Batch Worker ──▶ MarketDataAdapter (MOCK / LS_SEC 시세 …)
+AI 앱
+  └─ /mcp         → MCP 앱 (mcp 앱) ──▶ MySQL
 ```
 
 - web·API·Admin 화면은 동일 출처(리버스 프록시가 `/`는 web, `/api/v1/*`는 API 서버, `/admin/*`는 Admin 앱으로). Admin 앱은 시세 제공자·S3를 부르지 않는다(작업은 DB 큐에 넣고 worker가 처리). 별도 출처가 필요할 때만 명시적 CORS 허용 목록.
@@ -59,7 +61,7 @@ Browser
 
 - Java 금융 계산은 `BigDecimal`. float/double은 차트 좌표 생성에만.
 - DB: 금액·수량·가격 `DECIMAL(28,10)`, 환율 `DECIMAL(28,12)`, 비중·이탈폭 `DECIMAL(9,6)`.
-- 중간 나눗셈은 소수점 18자리 `HALF_EVEN`, 저장할 때 컬럼 scale로 마지막에 반올림. 표시용 반올림 값을 계산에 재사용하지 않는다.
+- 중간 나눗셈은 소수점 18자리 `HALF_EVEN`, 저장할 때 컬럼 scale로 마지막에 반올림. 표시용 반올림 값을 계산에 재사용하지 않는다. 화면은 보여 줄 자리에서 자르지 않고 반올림한다(5부터 올림, `shared/format.ts`).
 - 시간: Java `Instant` ↔ MySQL `DATETIME(6)`(UTC로 저장, 세션 시간대 `+00:00`, JDBC `connectionTimeZone=UTC`). DB 컬럼은 시간대를 담지 않으므로 시장 시간대가 필요하면 별도 컬럼. 테스트는 주입 가능한 `Clock`.
 
 ## 5. 데이터 모델
@@ -83,18 +85,19 @@ Browser
 kharmine/
 ├── README.md, .env.example, .gitignore, compose.yaml
 ├── scripts/      dev-init.sh, bootstrap-dev-user.sh, verify.sh, reset-dev-data.sh
-├── backend/      (Gradle KTS, 모듈 4개: 서비스별로 묶음, jay 2026-12-21)
+├── backend/      (Gradle KTS, 모듈 5개: 서비스별로 묶음, jay 2026-12-21, 2026-12-29)
 │   ├── common/   라이브러리. 도메인 규칙·계산(domain), JPA 엔티티·저장소·Flyway 마이그레이션(persistence), 시세 어댑터·S3(integrations), 유스케이스(application)
 │   ├── core/     실행 앱(api 프로세스). 사용자 REST API `/api/v1/**`
 │   ├── admin/    실행 앱(admin 프로세스). Thymeleaf 컨트롤러·templates, `/admin/**`
-│   └── worker/   실행 앱(worker 프로세스). Spring Batch 작업·큐 claim·스케줄러
+│   ├── worker/   실행 앱(worker 프로세스). Spring Batch 작업·큐 claim·스케줄러
+│   └── mcp/      실행 앱(mcp 프로세스). AI 앱이 붙는 `/mcp` (14장)
 ├── frontend/     src/{app,api,features/{auth,accounts,transactions,assets,market-data,portfolios,reports,community,settings},shared,test}, e2e/  (사용자 화면만)
 ├── fixtures/     mock-market-data/, sample-ledgers/, expected-results/
 └── docs/         openapi.yaml, architecture.md, dependencies.md, implementation-status.md,
                   test-results.md, query-plans.md, threat-model.md, operations-runbook.md, adr/
 ```
 
-- **모듈 규칙:** 모듈은 서비스(실행 단위) 기준으로 최소한만 둔다. 의존 방향은 `core → common`, `admin → common`, `worker → common`뿐이다. core·admin·worker끼리 서로 의존하지 않는다(core는 admin 없이 빌드·테스트·동작). 세션 인증 주체 등 프로세스 간에 공유하는 직렬화 클래스는 common에 둔다. 계층 경계는 모듈 대신 common 안의 패키지로 나눈다: `domain`(순수 규칙·계산, Spring·JPA·외부 DTO 모름) ← `application`(유스케이스·트랜잭션) ← `persistence`·`integrations`(어댑터). 이 의존 방향은 ArchUnit 테스트로 강제하고 CI에서 실패시킨다. 시세 제공자·S3 코드는 `integrations` 패키지에만 둔다. api(core)·worker는 같은 유스케이스를 쓰고, core가 worker 클래스를 직접 실행하지 않는다. 큐 요청과 업무 변경은 원자적. 프런트는 서버 계산값만 표시(초안 입력 검증 제외). Controller에 계산·원장 합산 금지.
+- **모듈 규칙:** 모듈은 서비스(실행 단위) 기준으로 최소한만 둔다. 의존 방향은 `core → common`, `admin → common`, `worker → common`, `mcp → common`뿐이다. core·admin·worker·mcp끼리 서로 의존하지 않는다(core는 admin 없이 빌드·테스트·동작). 세션 인증 주체 등 프로세스 간에 공유하는 직렬화 클래스는 common에 둔다. 계층 경계는 모듈 대신 common 안의 패키지로 나눈다: `domain`(순수 규칙·계산, Spring·JPA·외부 DTO 모름) ← `application`(유스케이스·트랜잭션) ← `persistence`·`integrations`(어댑터). 이 의존 방향은 ArchUnit 테스트로 강제하고 CI에서 실패시킨다. 시세 제공자·S3 코드는 `integrations` 패키지에만 둔다. api(core)·worker는 같은 유스케이스를 쓰고, core가 worker 클래스를 직접 실행하지 않는다. 큐 요청과 업무 변경은 원자적. 프런트는 서버 계산값만 표시(초안 입력 검증 제외). Controller에 계산·원장 합산 금지.
 - **로컬 실행:** `./scripts/dev-init.sh` → `docker compose --profile dev up --build` → `./scripts/bootstrap-dev-user.sh` → `./scripts/verify.sh`. dev-init은 기존 .env 덮어쓰기 금지. bootstrap은 대화형 입력(명령줄 인수·로그에 비밀번호 금지), 고정 admin/admin 금지. 외부 키 없이 P0 전체 동작. DB·Mailpit 포트는 localhost 바인딩. reset은 local + 재확인, 운영 불가.
 - **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키의 위치, `file:` 경로. 로컬은 `.env`의 LS_SEC_APP_KEY·LS_SEC_APP_SECRET을 Compose secret 파일로 worker에만 연결), LS_SEC_OVERSEAS_ENABLED=true, ACCOUNT_IMPORT_ENABLED(계좌 불러오기, core만. 코드 기본 false, 로컬 Compose는 true. 운영·공개 주소에서 true면 시작 실패), REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
 - **CI:** 포맷·정적 검사 → 프런트 타입 → 도메인 단위 → MySQL 통합 → API 계약 → 프런트 컴포넌트 → 모의 E2E → 빌드 → 의존성·비밀값 검사. 불변조건 테스트 실패 시 빌드 실패. 실제 시세 제공자 네트워크는 CI 의존성 아님.
@@ -149,7 +152,7 @@ kharmine/
 
 | M | 작업 | 완료 기준 |
 |---|---|---|
-| M0 저장소 | 구조(backend 모듈 4개 + ArchUnit 의존 규칙)·버전 고정·Compose·Flyway·core/worker/web 골격·ADR·진행표·Decimal/시간/오류/인증 경계 | 빈 DB 마이그레이션, 전 서비스 기동, 단위·통합 테스트 각 1개+ 통과, 외부 키 불필요 |
+| M0 저장소 | 구조(backend 모듈 + ArchUnit 의존 규칙)·버전 고정·Compose·Flyway·core/worker/web 골격·ADR·진행표·Decimal/시간/오류/인증 경계 | 빈 DB 마이그레이션, 전 서비스 기동, 단위·통합 테스트 각 1개+ 통과, 외부 키 불필요 |
 | M1 인증·소유권 | 가입·확인·로그인·세션·CSRF, 매 요청 상태 확인, 소유권 공통 정책 (권한 모델은 어드민 A1과 함께) | AT-01~05, 09. 가짜 JWT·프런트 전용 검사 없음, 기본 비밀번호 커밋 없음 |
 | M2 원장·시세 | 기록용 계좌·종목 카탈로그·거래 원장·보유 캐시, 정정 리비전, MockMarketDataAdapter, 큐·lease·Batch, 23:59 PRICE_SYNC·INSTRUMENT_SYNC, 장애 시나리오 | 입력한 데이터 UI 조회, AT-11~14, 30~43, 54~56, 63~67. 가격 실패≠0원, 보유=원장 합계 |
 | M3 포트폴리오 | 전량·일부 배정·이동·보관, 초안·불변 버전, 투자 논리 리포트·추가 리포트(편집·미리보기·전용 뷰어·태그·목록 페이지네이션, 본문 S3), 안전 Markdown·점검, 현재·과거 평가, 품질 표시 | AT-15~29, 45, 58, 68~80 + 속성 테스트, fixture 45/25/20/10 · +5/−5/0/0 |
@@ -157,6 +160,7 @@ kharmine/
 | M5 Admin | 어드민 아키텍처 문서 3장 | |
 | M6 P0 인수 | 전체 E2E, 비밀·의존성·접근 검사, 쿼리 검토, README·OpenAPI·결과 정리 | 필수 AT 통과, README만으로 재현, 미통과 게이트·BLOCKED_EXTERNAL 명시 |
 | M7 P1 | 실제 시세 어댑터(첫 후보 LS 시세 TR) + 환율 제공자 (선행: 공식 문서 확인, 운영자 키, 약관상 시세 재표시 허용 여부) | 계약 테스트, 휴장·한도 처리, MFA·백업 검증, GATE-02·05 승인 전에는 내부용 |
+| M8 AI 연결 | AI 연결 키, `mcp` 모듈, 가상 계좌·자산·포트폴리오·리포트 도구, 실물 차단, 설정 화면, 초안 표시 (14장, ADR 0031·0032·0033) | AT-102~118, 실제 MCP 클라이언트로 연결. 외부 키 불필요 |
 
 마일스톤별 필수 AT 전체 목록은 `KHARMINE_TEST.md` 7장.
 
@@ -168,6 +172,7 @@ kharmine/
 - **세션 쿠키:** `HttpOnly`, 운영 `Secure`, `SameSite=Lax`, `Path=/`. 로그인 시 세션 ID 회전. 세션은 Spring Session JDBC.
 - **브라우저 저장:** `localStorage`에 토큰 저장 금지. 금융·세션·개인화 커뮤니티 응답 `Cache-Control: no-store`.
 - **CSRF 유지**(SPA라고 끄지 않음). `GET /api/v1/csrf-token`으로 토큰·헤더명 발급, 로그인·로그아웃 후 재요청.
+- **AI 연결 키:** mcp 앱만 받는다. `Authorization: Bearer`로만 받고 SHA-256 해시로 찾는다. 매 요청 계정 상태와 권한을 다시 읽는다. 브라우저가 자동으로 붙이는 자격 증명이 없어 이 앱만 CSRF 토큰을 쓰지 않고, `Origin`이 있으면 우리 출처만 받는다. 세션 쿠키는 읽지 않는다(nginx가 지운다).
 - **소유권 쿼리:** `findByIdAndOwnerUserId`처럼 소유자 조건을 쿼리에 포함. 조회 후 메모리 필터 금지.
 - **Markdown 렌더링:** 원시 HTML 끈 렌더러 + 허용 목록 정화, 링크에 안전한 `rel`. 정화 안 된 문자열을 `dangerouslySetInnerHTML`에 넣지 않는다. 투자 논리 뷰어·추가 리포트 뷰어(별개 화면, 목차·표지 레이아웃 컴포넌트만 공유)·초안 미리보기·커뮤니티가 같은 Markdown 렌더러 컴포넌트를 쓴다. 제목 anchor는 서버가 준 `sec-N`만 쓰고 사용자 텍스트로 id를 만들지 않는다(DOM clobbering 방지). 목차·읽기 시간(한글 기준 분당 약 500자)은 백엔드 common `domain`의 순수 함수로 계산하고 프런트는 받은 값을 표시한다. 인쇄는 `@media print` CSS.
 - **서버:** 서버 최소 권한, HTTPS·CSP·보안 헤더, 마이그레이션 계정과 런타임 계정 분리, 외부 호출은 시세 제공자 승인 목록만, 서버 측 링크 fetch 미리보기 없음, 의존성 취약점 점검.
@@ -236,3 +241,14 @@ interface MarketDataAdapter {
 - 모의 시세는 fixture + 주입 `Clock`으로 결정적.
 
 ## 13. 어드민 구현 → `../admin/KHARMINE_CODE_ARCHITECTURE.md`
+
+## 14. AI 연결 (`mcp` 앱, ADR 0031·0032)
+
+- **구성:** `com.kharmine.mcp`의 `security`(키 인증·사용자별 분당 60회), `protocol`(JSON-RPC·버전), `tools`(도구 정의·인자 읽기), `authoring`(가상 계좌 만들기, 현재가 거래), `scope`(실물 차단). 키 서비스 `AiAccessKeyService`는 관리 API(core)와 인증(mcp)이 함께 쓰므로 common에 있다. 수량 계산은 common `domain`의 `WeightedPurchase`.
+- **프로토콜:** `POST /mcp` 하나, 요청마다 JSON 하나로 답한다. MCP `2026-07-28`(`_meta`와 `MCP-Protocol-Version`·`Mcp-Method`·`Mcp-Name` 헤더 검사, `server/discover`)과 `initialize`를 쓰는 `2025-11-25`·`2025-06-18`을 받는다. 스트림·세션·GET은 없다. 본문은 512KB까지.
+- **도구 27개:** 종목 `search_instruments` / 계좌 `list_accounts`·`create_virtual_account`·`update_virtual_account`·`delete_virtual_account` / 자산 `list_assets` / 거래 `list_transactions`·`record_transaction`·`update_transaction`·`delete_transaction` / 포트폴리오 `list_portfolios`·`get_portfolio`·`create_portfolio`·`update_portfolio`·`archive_portfolio`·`delete_portfolio` / 배정 `allocate_assets`·`change_allocation`·`remove_allocation` / 계획 `get_portfolio_plan`·`save_plan_draft` / 리포트 `list_reports`·`get_report`·`create_report`·`update_report`·`save_report_draft`·`delete_report`. 업무 오류는 `isError` 결과로 돌려줘 AI가 고칠 수 있게 하고, 모르는 인자는 거부한다. 덮어쓰거나 지우는 도구는 `destructiveHint`를 단다. 도구를 늘리는 것은 AI의 권한을 늘리는 일이므로 SPEC 11.1을 먼저 고친다.
+- **실물 차단(INV-23):** 도구는 계좌·거래·자산·배정·포트폴리오·리포트를 `VirtualScope`로만 찾는다. 없는 것, 남의 것, 실물인 것은 같은 문장으로 답한다. 계좌의 구분은 바뀌지 않으므로 잠그지 않고 보고, 포트폴리오는 바뀌므로 쓰기 트랜잭션에서 사용자 → 계좌 → 포트폴리오 순서로 잠근 뒤 다시 본다. 실물 배정도 포트폴리오를 먼저 잠그므로 그 사이에 끼어들 수 없다.
+- **쓰기:** core와 같은 유스케이스를 부른다. 계좌·원장·포트폴리오·배정은 한 트랜잭션이고, 요청 키는 `Idempotency`(메서드 `MCP`)로 24시간 기억한다. 초안 저장은 `draftVersion`이 다르면 거부한다.
+- **가격:** 저장된 최신 값만 읽는다. 쓰기에 필요한 가격이 없으면 트랜잭션을 되돌리고 종목별 갱신을 큐에 넣는다. 읽기에서 오래됐으면 그 계좌·포트폴리오의 갱신을 큐에 넣고 저장된 값으로 답한다.
+- **로그:** 인자와 응답을 적지 않는다. 예상하지 못한 오류는 예외 종류와 위치만 남긴다.
+- **환경:** `APP_PUBLIC_ORIGIN`과 DB만 받는다. 리포트 저장소·시세 키는 주지 않는다.

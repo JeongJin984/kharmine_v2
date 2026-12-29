@@ -77,6 +77,9 @@
 | POST | `/admin/community-reports/{reportId}/dismiss` | community:moderate, 사유 | 기각 |
 | POST | `/admin/posts/{postId}/hide` · `/restore` | community:moderate, 사유 | 글 숨김·복구(내용은 못 바꿈) |
 | POST | `/admin/comments/{commentId}/hide` · `/restore` | community:moderate, 사유 | 댓글 숨김·복구 |
+| GET | `/admin/shared-reports` | community:moderate | 공개 리포트 목록(`status=SHARED`·`HIDDEN`, `q`는 제목 일부 또는 닉네임) |
+| GET | `/admin/shared-reports/{reportId}` | community:moderate | 공개 중이거나 숨긴 리포트의 제목·요약(본문 없음). 비공개는 404 |
+| POST | `/admin/shared-reports/{reportId}/hide` · `/restore` | community:moderate, 사유 | 공개 리포트 숨김·풀기 |
 
 - 작성자가 삭제한 글·댓글은 복구할 수 없다(오류).
 

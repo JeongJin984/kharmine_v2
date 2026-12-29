@@ -10,6 +10,7 @@ import { usePortfolio } from "../features/portfolios/PortfolioShell";
 import { PORTFOLIOS_KEY } from "../features/portfolios/PortfoliosPage";
 import { Landscape } from "../shared/Landscape";
 import { Drift } from "../shared/Drift";
+import { KindBadge } from "../shared/AccountKind";
 import { MarketBar, PRICED_DATA_KEY } from "../shared/MarketBar";
 import { CALCULATION_LABEL, FRESHNESS_LABEL, formatDateTime, formatKrw, formatPct } from "../shared/format";
 
@@ -34,13 +35,13 @@ export function HomePage() {
         <section className="first-visit">
           <div>
             <h2>아직 계좌가 없습니다</h2>
-            <p>첫 계좌를 만들고 보유 자산을 기록해 보세요.<br />실제 증권계좌와 연결되지 않습니다.</p>
+            <p>첫 계좌를 만들고 보유 자산을 기록해 보세요.<br />직접 기록하거나 실물 증권계좌를 연동할 수 있습니다.</p>
             <Link className="action primary" to="/accounts">계좌 만들기</Link>
           </div>
           <Landscape />
         </section>
         <ol className="setup-steps">
-          <li><h3>계좌 만들기</h3>기록용 이름과 기관명을 입력하세요. 계좌번호는 필요 없습니다.</li>
+          <li><h3>계좌 만들기</h3>기록용 이름과 기관명을 입력하거나 실물 계좌를 연동하세요. 계좌번호는 필요 없습니다.</li>
           <li><h3>보유 자산 입력</h3>계좌에서 보유 종목과 현금을 직접 입력하면 평가 금액을 볼 수 있습니다.</li>
           <li><h3>포트폴리오 만들기</h3>목적별로 자산을 묶고 목표 비중을 정하면 이탈 폭을 확인할 수 있습니다.</li>
         </ol>
@@ -85,7 +86,7 @@ export function HomePage() {
         <div className="account-links">
           {accounts.data?.map((account) => (
             <Link key={account.id} to={`/accounts/${account.id}`}>
-              {account.name} <span className="muted">{account.institutionLabel} {latest.get(account.id)}</span>
+              {account.name} <KindBadge kind={account.kind} /> <span className="muted">{account.institutionLabel} {latest.get(account.id)}</span>
             </Link>
           ))}
         </div>
@@ -126,7 +127,7 @@ function TransactionAction({ accounts }: { accounts?: Account[] }) {
         <h2 id="picker-title">거래를 입력할 계좌 선택</h2>
         {accounts.map((account) => (
           <Link key={account.id} to={`/accounts/${account.id}#transaction`}>
-            {account.name} <span className="muted">{account.institutionLabel}</span>
+            {account.name} <KindBadge kind={account.kind} /> <span className="muted">{account.institutionLabel}</span>
           </Link>
         ))}
         <button type="button" className="secondary" onClick={() => picker.current?.close()}>취소</button>
@@ -194,7 +195,7 @@ function PortfolioCard({ portfolio: p }: { portfolio: Portfolio }) {
   return (
     <article className="card portfolio-card">
       <div className="section-heading">
-        <h3>{p.name}</h3>
+        <h3>{p.name} <KindBadge kind={p.kind} /></h3>
         {!p.currentPlan ? <span className="badge">계획 전</span>
           : !canCheck(p) ? <span className="badge warning">{v.recalculationPending ? "평가 중" : "확인 필요"}</span>
           : v.outOfBandCount ? <span className="badge warning">이탈 {v.outOfBandCount}개</span>

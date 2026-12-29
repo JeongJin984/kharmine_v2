@@ -3,9 +3,9 @@ import { buy, signUpAndLogIn } from "./helpers";
 
 // 거래 입력 → 포트폴리오 생성 → 배정 → 투자 논리 발행 → 리포트 뷰어 → 이탈 확인 → 추가 리포트 발행 (S06~S09, S15~S18).
 // 기준 fixture와 같은 구성: X 4,500,000 / Y 2,500,000 / Z 2,000,000 / 현금 1,000,000, 목표 40/30/20/10.
-test("allocate assets, publish a plan and see drift against targets, then publish a tagged report", async ({ page, request }) => {
+test("allocate assets, publish a plan and see drift against targets, then publish a tagged report", async ({ page, request, browser }) => {
   test.setTimeout(120_000);
-  await signUpAndLogIn(page, request);
+  const nickname = await signUpAndLogIn(page, request);
 
   await page.getByRole("link", { name: "계좌", exact: true }).click();
   await page.getByLabel("이름 (1~40자)").fill("E2E 계좌");
@@ -27,17 +27,18 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   await expect(page.getByRole("heading", { level: 1, name: "E2E 장기 성장" })).toBeVisible();
   await expect(page.getByText("배정된 자산이 없습니다.")).toBeVisible();
 
-  // 슬롯 4개를 전량 배정한다.
+  // 자산 4개를 전량 배정한다.
   await page.getByRole("link", { name: "배정", exact: true }).click();
   await expect(page.getByText("여러 포트폴리오에 나눌 수 있습니다")).toBeVisible();
-  const available = page.getByRole("region", { name: "배정 가능한 슬롯" });
+  const available = page.getByRole("region", { name: "배정 가능한 자산" });
   await expect(available.getByRole("checkbox")).toHaveCount(4);
   for (const box of await available.getByRole("checkbox").all()) {
     await box.check();
   }
-  await page.getByRole("button", { name: "선택 슬롯 배정 (4)" }).click();
+  await page.getByRole("button", { name: "선택한 자산 배정 (4)" }).click();
   const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
   await expect(mine.getByRole("button", { name: "해제" })).toHaveCount(4);
+  await expect(available).toContainText("모두 이 포트폴리오에 배정했습니다");
 
   // 개요: 계획이 없으면 목표·이탈 없이 현재 비중만 나온다.
   await page.getByRole("link", { name: "개요", exact: true }).click();
@@ -48,11 +49,19 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   // 투자 논리 리포트 작성: 합계가 100이 아니면 발행할 수 없다.
   await page.getByRole("link", { name: "투자 논리·계획" }).click();
   await page.getByLabel(/리포트 제목/).fill("E2E 투자 논리");
-  await page.getByRole("button", { name: "보유 항목 4개 추가" }).click();
+  for (const [symbol, name] of [["KHX", "가상종목 X"], ["KHY", "가상종목 Y"], ["KHZ", "가상종목 Z"]] as const) {
+    await page.getByLabel("종목 추가").fill(symbol);
+    await page.getByRole("button", { name: new RegExp(`${name} \\(${symbol}\\)`) }).click();
+  }
+  await page.getByRole("button", { name: "현금 (KRW) 추가" }).click();
   await page.getByLabel("가상종목 X (KHX) 목표 비중").fill("40");
   await page.getByLabel("가상종목 Y (KHY) 목표 비중").fill("30");
   await page.getByLabel("가상종목 Z (KHZ) 목표 비중").fill("20");
   await page.getByLabel("현금 (KRW) 목표 비중").fill("5");
+  // 고친 뒤에는 옛 합계를 보여 주지 않고, 저장하면 서버가 계산한 합계가 나온다.
+  await expect(page.getByText("합계는 저장하면 계산합니다.")).toBeVisible();
+  await page.getByRole("button", { name: "저장하고 합계 보기" }).click();
+  await expect(page.getByText("합계 95%")).toBeVisible();
   await page.getByLabel(/본문/).fill(
     "## 투자 목적\n\n장기 성장.\n\n<script>window.__e2e_xss = true</script>\n\n[나쁜 링크](javascript:window.__e2e_xss=true)\n\n## 핵심 가설\n\nX가 성장한다.\n",
   );
@@ -93,9 +102,11 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   await expect(summary.getByText("허용 초과 2 / 4 항목")).toBeVisible();
   await expect(summary.getByText("모의 시세")).toBeVisible();
 
-  // 추가 리포트: 분석 템플릿 + 제안 태그.
+  // 추가 리포트: 분석 템플릿 + 직접 적은 태그.
   await page.getByRole("link", { name: "+ 새 리포트" }).click();
-  await page.getByRole("button", { name: "#분석 태그 붙이기" }).click();
+  await page.getByLabel(/^태그 \(/).fill("분석");
+  await page.getByLabel(/^태그 \(/).press("Enter");
+  await page.screenshot({ path: test.info().outputPath("new-report.png"), fullPage: true });
   await page.getByRole("button", { name: "초안 만들기" }).click();
   await page.getByLabel("제목 (발행 시 필수, 120자)").fill("E2E 분석 리포트");
   await expect(page.getByLabel(/본문/)).toHaveValue(/## 요약/);
@@ -115,9 +126,71 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   await page.reload();
   await expect(page.getByRole("row", { name: /E2E 분석 리포트/ })).toBeVisible();
 
-  // 전체 리포트와 태그 관리.
+  // 내 리포트(프로필 메뉴)에서 공개하면 리포트 페이지에서 태그·포트폴리오 이름으로 찾는다.
+  await page.getByRole("button", { name: / 님$/ }).click();
+  await page.screenshot({ path: "test-results/profile-menu.png" });
+  await page.getByRole("link", { name: "내 리포트", exact: true }).click();
+  await page.getByRole("combobox", { name: /^포트폴리오/ }).selectOption({ label: "E2E 장기 성장" });
+  const myReport = page.getByRole("row", { name: /E2E 분석 리포트/ });
+  await expect(myReport).toContainText("비공개");
+  await page.screenshot({ path: "test-results/my-reports.png", fullPage: true });
+  await myReport.getByRole("button", { name: "공개", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("목표 비중과 투자 논리");
+  await page.screenshot({ path: "test-results/share-dialog.png" });
+  await page.getByRole("button", { name: "공개하기" }).click();
+  await expect(myReport.getByRole("button", { name: "비공개로" })).toBeVisible();
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "리포트", exact: true }).click();
-  await expect(page.getByRole("row", { name: /E2E 분석 리포트/ })).toContainText("E2E 장기 성장");
+  await page.getByLabel("태그 검색").fill("분석");
+  await page.getByLabel("포트폴리오·리포트 제목 검색").fill("E2E 장기");
+  await page.getByRole("button", { name: "검색", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/reports\?q=.*&tag=/);
+  const shared = page.getByRole("row", { name: /E2E 분석 리포트/ }).first();
+  await expect(shared).toContainText("E2E 장기 성장");
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/shared-reports.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/shared-reports-narrow.png" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await shared.getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E 분석 리포트" })).toBeVisible();
+  await expect(page.getByText("목표 비중")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/shared-report.png", fullPage: true });
+  const sharedUrl = page.url();
+
+  // 태그 관리.
+  await page.getByRole("button", { name: / 님$/ }).click();
+  await page.getByRole("link", { name: "내 리포트", exact: true }).click();
   await page.getByRole("link", { name: "태그 관리" }).click();
   await expect(page.getByRole("row", { name: /#분석/ })).toContainText("1");
+
+  // 운영자가 숨기면 리포트 페이지에서 사라지고, 풀면 다시 보인다.
+  const adminEmail = process.env.E2E_ADMIN_EMAIL;
+  const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+  if (!adminEmail || !adminPassword) {
+    return;
+  }
+  const admin = await (await browser.newContext()).newPage();
+  admin.on("dialog", (dialog) => void dialog.accept());
+  await admin.goto("/admin/login");
+  await admin.getByLabel("이메일").fill(adminEmail);
+  await admin.getByLabel("비밀번호").fill(adminPassword);
+  await admin.getByRole("button", { name: "로그인" }).click();
+  await admin.getByRole("navigation", { name: "관리 메뉴" }).getByRole("link", { name: "공개 리포트", exact: true }).click();
+  await admin.getByLabel("검색").fill(nickname);
+  await admin.getByRole("button", { name: "검색" }).click();
+  await admin.screenshot({ path: "test-results/admin-shared-reports.png" });
+  await admin.getByRole("link", { name: "E2E 분석 리포트" }).click();
+  await admin.locator("#hide-reason").fill("E2E: 숨기기 확인");
+  await admin.screenshot({ path: "test-results/admin-shared-report.png", fullPage: true });
+  await admin.getByRole("button", { name: "숨김", exact: true }).click();
+  await expect(admin.getByText("리포트를 숨겼습니다.")).toBeVisible();
+  await page.goto(sharedUrl);
+  await expect(page.getByRole("alert")).toContainText("볼 수 없는 리포트입니다");
+  await page.goto("/my/reports");
+  await expect(page.getByRole("row", { name: /E2E 분석 리포트/ })).toContainText("운영자가 숨김");
+  await admin.locator("#restore-reason").fill("E2E: 되돌리기");
+  await admin.getByRole("button", { name: "숨김 풀기" }).click();
+  await expect(admin.getByText("리포트 숨김을 풀었습니다.")).toBeVisible();
+  await page.goto(sharedUrl);
+  await expect(page.getByRole("heading", { level: 1, name: "E2E 분석 리포트" })).toBeVisible();
 });

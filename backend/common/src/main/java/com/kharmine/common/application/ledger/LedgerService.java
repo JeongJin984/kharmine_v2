@@ -118,10 +118,25 @@ public class LedgerService {
     @Transactional
     public TransactionResult record(UUID ownerUserId, TransactionInput input, boolean depositShortfall,
             List<Reduction> reductions, Destination destination) {
-        AccountRow account = lockWritableAccount(ownerUserId, input.accountId());
+        UUID restAccountId = destination == null || destination.restAccountId() == null
+                || destination.restAccountId().equals(input.accountId()) ? null : destination.restAccountId();
+        AccountRow account;
+        AccountRow restAccount = null;
+        if (restAccountId == null) {
+            account = lockWritableAccount(ownerUserId, input.accountId());
+        } else if (input.accountId() != null && restAccountId.compareTo(input.accountId()) < 0) {
+            // 계좌 둘은 언제나 ID 순서로 잠근다.
+            restAccount = lockWritableAccount(ownerUserId, restAccountId);
+            account = lockWritableAccount(ownerUserId, input.accountId());
+        } else {
+            account = lockWritableAccount(ownerUserId, input.accountId());
+            restAccount = lockWritableAccount(ownerUserId, restAccountId);
+        }
         LedgerLine line = prepare(account, input, null);
+        BigDecimal rest = restAccount == null ? BigDecimal.ZERO : restOf(line, destination);
         boolean acquires = acquires(line);
         UUID boughtSlot = null;
+        UUID restSlot = null;
         Acquisition acquisition = null;
         if (acquires || destination != null) {
             if (destination != null && line.type() != EntryType.BUY && line.type() != EntryType.CASH_IN) {
@@ -131,7 +146,13 @@ public class LedgerService {
             }
             Map<Slot, UUID> slots = ensureSlots(ownerUserId, account, slotsOf(line));
             if (destination != null) {
-                shares.lockForPurchase(ownerUserId, slots.values(), destination.portfolioId());
+                List<UUID> touched = new ArrayList<>(slots.values());
+                if (rest.signum() > 0) {
+                    Slot security = new Slot(SlotKind.SECURITY, line.instrumentId(), null);
+                    restSlot = ensureSlots(ownerUserId, restAccount, Set.of(security)).get(security);
+                    touched.add(restSlot);
+                }
+                shares.lockForPurchase(ownerUserId, touched, destination.portfolioId());
             } else {
                 shares.lockPortfolios(ownerUserId, slots.values());
             }
@@ -157,11 +178,30 @@ public class LedgerService {
         }
         TransactionResult result = insert(ownerUserId, account, line, reductions);
         if (destination != null) {
-            shares.addPurchase(ownerUserId, boughtSlot, acquisition, destination);
+            // 다른 계좌에서 샀으면 산 만큼은 이 계좌의 몫에 더하고, 나머지는 원래 계좌의 보유분으로 맞춘다.
+            shares.addPurchase(ownerUserId, boughtSlot, acquisition, restAccount == null ? destination
+                    : new Destination(destination.portfolioId(), null, null, destination.fixWholeAllocation()));
+            if (restSlot != null) {
+                shares.addPurchase(ownerUserId, restSlot, new Acquisition(
+                        store.cachedQuantity(restSlot).orElse(BigDecimal.ZERO), shares.averageCostOf(restSlot),
+                        BigDecimal.ZERO, null),
+                        new Destination(destination.portfolioId(), rest, null, false));
+            }
         } else if (acquires) {
             shares.addCostToWhole(boughtSlot, acquisition);
         }
         return result;
+    }
+
+    /** 산 수량을 빼고 원래 계좌의 보유분에서 담을 수량. */
+    private static BigDecimal restOf(LedgerLine line, Destination destination) {
+        if (line.type() != EntryType.BUY || destination.quantity() == null
+                || destination.quantity().compareTo(line.quantity()) < 0) {
+            throw new DomainException(
+                    ErrorCode.INVALID_REQUEST, "다른 계좌의 보유분을 함께 담으려면 매수이고, 담을 수량이 산 수량 이상이어야 합니다.",
+                    Map.of("field", "portfolioRestAccountId"));
+        }
+        return destination.quantity().subtract(line.quantity());
     }
 
     private TransactionResult insert(

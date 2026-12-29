@@ -79,6 +79,11 @@ button {
 button:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 button.secondary { background: #fff; color: var(--text); border-color: var(--line-strong); margin-top: 0; }
 button.secondary:hover:not(:disabled) { background: var(--surface-sub); color: var(--text); border-color: var(--line-strong); }
+button.danger { background: var(--danger); border-color: var(--danger); }
+button.danger:hover:not(:disabled) { background: #5e120d; border-color: #5e120d; }
+button.secondary.danger { background: #fff; color: var(--danger); border-color: var(--danger); }
+button.secondary.danger:hover:not(:disabled) { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+.confirm-name input { margin-top: 8px; }
 button.link { background: none; border: none; color: var(--accent); padding: 0; margin: 0; min-height: 0; font-weight: 400; text-decoration: underline; }
 button.link:hover:not(:disabled) { background: none; color: var(--accent-hover); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -88,6 +93,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .hint { font-size: 12px; color: var(--muted); margin: 0; }
 .form-error { margin: 8px 0 0; padding: 9px 12px; border: 1px solid var(--danger); border-radius: 4px; background: var(--danger-bg); color: var(--danger); }
 .form-info { margin: 8px 0 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.copy-field { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; max-width: 760px; margin-bottom: 8px; }
+.copy-field label { flex: 1 1 260px; }
+.copy-field input { width: 100%; }
 .auth-links { display: flex; gap: 16px; margin-top: 18px; font-size: 14px; }
 
 /* 상단: 1줄 로고·종목 검색·사용자, 2줄 가로 메뉴(현재 메뉴 밑줄). */
@@ -102,13 +110,15 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .header-search input { border: 2px solid var(--accent); border-radius: 4px 0 0 4px; padding: 7px 12px; }
 .header-search button { display: grid; place-items: center; margin: 0; min-height: 0; border-radius: 0 4px 4px 0; padding: 0 14px; }
 .header-spacer { flex: 1; }
-.who > span { color: var(--text); font-weight: 600; max-width: 13em; }
-.who a, .who button { white-space: nowrap; }
-.app-header .who { display: flex; align-items: center; gap: 12px; color: #4e5968; font-size: 13px; }
-.app-header .who a,
-.app-header .who button.link { color: #4e5968; font-size: 13px; text-decoration: none; }
-.app-header .who a:hover,
-.app-header .who button.link:hover:not(:disabled) { text-decoration: underline; color: var(--text); }
+/* 프로필 메뉴: 닉네임을 누르면 열린다. */
+.profile-menu { position: relative; flex-shrink: 0; }
+.profile-menu button { margin: 0; min-height: 0; border: 0; background: none; color: var(--text); font-size: 14px; }
+.profile-menu .profile-button { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 4px; font-weight: 600; }
+.profile-menu .profile-button:hover, .profile-menu .profile-button[aria-expanded="true"] { background: #f2f4f6; }
+.profile-name { max-width: 13em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-items { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; min-width: 160px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / 12%); }
+.profile-items a, .profile-items button { display: block; width: 100%; padding: 9px 12px; border-radius: 4px; color: var(--text); font-size: 14px; font-weight: 400; text-align: left; text-decoration: none; }
+.profile-items a:hover, .profile-items button:hover:not(:disabled) { background: #f2f4f6; text-decoration: none; }
 .main-menu { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px 32px; padding: 0 24px; }
 .main-menu a { white-space: nowrap; font-size: 15px; font-weight: 600; padding: 12px 2px 11px; color: var(--text); border-bottom: 3px solid transparent; text-decoration: none; }
 .main-menu a:hover { color: var(--accent); text-decoration: none; }
@@ -122,8 +132,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .app-header-top { padding: 12px 16px 4px; flex-wrap: wrap; gap: 12px 6px; }
   .app-header .brand b { font-size: 18px; }
   .app-header .brand svg { width: 24px; height: 24px; }
-  .app-header .who, .app-header .who a, .app-header .who button.link { gap: 8px; font-size: 12px; }
-  .who > span { display: none; }
+  .profile-name { max-width: 8em; }
   .header-search { flex: 1 1 100%; order: 3; }
   .main-menu { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: 0 12px; text-align: center; }
   .main-menu a { padding: 9px 0 7px; font-size: 14px; }
@@ -132,7 +141,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 
 /* 표: 굵은 윗선, 촘촘한 행, 숫자 오른쪽 정렬. */
-.table-scroll { overflow-x: auto; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+/* position: 표 안의 숨은 글자(absolute)가 스크롤 영역 밖으로 나가 페이지를 넓히지 않게 한다. */
+.table-scroll { position: relative; overflow-x: auto; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; border-top: 2px solid var(--text); }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
 thead th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-sub); padding: 9px 12px; border-bottom: 1px solid var(--line); }
@@ -172,6 +182,7 @@ h3 { font-size: 15px; margin: 0 0 8px; }
 .toolbar fieldset { margin: 0; padding: 0; border: 0; }
 .toolbar legend { margin-bottom: 10px; }
 .toolbar label { margin-top: 0; }
+.toolbar label.inline { white-space: nowrap; }
 .toolbar select { width: 100%; min-height: 37px; }
 .tabs { display: flex; overflow-x: auto; white-space: nowrap; gap: 6px; margin: 16px 0 10px; }
 .tabs button { margin-top: 0; background: #fff; color: var(--text); border-color: var(--line-strong); }
@@ -462,11 +473,45 @@ td a { font-weight: 600; }
 }
 
 /* --- M6: 필터가 여러 개인 도구 모음 --- */
+/* 한 줄로 늘어놓는 줄: 내용만큼만 차지하고 좁으면 다음 줄로 넘어간다. */
+.toolbar.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.toolbar.bar button { width: auto; margin: 0; }
+.toolbar.bar label.inline { margin: 0; white-space: nowrap; }
+.toolbar.bar select { width: auto; max-width: 240px; }
+.toolbar.bar input { width: 200px; }
+.toolbar.bar form { display: flex; flex-flow: row wrap; align-items: center; gap: 8px; margin: 0; }
+.toolbar.bar span.inline { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.toolbar.bar .choices { position: absolute; z-index: 10; top: 100%; left: 0; min-width: 100%; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / 12%); white-space: nowrap; }
+/* 누르면 거르는 태그·종목 칩. 열 제목과 줄을 맞추고 서로 붙지 않게 한다. */
+button.link.chip { margin: 2px 10px 2px 0; padding: 0; text-decoration: none; }
+a.chip { margin-right: 4px; }
+.tag-input label.inline { white-space: nowrap; }
+.choices [role=option] { padding: 5px 8px; border-radius: 4px; cursor: pointer; }
+.choices [role=option]:hover, .choices [role=option][aria-selected=true] { background: var(--accent-bg); color: var(--accent-hover); }
 .toolbar.filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .toolbar.filters > fieldset, .toolbar.filters > .instrument-filter { grid-column: 1 / -1; }
 
-/* S21 계좌 불러오기 모달 */
-.account-import { width: min(680px, 94%); max-height: 90vh; padding: 20px; border: 0; border-radius: 10px; color: var(--text); }
+/* 배정: 한 종목을 계좌별 수량으로 나눠 보인다. */
+.account-shares { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* 실물·가상 라벨. 색만으로 구분하지 않도록 글자를 함께 쓴다. */
+.badge.kind-real { background: #def5ec; color: #096352; }
+.badge.kind-virtual { background: #ecebfa; color: #463b8f; }
+.badge.kind-mixed { background: #fff0d9; color: #854504; }
+dialog.account-import.kind-alert { width: min(440px, 92%); }
+
+/* 제목 바로 옆에 두는 버튼 */
+.title-with-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+.title-with-action h1 { margin: 0; }
+/* 버튼처럼 보이는 링크(다른 화면으로 가는 주요 동작). */
+a.button { display: inline-flex; align-items: center; min-height: 37px; padding: 0 14px; border-radius: 4px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
+a.button:hover { background: var(--accent-hover); color: #fff; text-decoration: none; }
+a.button.secondary { background: #fff; color: var(--text); border: 1px solid var(--line-strong); }
+a.button.secondary:hover { background: var(--surface-sub); color: var(--text); }
+
+/* S21 실물 계좌 연동 모달 */
+.account-import { white-space: normal; width: min(680px, 94%); max-height: 90vh; padding: 20px; border: 0; border-radius: 10px; color: var(--text); }
 .account-import::backdrop { background: #10212b66; }
 .account-import h2 { margin: 0 0 12px; }
 .account-import form { display: flex; flex-direction: column; gap: 6px; }
@@ -483,3 +528,15 @@ td a { font-weight: 600; }
 
 /* 종목과 통화(현금)를 나누는 줄 */
 .kind-row th { background: #f2f4f6; font-size: 13px; text-align: left; }
+
+/* S09 목표 비중: 입력칸 폭과 단위를 맞추고, 종목·현금 추가와 기본 허용 이탈폭을 한 줄에 둔다. */
+.unit-input { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+.unit-input input { width: 7em; text-align: right; }
+.target-table { width: auto; min-width: 100%; }
+.target-table th:first-child { width: 100%; }
+.target-add { display: grid; grid-template-columns: minmax(0, 360px) auto auto; justify-content: start; align-items: start; gap: 12px 24px; margin: 14px 0; }
+.field-label { display: block; margin: 0 0 5px; font-size: 13px; font-weight: 500; color: var(--text-sub); }
+.cash-buttons { display: flex; gap: 8px; }
+.cash-buttons button { white-space: nowrap; }
+.target-add .choices { max-height: 240px; overflow-y: auto; }
+@media (max-width: 640px) { .target-add { grid-template-columns: minmax(0, 1fr); } }

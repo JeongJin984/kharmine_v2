@@ -10,6 +10,9 @@ import com.kharmine.common.application.report.ReportService.DraftInput;
 import com.kharmine.common.application.report.ReportService.Page;
 import com.kharmine.common.application.report.ReportService.ReportMeta;
 import com.kharmine.common.application.report.ReportService.ReportView;
+import com.kharmine.common.application.report.ReportService.SharedMeta;
+import com.kharmine.common.application.report.ReportService.SharedPage;
+import com.kharmine.common.application.report.ReportService.SharedView;
 import com.kharmine.common.application.report.ReportService.Template;
 import com.kharmine.common.application.report.ReportStore.DraftRow;
 import com.kharmine.common.application.report.ReportStore.InstrumentRef;
@@ -18,10 +21,13 @@ import com.kharmine.common.application.report.ReportStore.Position;
 import com.kharmine.common.application.report.ReportStore.ReportRow;
 import com.kharmine.common.application.report.ReportStore.ReportStatus;
 import com.kharmine.common.application.report.ReportStore.RevisionRow;
+import com.kharmine.common.application.report.ReportStore.SharedQuery;
 import com.kharmine.common.application.report.ReportStore.Sort;
 import com.kharmine.common.application.report.ReportStore.TagMatch;
 import com.kharmine.common.application.report.ReportStore.TagRow;
+import com.kharmine.common.application.report.ReportStore.Visibility;
 import com.kharmine.common.application.support.Idempotency;
+import com.kharmine.common.domain.report.TagRules;
 import com.kharmine.common.security.AuthenticatedUser;
 import com.kharmine.core.api.ApiResponse;
 import com.kharmine.core.api.ApiResponses;
@@ -33,6 +39,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +65,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 추가 리포트·태그 (REST_API 2.3). 소유자는 인증 주체에서만 정한다. 남의 리포트·태그는 404이고,
  * 목록 필터에 남의 ID를 넣으면 결과가 0건이다(존재 여부를 알려 주지 않는다).
+ * 남의 것은 작성자가 공개한 것만 {@code /shared-reports}로 본다(ADR 0029).
  * 목록은 저장소(S3)를 읽지 않고, 어떤 응답에도 시세·평가는 없다.
  */
 @RestController
@@ -65,6 +73,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ReportController {
 
     private static final int MAX_FILTER_TAGS = 10;
+    private static final int MAX_SEARCH_LENGTH = 120;
 
     // --- 요청·응답 형태 ---
 
@@ -72,6 +81,9 @@ class ReportController {
     }
 
     record DraftRequest(Integer baseRevisionNumber, String reportTitle, String reportSummary, String bodyMarkdown) {
+    }
+
+    record SharedTagResponse(String name, int reportCount) {
     }
 
     record RenameTagRequest(String name) {
@@ -109,6 +121,8 @@ class ReportController {
             Integer planVersionNumberAtPublish,
             boolean hasUnpublishedDraft,
             ReportStatus status,
+            Visibility visibility,
+            boolean hiddenByOperator,
             Instant updatedAt,
             int version) {
 
@@ -121,8 +135,44 @@ class ReportController {
                     report.latestSummary(), meta.tags().stream().map(TagResponse::brief).toList(),
                     meta.instruments().stream().map(InstrumentResponse::of).toList(), report.latestRevisionNo(),
                     report.latestPublishedAt(), report.planVersionNoAtPublish(), report.hasUnpublishedDraft(),
-                    report.status(), report.updatedAt(), report.version());
+                    report.status(), report.visibility(), report.hiddenByOperator(),
+                    report.updatedAt(), report.version());
         }
+    }
+
+    record AuthorResponse(UUID publicProfileId, String nickname) {
+    }
+
+    /**
+     * 공개 리포트의 목록 항목. 남에게 보이는 것은 이것과 최신 발행본 본문뿐이다. 포트폴리오 ID·계획·초안·보유·금액은 없고,
+     * 태그도 이름만 준다(태그 ID는 작성자 것이다).
+     */
+    record SharedReportItem(
+            UUID reportId,
+            String title,
+            String summary,
+            String portfolioName,
+            AuthorResponse author,
+            boolean mine,
+            List<String> tags,
+            List<InstrumentResponse> instruments,
+            Instant publishedAt) {
+
+        static SharedReportItem of(SharedMeta meta) {
+            ReportRow report = meta.row().report();
+            return new SharedReportItem(
+                    report.id(), report.latestTitle(), report.latestSummary(), report.portfolioName(),
+                    new AuthorResponse(meta.row().authorProfileId(), meta.row().authorNickname()), meta.mine(),
+                    meta.tags().stream().map(TagRow::displayName).toList(),
+                    meta.instruments().stream().map(InstrumentResponse::of).toList(), report.latestPublishedAt());
+        }
+    }
+
+    record SharedReportListResponse(List<SharedReportItem> items, String nextCursor, String prevCursor) {
+    }
+
+    record SharedReportResponse(
+            SharedReportItem report, String bodyMarkdown, List<OutlineResponse> outline, int readingMinutes) {
     }
 
     /** 현재 계획의 투자 논리 요약(목록 맨 위 고정 카드). */
@@ -164,12 +214,12 @@ class ReportController {
 
     record DraftResponse(
             int version, Integer baseRevisionNumber, String reportTitle, String reportSummary, String bodyMarkdown,
-            Instant updatedAt) {
+            boolean aiWritten, Instant updatedAt) {
 
         static DraftResponse of(DraftRow draft) {
             return new DraftResponse(
                     draft.version(), draft.baseRevisionNo(), draft.title(), draft.summary(), draft.bodyMarkdown(),
-                    draft.updatedAt());
+                    draft.aiWritten(), draft.updatedAt());
         }
     }
 
@@ -271,24 +321,78 @@ class ReportController {
         String binding = String.join(
                 "|", userId.toString(), scope, tagIds.toString(), match.name(), String.valueOf(instrument),
                 reportStatus.name(), order.name(), Integer.toString(size));
-        Position from = null;
-        boolean backwards = false;
-        if (cursor != null && !cursor.isBlank()) {
-            String[] parts = ApiSupport.decodeCursor(binding, cursor).split("\\|", 3);
-            if (parts.length != 3 || !(parts[0].equals("N") || parts[0].equals("P"))) {
-                throw ApiSupport.invalid("cursor", "cursor가 올바르지 않습니다.");
-            }
-            backwards = parts[0].equals("P");
-            from = decodePosition(order, parts[1], parts[2]);
+        Start start = start(binding, order, cursor);
+        Page page = reports.list(query, start.from(), start.backwards(), size);
+        return new ReportListResponse(
+                null, page.items().stream().map(ReportItem::of).toList(),
+                nextCursor(binding, order, page.hasAfter(), page.last()),
+                previousCursor(binding, order, start, page.hasBefore(), page.first()));
+    }
+
+    // --- 공개 리포트 ---
+
+    /** 회원들이 공개한 추가 리포트(내가 공개한 것 포함). 차단한 작성자의 것은 빠진다. */
+    @GetMapping("/shared-reports")
+    ResponseEntity<ApiResponse<SharedReportListResponse>> shared(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false, name = "q") String title,
+            @RequestParam(required = false) String tag,
+            @RequestParam(required = false) String instrumentId,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String cursor,
+            HttpServletRequest request) {
+        Sort order = sort(sort);
+        if (order == Sort.UPDATED_DESC) {
+            throw ApiSupport.invalid("sort", "sort는 -publishedAt, title 중 하나여야 합니다.");
         }
-        Page page = reports.list(query, from, backwards, size);
-        boolean firstPage = from == null;
-        String next = page.hasAfter() ? ApiSupport.encodeCursor(binding, "N|" + encodePosition(order, page.last())) : null;
-        // 첫 쪽이면 이전 쪽이 없다.
-        String previous = !firstPage && page.hasBefore()
-                ? ApiSupport.encodeCursor(binding, "P|" + encodePosition(order, page.first()))
-                : null;
-        return new ReportListResponse(null, page.items().stream().map(ReportItem::of).toList(), next, previous);
+        int size = pageSize(limit);
+        String titleText = searchText(title, "q");
+        String tagText = searchText(tag, "tag");
+        String normalizedTag = tagText == null ? null : searchText(TagRules.normalizedSearch(tagText), "tag");
+        UUID instrument = ApiSupport.uuid(instrumentId, "instrumentId");
+        String binding = hash(Arrays.asList(
+                user.userId().toString(), "shared", titleText, normalizedTag, String.valueOf(instrument), order.name(),
+                size));
+        Start start = start(binding, order, cursor);
+        SharedPage page = reports.shared(
+                new SharedQuery(user.userId(), titleText, normalizedTag, instrument, order), start.from(),
+                start.backwards(), size);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .body(ApiResponses.of(
+                        new SharedReportListResponse(
+                                page.items().stream().map(SharedReportItem::of).toList(),
+                                nextCursor(binding, order, page.hasAfter(), page.last()),
+                                previousCursor(binding, order, start, page.hasBefore(), page.first())),
+                        request));
+    }
+
+    /** 태그 자동 완성: 볼 수 있는 공개 리포트의 태그, 많이 쓰인 순 10개. {@code q}가 없으면 가장 많이 쓰인 태그. */
+    @GetMapping("/shared-report-tags")
+    ApiResponse<ApiResponses.Page<SharedTagResponse>> sharedTags(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false, name = "q") String query,
+            HttpServletRequest request) {
+        return ApiResponses.page(
+                reports.sharedTags(user.userId(), query).stream()
+                        .map(tag -> new SharedTagResponse(tag.name(), tag.count()))
+                        .toList(),
+                request);
+    }
+
+    /** 공개 리포트의 최신 발행본. 비공개·보관·삭제·차단한 작성자의 것은 모두 404다. */
+    @GetMapping("/shared-reports/{reportId}")
+    ResponseEntity<ApiResponse<SharedReportResponse>> sharedReport(
+            @AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID reportId, HttpServletRequest request) {
+        SharedView view = reports.sharedView(user.userId(), reportId);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .body(ApiResponses.of(
+                        new SharedReportResponse(
+                                SharedReportItem.of(view.meta()), view.bodyMarkdown(),
+                                OutlineResponse.list(view.outline()), view.revision().readingMinutes()),
+                        request));
     }
 
     // --- 리포트 ---
@@ -335,7 +439,7 @@ class ReportController {
                 .body(ApiResponses.of(new ReportDetailResponse(ReportItem.of(view.meta()), latest), request));
     }
 
-    /** 태그(전체 교체)·관련 종목·보관 상태 변경. 리비전을 만들지 않는다. */
+    /** 태그(전체 교체)·관련 종목·보관 상태·공개 범위 변경. 리비전을 만들지 않는다. */
     @PatchMapping(
             value = "/reports/{reportId}",
             consumes = {"application/merge-patch+json", "application/json"})
@@ -347,7 +451,7 @@ class ReportController {
             HttpServletRequest request) {
         int expectedVersion = ApiSupport.expectedVersion(ifMatch);
         for (String key : changes.keySet()) {
-            if (!List.of("tags", "instrumentIds", "status").contains(key)) {
+            if (!List.of("tags", "instrumentIds", "status", "visibility").contains(key)) {
                 throw ApiSupport.invalid(key, "바꿀 수 없는 항목입니다.");
             }
         }
@@ -360,7 +464,12 @@ class ReportController {
             Object value = changes.get("status");
             status = ApiSupport.enumValue(ReportStatus.class, value instanceof String text ? text : "?", "status");
         }
-        reports.update(user.userId(), reportId, expectedVersion, tags, instruments, status);
+        Visibility visibility = null;
+        if (changes.containsKey("visibility")) {
+            Object value = changes.get("visibility");
+            visibility = ApiSupport.enumValue(Visibility.class, value instanceof String text ? text : "?", "visibility");
+        }
+        reports.update(user.userId(), reportId, expectedVersion, tags, instruments, status, visibility);
         ReportMeta meta = reports.meta(user.userId(), reportId);
         return ResponseEntity.ok()
                 .eTag(ApiSupport.etag(meta.report().version()))
@@ -523,6 +632,43 @@ class ReportController {
             throw ApiSupport.invalid("limit", "limit은 10, 20, 50 중 하나여야 합니다.");
         }
         return limit;
+    }
+
+    private static String searchText(String value, String field) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String text = value.strip();
+        if (text.codePointCount(0, text.length()) > MAX_SEARCH_LENGTH) {
+            throw ApiSupport.invalid(field, "검색어는 " + MAX_SEARCH_LENGTH + "자까지 쓸 수 있습니다.");
+        }
+        return text;
+    }
+
+    /** 읽기 시작할 위치. {@code from}이 null이면 첫 쪽이다. */
+    private record Start(Position from, boolean backwards) {
+    }
+
+    private static Start start(String binding, Sort sort, String cursor) {
+        if (cursor == null || cursor.isBlank()) {
+            return new Start(null, false);
+        }
+        String[] parts = ApiSupport.decodeCursor(binding, cursor).split("\\|", 3);
+        if (parts.length != 3 || !(parts[0].equals("N") || parts[0].equals("P"))) {
+            throw ApiSupport.invalid("cursor", "cursor가 올바르지 않습니다.");
+        }
+        return new Start(decodePosition(sort, parts[1], parts[2]), parts[0].equals("P"));
+    }
+
+    private static String nextCursor(String binding, Sort sort, boolean hasAfter, Position last) {
+        return hasAfter ? ApiSupport.encodeCursor(binding, "N|" + encodePosition(sort, last)) : null;
+    }
+
+    private static String previousCursor(String binding, Sort sort, Start start, boolean hasBefore, Position first) {
+        // 첫 쪽이면 이전 쪽이 없다.
+        return start.from() != null && hasBefore
+                ? ApiSupport.encodeCursor(binding, "P|" + encodePosition(sort, first))
+                : null;
     }
 
     /** 위치: 정렬 키 + id. 시각은 마이크로초(저장 정밀도), 제목은 Base64로 담는다. */

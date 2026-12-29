@@ -19,6 +19,12 @@ public interface ReportStore {
         DELETED
     }
 
+    /** 공개 범위. PUBLIC이면 다른 로그인 회원도 최신 발행본을 본다. 기본은 PRIVATE. */
+    enum Visibility {
+        PRIVATE,
+        PUBLIC
+    }
+
     enum Sort {
         /** 최근 발행순(기본). 미발행은 맨 뒤. */
         PUBLISHED_DESC,
@@ -38,6 +44,8 @@ public interface ReportStore {
             boolean portfolioArchived,
             UUID ownerUserId,
             ReportStatus status,
+            Visibility visibility,
+            boolean hiddenByOperator,
             Integer latestRevisionNo,
             String latestTitle,
             String latestSummary,
@@ -51,8 +59,8 @@ public interface ReportStore {
     }
 
     record DraftRow(
-            UUID reportId, Integer baseRevisionNo, String title, String summary, String bodyMarkdown, int version,
-            Instant updatedAt) {
+            UUID reportId, Integer baseRevisionNo, String title, String summary, String bodyMarkdown, boolean aiWritten,
+            int version, Instant updatedAt) {
     }
 
     /** 발행본. 본문은 여기 없고 {@code bodyObjectKey}의 파일에 있다. */
@@ -91,6 +99,19 @@ public interface ReportStore {
             Sort sort) {
     }
 
+    /** 공개 리포트 한 줄. 작성자는 공개 프로필 ID와 닉네임뿐이다. */
+    record SharedRow(ReportRow report, UUID authorProfileId, String authorNickname) {
+    }
+
+    /**
+     * 공개 리포트 목록 조건. 보는 사람이 차단한 작성자의 것은 빠진다.
+     *
+     * @param title 포트폴리오 이름이나 리포트 제목에 들어 있는 글자. null이면 거르지 않는다
+     * @param normalizedTag 태그 이름에 들어 있는 글자(정규화한 모양). null이면 거르지 않는다
+     */
+    record SharedQuery(UUID viewerUserId, String title, String normalizedTag, UUID instrumentId, Sort sort) {
+    }
+
     /** keyset 위치: 정렬 키(시각 또는 제목)와 id. */
     record Position(Instant time, String title, UUID id) {
     }
@@ -106,10 +127,8 @@ public interface ReportStore {
     /** SELECT … FOR UPDATE. 리포트를 바꾸는 트랜잭션은 포트폴리오 행 다음에 이 행을 잠근다. */
     Optional<ReportRow> lockReport(UUID reportId, UUID ownerUserId);
 
-    boolean updateStatus(UUID reportId, ReportStatus status, int expectedVersion, Instant now);
-
-    /** 태그·관련 종목처럼 리포트 행 밖의 속성이 바뀌었을 때 버전과 수정 시각만 올린다. */
-    boolean touch(UUID reportId, int expectedVersion, Instant now);
+    /** 보관 상태와 공개 범위를 저장하고 버전을 올린다. 태그·관련 종목만 바뀌었을 때도 같은 값으로 부른다. */
+    boolean updateState(UUID reportId, ReportStatus status, Visibility visibility, int expectedVersion, Instant now);
 
     void markDeleted(UUID reportId, Instant now);
 
@@ -123,6 +142,26 @@ public interface ReportStore {
      * 결과는 항상 정렬 순서대로 돌려준다.
      */
     List<ReportRow> list(ListQuery query, Position from, boolean backwards, int limit);
+
+    /** 자동 완성에 보일 태그와 그 태그가 붙은 공개 리포트 수. */
+    record TagCount(String name, int count) {
+    }
+
+    /**
+     * 이 사람에게 보이는 공개 리포트의 태그만, 많이 쓰인 순. {@link #findShared}와 같은 조건이 걸린다.
+     *
+     * @param normalizedText 태그 이름에 들어 있는 글자. null이면 모두
+     */
+    List<TagCount> sharedTags(UUID viewerUserId, String normalizedText, int limit);
+
+    /** 공개 리포트 한 쪽. {@link #findShared}와 같은 조건이 걸린다. */
+    List<SharedRow> listShared(SharedQuery query, Position from, boolean backwards, int limit);
+
+    /**
+     * 이 사람이 볼 수 있는 공개 리포트. 공개·활성·발행본 있음, 운영자가 숨기지 않음, 포트폴리오가 보관되지 않음, 작성자 계정이 활성,
+     * 보는 사람이 차단하지 않은 작성자일 때만 찾는다.
+     */
+    Optional<SharedRow> findShared(UUID reportId, UUID viewerUserId);
 
     // --- 초안 ---
 

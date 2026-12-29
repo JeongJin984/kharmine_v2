@@ -123,6 +123,42 @@ afterEach(() => {
 });
 
 describe("대시보드 (S02)", () => {
+  it("이름을 똑같이 적어야 포트폴리오를 지우고, 보관한 것도 지울 수 있다", async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+    let deleted = false;
+    const { calls } = stubApi(({ method, path }) => {
+      if (method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      if (path === "/portfolios") {
+        return ok({ items: deleted ? [] : [portfolio({ status: "ARCHIVED" })], nextCursor: null });
+      }
+      if (path.startsWith(`/portfolios/${PORTFOLIO_ID}/reports`)) {
+        return ok({ pinned: null, items: [], nextCursor: null, prevCursor: null });
+      }
+      if (path.startsWith(`/portfolios/${PORTFOLIO_ID}`)) {
+        return ok({ portfolio: portfolio({ status: "ARCHIVED" }), items: [], holdings: [], partial: false, draftVersion: 0 });
+      }
+      return ok({ items: [], nextCursor: null });
+    });
+    const router = renderAt(`/portfolios/${PORTFOLIO_ID}`);
+    fireEvent.click(await screen.findByRole("button", { name: "포트폴리오 삭제" }));
+    const dialog = screen.getByRole("dialog", { name: "포트폴리오를 삭제하시겠습니까?" });
+    const confirm = within(dialog).getByRole("button", { name: "삭제" });
+    expect(confirm).toHaveProperty("disabled", true);
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "장기" } });
+    expect(confirm).toHaveProperty("disabled", true);
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "장기 성장" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/portfolios"));
+    const call = calls.find((c) => c.method === "DELETE") as RecordedCall;
+    expect(call.path).toBe(`/portfolios/${PORTFOLIO_ID}`);
+    expect(call.body).toEqual({ confirmName: "장기 성장" });
+    expect(call.headers.get("If-Match")).toMatch(/^"v\d+"$/);
+  });
+
   it("보관함과 미확인 평가를 구분하고 허용 초과 항목만 펼친다", async () => {
     const { calls } = stubApi((call) => {
       if (call.path === "/assets") {
@@ -158,15 +194,19 @@ describe("포트폴리오 목록 (S06)", () => {
   it("포트폴리오마다 수익률을 보여 주고, 계산할 수 없으면 비운다 (AT-92)", async () => {
     stubApi((call) => call.path === "/portfolios"
       ? ok({ items: [
-          portfolio({ name: "이익", valuation: valuation({ returnPct: "24.509999" }) }),
-          portfolio({ portfolioId: "loss", name: "손실", valuation: valuation({ returnPct: "-3.200000", returnExcludedCount: 1 }) }),
+          portfolio({ name: "이익", kind: "REAL", valuation: valuation({ returnPct: "24.509999" }) }),
+          portfolio({ portfolioId: "loss", name: "손실", kind: "VIRTUAL", valuation: valuation({ returnPct: "-3.200000", returnExcludedCount: 1 }) }),
           portfolio({ portfolioId: "none", name: "모름" }),
         ], nextCursor: null })
       : common(call));
     renderAt("/portfolios");
     const row = async (name: RegExp) => within(await screen.findByRole("row", { name }));
-    expect((await row(/이익/)).getByText("+24.5%")).toHaveClass("up");
+    expect((await row(/이익/)).getByText("+24.51%")).toHaveClass("up");
     expect((await row(/손실/)).getByText("-3.2%")).toHaveClass("dn");
+    // 실물·가상 라벨, 비어 있으면 라벨이 없다(AT-96).
+    expect((await row(/이익/)).getByText("실물")).toBeInTheDocument();
+    expect((await row(/손실/)).getByText("가상")).toBeInTheDocument();
+    expect((await row(/모름/)).queryByText(/^(실물|가상)$/)).toBeNull();
     expect((await row(/모름/)).getByText("–")).toBeInTheDocument();
     expect(screen.getByText(/지원하지 않는 종목은 뺐습니다/)).toBeInTheDocument();
   });
@@ -191,11 +231,11 @@ describe("포트폴리오 상세 (S07)", () => {
     renderAt(`/portfolios/${PORTFOLIO_ID}`);
     const table = await screen.findByRole("table", { name: "구성 항목" });
     const x = within(table).getByRole("row", { name: /가상종목 X/ });
-    expect(within(x).getByText("41,666.66 KRW")).toBeInTheDocument();
+    expect(within(x).getByText("41,666.67 KRW")).toBeInTheDocument();
     expect(within(x).getByText("+20%")).toHaveClass("up");
     expect(within(within(table).getByRole("row", { name: /가상종목 Y/ })).getAllByText("–")).toHaveLength(2);
     const summary = screen.getByRole("region", { name: "평가 요약" });
-    expect(within(summary).getByText("-24.49%")).toHaveClass("dn");
+    expect(within(summary).getByText("-24.5%")).toHaveClass("dn");
     expect(summary).toHaveTextContent("(-305,000원)");
     expect(summary).toHaveTextContent("종목 1개는 뺐습니다");
   });
@@ -351,6 +391,41 @@ describe("투자 논리 리포트 (S09·S15)", () => {
     ]);
     // 뷰어는 시세 갱신을 요청하지 않는다.
     expect(calls.some((call) => call.path.startsWith("/market-data/refreshes"))).toBe(false);
+  });
+
+  it("목표 비중에는 종목과 현금을 하나씩 추가하고 입력칸 옆에 단위를 보인다", async () => {
+    const { calls } = stubApi((call) => {
+      if (call.path === `/portfolios/${PORTFOLIO_ID}/plan-draft` && call.method === "GET") {
+        return ok({
+          version: 3, basePlanVersionNumber: null, targets: [], targetWeightSum: "0.000000", defaultTolerancePp: "3.000000",
+          reportTitle: null, reportSummary: null, thesisMarkdown: "", changeReason: null, updatedAt: "2026-12-21T15:00:00Z",
+        });
+      }
+      if (call.path.startsWith("/instruments")) {
+        return ok({ items: [{ id: X, symbol: "KHX", name: "가상종목 X", market: "XKRX", currency: "KRW" }] });
+      }
+      if (call.path.startsWith(`/portfolios/${PORTFOLIO_ID}`) && call.method === "GET") {
+        return ok({ portfolio: portfolio({ currentPlan: null, status: "DRAFT" }), items: FIXTURE_ITEMS, holdings: [], partialView: false, draftVersion: 3 });
+      }
+      return common(call);
+    });
+    renderAt(`/portfolios/${PORTFOLIO_ID}/plan`);
+
+    const search = await screen.findByLabelText("종목 추가");
+    // 배정된 항목이 있어도 한꺼번에 넣는 버튼은 없다.
+    expect(screen.queryByRole("button", { name: /보유 항목/ })).toBeNull();
+    fireEvent.change(search, { target: { value: "KHX" } });
+    // 검색 중 Enter는 초안을 저장하지 않는다.
+    expect(fireEvent.keyDown(search, { key: "Enter" })).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: /가상종목 X \(KHX\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: "현금 (KRW) 추가" }));
+
+    expect(screen.getByLabelText("가상종목 X (KHX) 목표 비중").parentElement).toHaveTextContent(/^%$/);
+    expect(screen.getByLabelText("현금 (KRW) 허용 이탈폭").parentElement).toHaveTextContent(/^%p$/);
+    expect(screen.getByLabelText(/기본 허용 이탈폭/)).toHaveValue("3");
+    expect(screen.getByRole("button", { name: "현금 (KRW) 추가" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "현금 (USD) 추가" })).toBeEnabled();
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
   });
 
   it("초안 미리보기는 서버에 저장하지 않고 '초안 미리보기'로 표시한다", async () => {

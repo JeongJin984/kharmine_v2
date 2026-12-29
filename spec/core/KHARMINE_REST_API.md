@@ -128,14 +128,18 @@
 | DELETE | `/me/sessions/{sessionManagementId}` | 로그인 | 204 | 본인 세션 하나 종료 |
 | DELETE | `/me/sessions?scope=others` | 로그인 | 204 | 현재 세션 외 전부 종료 |
 | POST | `/me/withdrawal-requests` | 로그인, R, I | 202 | 탈퇴 요청. 라벨 중단, 삭제 작업 생성 |
+| GET | `/me/ai-keys` | 로그인 | 200 | 내 AI 연결 키 목록(이름·끝 4자·만든 때·만료·마지막 사용). 원문은 없다 |
+| POST | `/me/ai-keys` | 로그인, R | 201 | AI 연결 키 만들기. 본문 `{name}`. `key`는 이 응답에서만 나온다. 5개 초과 422 |
+| DELETE | `/me/ai-keys/{keyId}` | 로그인 | 204 | AI 연결 키 지우기. 바로 막힌다 |
 
 - 운영자 MFA는 어드민 화면(`/admin/mfa`)에만 있다. REST API는 없다.
+- AI 앱이 키로 붙는 `POST /mcp`는 REST API가 아니라 별도 앱이다(ARCH 14장). 키로는 이 문서의 API를 쓸 수 없다.
 
 ### 2.2 계좌·거래·자산·시세
 
 | 메서드 | 경로 | 권한·조건 | 성공 | 설명 |
 |---|---|---|---|---|
-| GET | `/accounts` | `account:read:own` | 200 | 본인 기록용 계좌 목록(`status` 필터) |
+| GET | `/accounts` | `account:read:own` | 200 | 본인 기록용 계좌 목록(`status` 필터). `kind`: `REAL`(증권사에서 불러옴)·`VIRTUAL`(직접 만듦) |
 | POST | `/accounts` | `account:manage:own`, I | 201 | 계좌 만들기 `{name, institutionLabel?, memo?, tradeAffectsCashDefault}` |
 | GET | `/accounts/{accountId}` | `account:read:own` | 200 | 계좌 상세·보유·현금·마지막 입력일 |
 | PATCH | `/accounts/{accountId}` | `account:manage:own`, M | 200 | 이름·기관명·메모·기본값 변경, `{"status":"ARCHIVED"}` 보관, `{"status":"ACTIVE"}` 보관 해제(활성 20개 초과면 422 `ACCOUNT_LIMIT_EXCEEDED`) |
@@ -143,7 +147,7 @@
 | POST | `/account-imports/preview` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own` | 200 | 계좌 불러오기 1단계 `{broker, appKey, appSecret}`. 증권사 잔고를 한 번 읽어 보여 주고 저장하지 않는다. 키는 응답과 함께 버린다. 사용자당 분당 5회. `no-store` |
 | POST | `/account-imports` | `account:manage:own`·`transaction:write:own`·`portfolio:write:own`, I | 201 | 계좌 불러오기 2단계 `{broker, name, holdings[{instrumentId, quantity, averageCost?}], cash[{currency, amount}]}`. 계좌 하나와 그 계좌 전체가 배정된 포트폴리오 하나를 원자적으로 만든다. 키는 받지 않는다 |
 | GET | `/transactions` | `transaction:read:own` | 200 | 최신 리비전 목록(keyset). 종목 거래는 symbol·instrumentName 포함. 필터 accountId·instrumentId·entryType·기간 |
-| POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션). 나눠 배정한 자산이 줄면 `allocationReductions: [{allocationId, quantity}]`로 어느 배정에서 줄일지 정하고, 줄인 뒤에도 배정 합계가 보유보다 많으면 422 `ALLOCATION_EXCEEDED`(정정·삭제도 같다). 매수·입금에 `portfolioId`를 주면 산 수량(입금액)을 그 포트폴리오의 몫에 더한다(한 트랜잭션). `portfolioQuantity`를 함께 주면 몫을 그 수량으로 맞춘다. 다른 포트폴리오에 전량 배정된 자산이면 409 `ALLOCATION_CONFLICT`이고, `fixWholeAllocation=true`면 그 배정을 사기 전 수량으로 고정하고 담는다 |
+| POST | `/transactions` | `transaction:write:own`, I | 201 | 거래 입력. 유형별 필수 필드 검증, 결과 수량 음수면 422 `NEGATIVE_HOLDING`, 결과 현금이 음수면 422 `NEGATIVE_CASH`(정정·삭제도 같다). 매수에 `depositShortfall=true`를 주면 모자란 금액의 CASH_IN을 함께 기록한다(한 트랜잭션). 나눠 배정한 자산이 줄면 `allocationReductions: [{allocationId, quantity}]`로 어느 배정에서 줄일지 정하고, 줄인 뒤에도 배정 합계가 보유보다 많으면 422 `ALLOCATION_EXCEEDED`(정정·삭제도 같다). 매수·입금에 `portfolioId`를 주면 산 수량(입금액)을 그 포트폴리오의 몫에 더한다(한 트랜잭션). `portfolioQuantity`를 함께 주면 몫을 그 수량으로 맞춘다. 매수에 `portfolioRestAccountId`를 더하면 산 수량은 매수 계좌의 몫에 더하고, 나머지(`portfolioQuantity` − 산 수량)는 그 계좌의 같은 종목 보유분에서 담는다. 다른 포트폴리오에 전량 배정된 자산이면 409 `ALLOCATION_CONFLICT`이고, `fixWholeAllocation=true`면 그 배정을 사기 전 수량으로 고정하고 담는다 |
 | POST | `/transactions/previews` | `transaction:write:own` | 200 | 저장 전 결과 보유·현금 미리보기(저장 안 함). `tradeAmount` = 수량 × 단가, 현금이 모자라면 `cashShortfall`. 외화면 저장된 환율 `fxRate`·`fxRateAsOf`와 모자란 금액(입금이면 입금액)의 원화 `cashNeededKrw`. 나눠 배정한 자산이 줄면 `allocationImpacts`에 자산별 미배정 수량·배정 목록·더 줄여야 하는 수량 |
 | PATCH | `/transactions/{entryId}` | `transaction:write:own`, M | 200 | 정정(새 리비전) |
 | DELETE | `/transactions/{entryId}` | `transaction:write:own`, M | 204 | 삭제(삭제 리비전) |
@@ -168,11 +172,13 @@
 | 메서드 | 경로 | 조건 | 성공 | 설명 |
 |---|---|---|---|---|
 | POST | `/portfolios` | I | 201 | 생성. 버전 0의 빈 초안도 함께 생성, `ETag` 반환 |
-| GET | `/portfolios` | | 200 | 본인 목록 |
+| GET | `/portfolios` | | 200 | 본인 목록. `kind`: 담긴 자산의 계좌 구분 `REAL`·`VIRTUAL`·`MIXED`, 비어 있으면 null |
 | GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount` |
 | PATCH | `/portfolios/{portfolioId}` | M | 200 | 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요) |
+| DELETE | `/portfolios/{portfolioId}` | M | 204 | 삭제. 본문 `{confirmName}`이 지금 이름과 다르면 400(`details.confirmName`). 딸린 기록까지 지우고 원장은 그대로다. 보관한 것도 된다 |
 | GET | `/portfolios/{portfolioId}/allocations` | | 200 | 현재·과거 배정(`?active=true`) |
 | POST | `/portfolios/{portfolioId}/allocations` | I | 201 | 여러 슬롯 배정(원자적). `assetSlotIds`는 전량, `shares: [{assetSlotId, quantity}]`는 그 수량·금액만큼. 전량 배정이 있거나 이 포트폴리오에 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`, 미배정 수량보다 많으면 422 `ALLOCATION_EXCEEDED` |
+| POST | `/portfolios/{portfolioId}/allocations/previews` | | 200 | `{assetSlotId, quantity}`: 이 자산의 몫을 그 수량(0 이상)으로 바꾸면 어떻게 되는지. `currentQuantity`·`heldQuantity`·`unallocatedQuantity`·`increase`·`decrease`(매도·출금할 수량)·`shortfall`(더 사거나 입금할 수량). 저장하지 않는다 |
 | PATCH | `/allocations/{allocationId}` | M, I | 200 | 하나만 지정: `{"portfolioId": "…"}` 본인 다른 포트폴리오로 이동(같은 자산의 일부 배정이 있으면 합침), `{"quantity": "30"}` 수량 변경, `{"whole": true}` 전량으로 변경 |
 | DELETE | `/allocations/{allocationId}` | M | 204 | 활성 배정 종료 |
 | GET | `/portfolios/{portfolioId}/plan-draft` | | 200 | 현재 초안(없으면 명시적 빈 상태), `ETag: "draft-vN"` |
@@ -196,12 +202,15 @@
 | GET | `/reports` | | 200 | 내 전체 추가 리포트. 같은 목록 규칙 + `portfolioId`(여러 개) 필터 |
 | POST | `/portfolios/{portfolioId}/reports` | I | 201 | 생성. 본문 `{template: ANALYSIS 또는 REVIEW 또는 BLANK, tags: [이름…], instrumentIds: […]}`(템플릿 값은 저장 안 함). 없는 태그 이름은 만든다. `ETag` 반환. 한도 초과 `422 REPORT_LIMIT_EXCEEDED`·`TAG_LIMIT_EXCEEDED` |
 | GET | `/reports/{reportId}` | | 200 | 메타 + 최신 발행본 읽기 모델(`?revision=N`이면 그 리비전). 필드는 투자 논리 리포트와 같고 `targets` 대신 `tags[{tagId, name}], instruments[], revisionNumber, planVersionNumberAtPublish, previousRevisionNumber, nextRevisionNumber`. 발행본이 없으면 `latestRevision: null`. 본문은 서버가 S3에서 읽어 넣는다(저장소 장애 `503 REPORT_STORAGE_UNAVAILABLE`) |
-| PATCH | `/reports/{reportId}` | M | 200 | `tags`(전체 교체, 이름 목록)·`instrumentIds` 변경, `{"status":"ARCHIVED"}` 또는 `{"status":"ACTIVE"}` 보관·해제. 리비전을 만들지 않음 |
+| PATCH | `/reports/{reportId}` | M | 200 | `tags`(전체 교체, 이름 목록)·`instrumentIds` 변경, `{"status":"ARCHIVED"}` 또는 `{"status":"ACTIVE"}` 보관·해제, `{"visibility":"PUBLIC"}` 또는 `{"visibility":"PRIVATE"}` 공개·비공개. 리비전을 만들지 않음 |
 | DELETE | `/reports/{reportId}` | M | 204 | 삭제(되돌릴 수 없음, 파일은 30일 뒤 정리) |
-| GET | `/reports/{reportId}/draft` | | 200 | 초안, `ETag: "draft-vN"` |
+| GET | `/reports/{reportId}/draft` | | 200 | 초안(`aiWritten`: 마지막으로 AI가 저장했는지), `ETag: "draft-vN"` |
 | PUT | `/reports/{reportId}/draft` | M | 200 | 초안 저장(제목 없어도 저장 가능, DB 저장) |
 | POST | `/reports/{reportId}/revisions` | M(초안 ETag), I | 201 | **발행**: 본문을 S3에 올린 뒤 불변 리비전 생성. 제목 필수. 그때의 계획 버전을 기록. 응답 revisionNumber·publishedAt. S3 실패 `503 REPORT_STORAGE_UNAVAILABLE`(리비전 안 생김, 같은 멱등키로 재시도 가능) |
 | GET | `/reports/{reportId}/revisions` | | 200 | 리비전 목록(본문 없음, keyset) |
+| GET | `/shared-reports` | | 200 | 회원들이 공개한 추가 리포트(내가 공개한 것 포함). 아래 공개 리포트 규칙 |
+| GET | `/shared-reports/{reportId}` | | 200 | 공개 리포트의 최신 발행본(`report` 항목 + `bodyMarkdown, outline, readingMinutes`). 볼 수 없으면 404 |
+| GET | `/shared-report-tags` | | 200 | 공개 리포트 태그 자동 완성. `?q=`(들어 있는 글자, 30자까지), 항목 `name, reportCount`, 많이 쓰인 순 10개. 볼 수 있는 공개 리포트의 태그만 |
 | GET | `/report-tags` | | 200 | 내 태그 목록. `?q=`(접두 일치, 자동 완성), 항목 `tagId, name, reportCount`, 기본 정렬 `-reportCount,name` |
 | PATCH | `/report-tags/{tagId}` | M | 200 | 이름 바꾸기. 정규화 후 같은 이름이 있으면 `409 TAG_CONFLICT` |
 | DELETE | `/report-tags/{tagId}` | M | 204 | 태그 삭제(리포트에서 떼고 리포트는 남김) |
@@ -210,8 +219,13 @@
   - 필터: `tag`(tagId, 반복 가능, 최대 10개) + `tagMatch=ALL`(기본)·`ANY`, `instrumentId`, `status=ACTIVE`(기본)·`ARCHIVED`, (`/reports`만) `portfolioId`. 남의 tagId·portfolioId를 넣으면 결과 0건(존재 여부를 알려 주지 않음).
   - 정렬: `sort=-publishedAt`(기본, 미발행은 맨 뒤)·`-updatedAt`·`title`. 동점은 `id`로 끊는다.
   - 페이지: `limit` 10·20(기본)·50(그 밖은 400), `cursor`. 응답 `nextCursor`(없으면 마지막 페이지), `prevCursor`(첫 페이지면 null). cursor에는 정렬 키 + id + 방향이 들고, 필터·정렬·limit·인증 주체에 결합된다(다른 조건에 쓰면 400). 전체 건수는 주지 않는다.
-  - 항목: `reportId, portfolioId, portfolioName, title, summary, tags[], latestRevisionNumber, latestPublishedAt, planVersionNumberAtPublish, hasUnpublishedDraft, status`. 본문·목차는 넣지 않는다(목록은 S3를 읽지 않음).
-- `/reports/{id}`도 포트폴리오 소유자 조건으로 조회한다. 타인 것은 404. 보관된 포트폴리오의 리포트에 쓰기 요청은 `409 PORTFOLIO_ARCHIVED`.
+  - 항목: `reportId, portfolioId, portfolioName, title, summary, tags[], latestRevisionNumber, latestPublishedAt, planVersionNumberAtPublish, hasUnpublishedDraft, status, visibility, hiddenByOperator`. 본문·목차는 넣지 않는다(목록은 S3를 읽지 않음).
+- **공개 리포트 규칙(ADR 0029):**
+  - 조건: `visibility=PUBLIC`, 상태 `ACTIVE`, 발행본 있음, 운영자가 숨기지 않음, 포트폴리오가 보관되지 않음, 작성자 계정 `ACTIVE`, 보는 사람이 차단하지 않은 작성자. 목록과 뷰어가 같은 조건을 쓰고, 맞지 않으면 이유 없이 404다.
+  - 쿼리: `q`(포트폴리오 이름이나 리포트 제목에 들어 있는 글자), `tag`(태그 이름에 들어 있는 글자, 대소문자와 앞의 `#` 무시), `instrumentId`. 검색어는 120자까지, 특수문자는 글자 그대로 찾는다. `sort=-publishedAt`(기본)·`title`, `limit`·`cursor`는 위 목록 규칙과 같다.
+  - 항목: `reportId, title, summary, portfolioName, author{publicProfileId, nickname}, mine, tags[](이름), instruments[], publishedAt`. 포트폴리오 ID·계획·초안·이전 리비전·보유·금액·비중은 넣지 않는다.
+  - 공개는 발행본이 있는 활성 리포트만 된다(아니면 400). 운영자가 숨긴 리포트는 `403 FORBIDDEN`(`reason=CONTENT_HIDDEN`). 보관하면 `PRIVATE`으로 바뀐다. 커뮤니티 제한 중에는 공개, 공개 중인 리포트의 발행·태그·종목 변경이 `403 FORBIDDEN`(`reason=COMMUNITY_RESTRICTED`)이고 비공개·보관·삭제는 된다.
+- `/reports/{id}`도 포트폴리오 소유자 조건으로 조회한다. 타인 것은 공개했어도 404(공개본은 `/shared-reports/{id}`). 보관된 포트폴리오의 리포트에 쓰기 요청은 `409 PORTFOLIO_ARCHIVED`.
 - 리비전 복원은 계획과 같은 방식(`GET ...?revision=N` → `PUT .../draft`).
 - **초안 미리보기**는 별도 API 없이 클라이언트가 편집 중인 내용을 같은 렌더러로 그린다(서버 저장 없음).
 - 초안·발행의 `reportTitle`(1~120자, 발행 시 필수)·`reportSummary`(≤300자) 검증 실패는 `422 REPORT_INVALID`, `details`에 필드별 오류.
@@ -222,10 +236,11 @@
 
 | 메서드 | 경로 | 권한·조건 | 성공 | 설명 |
 |---|---|---|---|---|
-| GET | `/posts` | `post:read` | 200 | `boardType`·`instrumentId`·`q`(검색)·`sort`·cursor |
-| POST | `/posts` | `post:create`, I | 201 | 글 작성 |
+| GET | `/posts` | `post:read` | 200 | `tag`(태그 이름에 들어 있는 글자, 대소문자와 앞의 `#` 무시, 30자까지)·`instrumentId`·`q`(제목·본문)·`sort`·cursor |
+| GET | `/post-tags` | `post:read` | 200 | 태그 자동 완성. `?q=`(들어 있는 글자), 항목 `name, postCount`, 많이 쓰인 순 10개. 피드에 보이는 글의 태그만 |
+| POST | `/posts` | `post:create`, I | 201 | 글 작성(`tags`·`instrumentId`는 선택) |
 | GET | `/posts/{postId}` | `post:read` | 200 | 글 + 현재 공개 라벨 |
-| PATCH | `/posts/{postId}` | `post:update:own`, M | 200 | 본인 글 수정 |
+| PATCH | `/posts/{postId}` | `post:update:own`, M | 200 | 본인 글 수정(`title`·`bodyMarkdown`·`tags`, 뺀 항목은 그대로) |
 | DELETE | `/posts/{postId}` | `post:delete:own` | 204 | 본인 글 삭제 |
 | GET | `/posts/{postId}/comments` | `post:read` | 200 | 댓글(부모 글 접근 범위 적용) |
 | POST | `/posts/{postId}/comments` | `comment:create`, I | 201 | 댓글 작성(대댓글은 `parentCommentId`, 1단계) |
@@ -257,6 +272,7 @@
 | `IDEMPOTENCY_KEY_REUSED` | 409 | 같은 멱등키로 다른 내용 요청 |
 | `JOB_ALREADY_RUNNING` | 409 | 충돌하는 작업 실행 중 |
 | `TAG_CONFLICT` | 409 | 같은 이름의 태그가 이미 있음 |
+| `ACCOUNT_KIND_MISMATCH` | 409 | 실물 계좌와 가상 계좌의 자산을 한 포트폴리오에 담으려 함(배정·이동·매수·입금). details `assetSlotId`·`portfolioId` |
 | `PORTFOLIO_ARCHIVED` | 409 | 보관된 포트폴리오에 쓰기 요청 |
 | `VERSION_CONFLICT` | 412 | `If-Match` 버전 불일치 |
 | `PRECONDITION_REQUIRED` | 428 | `If-Match` 누락 |
@@ -267,6 +283,7 @@
 | `NEGATIVE_CASH` | 422 | 현금을 0 아래로 더 줄임. details `shortfall`·`currency` |
 | `ACCOUNT_LIMIT_EXCEEDED` | 422 | 활성 계좌 20개 초과 |
 | `BROKER_CREDENTIALS_REJECTED` | 422 | 계좌 불러오기: 증권사가 키를 거부 |
+| `AI_KEY_LIMIT_EXCEEDED` | 422 | AI 연결 키 5개 초과 |
 | `REPORT_INVALID` | 422 | 리포트 제목·요약·본문 길이 위반(발행 시 제목 필수) |
 | `REPORT_LIMIT_EXCEEDED` | 422 | 포트폴리오당 추가 리포트 100개 초과 |
 | `TAG_LIMIT_EXCEEDED` | 422 | 사용자당 태그 200개 또는 리포트당 태그 10개 초과 |

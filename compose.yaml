@@ -156,6 +156,26 @@ services:
       retries: 40
       start_period: 20s
 
+  mcp:
+    # AI 앱이 붙는 /mcp (ADR 0031). 호스트에는 열지 않고 web(nginx)을 거친다. 리포트 저장소·시세 키는 주지 않는다.
+    build:
+      <<: *backend-build
+      target: mcp
+    profiles: [dev]
+    restart: on-failure:3
+    environment:
+      <<: *backend-env
+      METRICS_PORT: *metrics-port
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8082 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
   worker:
     # 공개 포트 없음. 작업은 DB 큐로만 받는다 (ARCH 3장).
     build:
@@ -189,6 +209,8 @@ services:
       api:
         condition: service_healthy
       admin:
+        condition: service_healthy
+      mcp:
         condition: service_healthy
 
   mailpit:

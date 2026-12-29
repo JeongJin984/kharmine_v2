@@ -163,6 +163,115 @@ class AccountImportIT extends ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("AT-96 실물 자산과 가상 자산은 한 포트폴리오에 섞이지 않는다")
+    void at96_realAndVirtualAssetsNeverShareAPortfolio() throws Exception {
+        ApiClient alice = loggedIn(verifiedUser());
+        String real = save(alice, saveBody("실물"), "import-" + UUID.randomUUID()).data().path("portfolioId").asString();
+        String realAccount = alice.get("/accounts").data().path("items").get(0).path("id").asString();
+        String mockAccount = LedgerFixture.createAccount(alice, "가상");
+        LedgerFixture.recordOk(alice, LedgerFixture.cashIn(mockAccount, "1000000"));
+        String mockCash = alice.get("/accounts/" + mockAccount).data().path("holdings").get(0).path("assetSlotId").asString();
+        String mock = portfolio(alice, "가상");
+        assertThat(kind(alice, mock)).isEqualTo("null"); // 비어 있으면 아직 정해지지 않았다.
+        assertThat(kind(alice, real)).isEqualTo("REAL");
+        for (JsonNode account : alice.get("/accounts").data().path("items")) {
+            assertThat(account.path("kind").asString())
+                    .isEqualTo(account.path("id").asString().equals(realAccount) ? "REAL" : "VIRTUAL");
+        }
+
+        for (JsonNode asset : alice.get("/assets").data().path("items")) {
+            assertThat(asset.path("accountKind").asString())
+                    .isEqualTo(asset.path("accountId").asString().equals(realAccount) ? "REAL" : "VIRTUAL");
+        }
+
+        // 배정
+        assertMismatch(allocate(alice, real, mockCash));
+        assertThat(allocate(alice, mock, mockCash).status()).isEqualTo(201);
+        assertThat(kind(alice, mock)).isEqualTo("VIRTUAL");
+
+        // 이동
+        JsonNode realAllocation = alice.get("/portfolios/" + real + "/allocations?active=true").data().path("items").get(0);
+        String realSlot = realAllocation.path("assetSlotId").asString();
+        assertMismatch(alice.send("PATCH", "/allocations/" + realAllocation.path("allocationId").asString(),
+                Map.of("portfolioId", mock),
+                Map.of("If-Match", "\"v" + realAllocation.path("version").asInt() + "\"", "Idempotency-Key", LedgerFixture.key())));
+
+        // 매수. 거절되면 거래도 남지 않는다.
+        int transactions = count(alice, "/transactions");
+        for (String[] pair : new String[][] {{realAccount, mock}, {mockAccount, real}}) {
+            Map<String, Object> buy = new java.util.LinkedHashMap<>(LedgerFixture.buy(pair[0], LedgerFixture.Y, "1", "10"));
+            buy.put("affectsCash", false);
+            buy.put("portfolioId", pair[1]);
+            assertMismatch(alice.send("POST", "/transactions", buy, Map.of("Idempotency-Key", LedgerFixture.key())));
+        }
+        assertThat(count(alice, "/transactions")).isEqualTo(transactions);
+
+        // 빈 포트폴리오에 두 가지를 한 번에 넣어도, 동시에 넣어도 한쪽만 담긴다.
+        String empty = portfolio(alice, "빈 것");
+        assertThat(alice.send("DELETE", "/allocations/" + realAllocation.path("allocationId").asString(), null,
+                Map.of("If-Match", "\"v" + realAllocation.path("version").asInt() + "\"", "Idempotency-Key", LedgerFixture.key()))
+                .status()).isLessThan(300);
+        JsonNode mockAllocation = alice.get("/portfolios/" + mock + "/allocations?active=true").data().path("items").get(0);
+        assertThat(alice.send("DELETE", "/allocations/" + mockAllocation.path("allocationId").asString(), null,
+                Map.of("If-Match", "\"v" + mockAllocation.path("version").asInt() + "\"", "Idempotency-Key", LedgerFixture.key()))
+                .status()).isLessThan(300);
+        assertMismatch(allocate(alice, empty, realSlot, mockCash));
+        assertThat(kind(alice, empty)).isEqualTo("null");
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> allocate(alice, empty, realSlot).status());
+            var second = pool.submit(() -> allocate(alice, empty, mockCash).status());
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(201, 409);
+        }
+
+        // 보관해도 구분은 남는다.
+        String before = kind(alice, real);
+        ApiClient.Response detail = alice.get("/portfolios/" + real);
+        assertThat(alice.send("PATCH", "/portfolios/" + real, Map.of("status", "ARCHIVED"),
+                Map.of("If-Match", "\"v" + detail.data().path("portfolio").path("version").asInt() + "\"", "Idempotency-Key", LedgerFixture.key()))
+                .status()).isEqualTo(200);
+        assertThat(kind(alice, real)).isEqualTo(before);
+
+        // 모자란 만큼은 가상 계좌에서 사고 나머지는 실물 계좌에서 담는 것도 섞는 것이다.
+        String another = portfolio(alice, "또 빈 것");
+        Map<String, Object> buy = new java.util.LinkedHashMap<>(LedgerFixture.buy(mockAccount, LedgerFixture.X, "10", "100"));
+        buy.put("affectsCash", false);
+        buy.put("portfolioId", another);
+        buy.put("portfolioQuantity", "30");
+        buy.put("portfolioRestAccountId", realAccount);
+        assertMismatch(alice.send("POST", "/transactions", buy, Map.of("Idempotency-Key", LedgerFixture.key())));
+        assertThat(count(alice, "/transactions")).isEqualTo(transactions);
+        assertThat(kind(alice, another)).isEqualTo("null");
+
+        // V0084는 전에 불러온 계좌를 거래 메모로 알아본다.
+        jdbc.sql("UPDATE asset_account SET kind = 'VIRTUAL' WHERE id = UUID_TO_BIN(?)").param(realAccount).update();
+        String script = new org.springframework.core.io.ClassPathResource("db/migration/V0084__account_kind.sql")
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        jdbc.sql(script.substring(script.indexOf("UPDATE asset_account")).replace(";", "")).update();
+        assertThat(alice.get("/accounts/" + realAccount).data().path("account").path("kind").asString()).isEqualTo("REAL");
+        assertThat(alice.get("/accounts/" + mockAccount).data().path("account").path("kind").asString()).isEqualTo("VIRTUAL");
+    }
+
+    private static String portfolio(ApiClient client, String name) {
+        return client.send("POST", "/portfolios", Map.of("name", name), Map.of("Idempotency-Key", LedgerFixture.key()))
+                .data().path("portfolioId").asString();
+    }
+
+    private static String kind(ApiClient client, String portfolioId) {
+        JsonNode kind = client.get("/portfolios/" + portfolioId).data().path("portfolio").path("kind");
+        return kind.isNull() ? "null" : kind.asString();
+    }
+
+    private static ApiClient.Response allocate(ApiClient client, String portfolioId, String... slots) {
+        return client.send("POST", "/portfolios/" + portfolioId + "/allocations", Map.of("assetSlotIds", List.of(slots)),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+    }
+
+    private static void assertMismatch(ApiClient.Response response) {
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(409);
+        assertThat(response.errorCode()).isEqualTo("ACCOUNT_KIND_MISMATCH");
+    }
+
+    @Test
     @DisplayName("AT-83 하나라도 저장할 수 없으면 계좌도 포트폴리오도 남지 않는다")
     void at83_saveIsAllOrNothing() {
         ApiClient alice = loggedIn(verifiedUser());

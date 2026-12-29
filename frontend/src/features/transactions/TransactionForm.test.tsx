@@ -11,13 +11,15 @@ const INSTRUMENT = { id: "i-x", market: "XKRX", symbol: "KHX", name: "가상종�
 const QUOTE = { instrumentId: "i-x", currency: "KRW", price: "50000.0000000000", priceAsOf: "2026-12-28T01:00:00Z", freshness: "FRESH", priceSource: "LIVE" };
 const PREVIEW = { resultingQuantity: "10", resultingCash: "500000", cashCurrency: "KRW", tradeAmount: "500000.0000000000", cashShortfall: null as string | null, cashNeededKrw: null as string | null, fxRate: null as string | null, fxRateAsOf: null as string | null, allocationImpacts: [] as AllocationImpact[] };
 
-function show({ quote = QUOTE as object, preview = PREVIEW, save = () => ok({}, 201), editing }: {
+function show({ quote = QUOTE as object, preview = PREVIEW, save = () => ok({}, 201), editing, portfolios = [] }: {
+  portfolios?: object[];
   quote?: object; preview?: typeof PREVIEW | ((call: RecordedCall) => typeof PREVIEW); save?: () => Response; editing?: Transaction } = {}) {
   const api = stubApi((call: RecordedCall) => {
     if (call.path.startsWith("/instruments?")) return ok({ items: [INSTRUMENT], nextCursor: null });
     if (call.path === "/market-data/refreshes") return ok({ refreshId: "r", status: "DONE", targetCount: 1, updatedCount: 1, failedCount: 0, skippedCount: 0 }, 202);
     if (call.path === "/instruments/i-x/quote") return ok(quote);
-    if (call.path === "/portfolios") return ok({ items: [], nextCursor: null });
+    if (call.path.startsWith("/accounts")) return ok({ items: [{ id: "a-1", name: "내 계좌", kind: "VIRTUAL" }], nextCursor: null });
+    if (call.path === "/portfolios") return ok({ items: portfolios, nextCursor: null });
     if (call.path === "/transactions/previews") return ok(typeof preview === "function" ? preview(call) : preview);
     if (call.path.startsWith("/transactions")) return save();
     return undefined;
@@ -38,6 +40,19 @@ async function pick() {
 afterEach(() => {
   vi.unstubAllGlobals();
   clearCsrfToken();
+});
+
+describe("담을 포트폴리오 (AT-96)", () => {
+  it("계좌와 구분이 같거나 비어 있는 포트폴리오만 고를 수 있다", async () => {
+    show({ portfolios: [
+      { portfolioId: "p-r", name: "증권사 것", status: "ACTIVE", kind: "REAL" },
+      { portfolioId: "p-v", name: "연습", status: "ACTIVE", kind: "VIRTUAL" },
+      { portfolioId: "p-0", name: "빈 것", status: "DRAFT", kind: null },
+    ] });
+    expect(await screen.findByRole("option", { name: "연습 (가상)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "빈 것" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("option", { name: /증권사 것/ })).toBeNull());
+  });
 });
 
 describe("현재가로 단가 채우기", () => {

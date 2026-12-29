@@ -106,7 +106,7 @@ export function ThesisViewerPage() {
   const base = `/portfolios/${portfolioId}`;
   return (
     <main className="report-page">
-      <nav className="toolbar no-print" aria-label="리포트 이동">
+      <nav className="toolbar bar no-print" aria-label="리포트 이동">
         <Link to={base}>현재 평가 보기</Link>
         {data.previousVersionNumber !== null ? (
           <Link to={`${base}/plans/${data.previousVersionNumber}/report`}>‹ 이전 버전 v{data.previousVersionNumber}</Link>

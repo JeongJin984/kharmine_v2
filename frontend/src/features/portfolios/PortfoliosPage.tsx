@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { createPortfolio, listPortfolios } from "../../api/portfolios";
+import { KindBadge } from "../../shared/AccountKind";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { ReturnRate } from "../../shared/Drift";
 import { CALCULATION_LABEL, PORTFOLIO_STATUS_LABEL, formatDateTime, formatKrw } from "../../shared/format";
@@ -18,14 +19,13 @@ export function PortfoliosPage() {
 
   return (
     <main>
-      <h1>포트폴리오</h1>
+      <div className="title-with-action">
+        <h1>포트폴리오</h1>
+        <AccountImportButton />
+      </div>
       <p className="muted">
         계좌와 상관없이 목적별로 자산을 묶습니다. 보관하지 않은 포트폴리오는 20개까지 만들 수 있습니다.
       </p>
-      <div className="actions">
-        <AccountImportButton />
-        <span className="hint">증권사 계좌 하나를 통째로 포트폴리오 하나로 만듭니다.</span>
-      </div>
       <CreatePortfolioForm />
 
       <div role="tablist" aria-label="포트폴리오 상태" className="tabs">
@@ -75,7 +75,7 @@ export function PortfoliosPage() {
               {shown.map((portfolio) => (
                 <tr key={portfolio.portfolioId}>
                   <td>
-                    <Link to={`/portfolios/${portfolio.portfolioId}`}>{portfolio.name}</Link>
+                    <Link to={`/portfolios/${portfolio.portfolioId}`}>{portfolio.name}</Link> <KindBadge kind={portfolio.kind} />
                   </td>
                   <td><span className={portfolio.status === "ACTIVE" ? "badge good" : "badge"}>{PORTFOLIO_STATUS_LABEL[portfolio.status]}</span></td>
                   <td>{portfolio.currentPlan ? `v${portfolio.currentPlan.versionNumber}` : "–"}</td>

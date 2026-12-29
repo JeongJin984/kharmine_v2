@@ -13,6 +13,7 @@
 | A05 | 수동 실행 | /admin/jobs/new | batch:run | 유형별 대상(전체/종목 1~500, 포트폴리오 ID, 사용자 ID), 미리보기, dry-run 버튼 구분. 백필 없음 |
 | A06 | 스케줄 | /admin/schedules · /{id} | batch:read / configure | 매일 전체 시세 갱신 23:59, 종목 마스터 07:30, 최대 시도, 화면 시세 캐시 60초(30~600), 갱신 버튼 간격 30초(10~300), 정리 작업 DAILY_REPORT_STORAGE_GC 04:00·DAILY_HOUSEKEEPING 04:30. 캐시·버튼 간격은 DB market_data_setting에 저장. 한 폼에 모음 [추정] |
 | A07 | 신고 처리 | /admin/community-reports · /{id} | community:moderate | 상태 탭, 대상 콘텐츠, 숨김·처리·기각 |
+| A12 | 공개 리포트 | /admin/shared-reports · /{id} | community:moderate | 공개 중·숨김 탭, 제목·닉네임 검색, 제목·요약·작성자(본문은 회원 화면 링크), 숨김·풀기(사유), 작성자 커뮤니티 제한. 배치는 A07과 같음(와이어프레임 없음, jay 2026-12-29) |
 | A08 | 사용자 | /admin/users · /{id} | user:read / suspend | 마스킹 목록(계좌 수·마지막 거래 입력일), 정지, 커뮤니티 제한 |
 | A09 | 세션 | /admin/sessions | session:*:any | 로그인됨 vs 온라인, 세션 종료 |
 | A10 | 그룹·역할 | /admin/groups · /admin/roles | iam:manage | 그룹 상세(역할·멤버), 역할 권한 체크박스, LAST_IAM_ADMIN_REQUIRED |

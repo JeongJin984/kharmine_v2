@@ -132,7 +132,7 @@ class WithdrawalAcceptanceIT extends ApiIntegrationTest {
         ok(client.send("PUT", "/me/badge-preferences", Map.of("enabled", true, "hiddenInstrumentIds", List.of()),
                 Map.of("If-Match", client.get("/me/badge-preferences").etag())));
         ok(client.send("PUT", "/me/blocks/" + otherProfileId, null, Map.of()));
-        return ok(client.send("POST", "/posts", Map.of("boardType", "INSTRUMENT", "instrumentId", LedgerFixture.X.toString(),
+        return ok(client.send("POST", "/posts", Map.of("tags", List.of("종목"), "instrumentId", LedgerFixture.X.toString(),
                         "title", "남는 글", "bodyMarkdown", "남는 본문"), key()))
                 .data().path("postId").asString();
     }
@@ -311,7 +311,7 @@ class WithdrawalAcceptanceIT extends ApiIntegrationTest {
                 "asset_account.owner_user_id", "verification_token.user_id", "user_session_activity.user_id",
                 "portfolio_review.created_by", "report_tag.owner_user_id", "portfolio_report_revision.created_by",
                 "badge_preference.user_id", "badge_hidden_instrument.user_id", "badge_snapshot.user_id",
-                "user_block.blocker_user_id", "user_mfa.user_id",
+                "user_block.blocker_user_id", "user_mfa.user_id", "ai_access_key.user_id",
                 // 내용을 비운 뼈대나 삭제 예약으로 남는다
                 "portfolio.owner_user_id", "portfolio_plan_version.created_by", "report_object.owner_user_id",
                 "public_profile.user_id", "community_post.author_user_id", "community_comment.author_user_id",

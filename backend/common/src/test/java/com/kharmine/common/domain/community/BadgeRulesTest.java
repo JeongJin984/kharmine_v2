@@ -7,7 +7,6 @@ import com.kharmine.common.domain.community.BadgeRules.Badge;
 import com.kharmine.common.domain.community.BadgeRules.BadgeCode;
 import com.kharmine.common.domain.community.BadgeRules.InstrumentHolding;
 import com.kharmine.common.domain.community.BadgeRules.Overall;
-import com.kharmine.common.domain.community.CommunityRules.BoardType;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.valuation.AssetValuation.CalculationStatus;
 import com.kharmine.common.domain.valuation.AssetValuation.Freshness;
@@ -121,15 +120,14 @@ class BadgeRulesTest {
                 () -> CommunityRules.postBody("  "), () -> CommunityRules.postBody("가".repeat(20_001)),
                 () -> CommunityRules.commentBody(null), () -> CommunityRules.commentBody("가".repeat(2_001)),
                 () -> CommunityRules.searchQuery("가"), () -> CommunityRules.searchQuery("가".repeat(51)),
-                () -> CommunityRules.boardAndInstrument(null, null),
-                () -> CommunityRules.boardAndInstrument(BoardType.INSTRUMENT, null),
-                () -> CommunityRules.boardAndInstrument(BoardType.GENERAL, X),
-                () -> CommunityRules.boardAndInstrument(BoardType.THESIS, X),
+                () -> CommunityRules.tags(List.of("쉼표,")), () -> CommunityRules.tags(List.of(" ")),
+                () -> CommunityRules.tags(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11")),
                 () -> CommunityRules.reportDescription("가".repeat(1_001)));
         for (Runnable check : invalid) {
             assertThatThrownBy(check::run).isInstanceOf(DomainException.class);
         }
-        CommunityRules.boardAndInstrument(BoardType.INSTRUMENT, X);
-        CommunityRules.boardAndInstrument(BoardType.GENERAL, null);
+        assertThat(CommunityRules.tags(null)).isEmpty();
+        assertThat(CommunityRules.tags(List.of("투자  논리", "ETF", "etf"))).extracting(tag -> tag.display())
+                .containsExactly("투자 논리", "ETF");
     }
 }

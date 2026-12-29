@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
- * 신고 처리와 글·댓글 숨김·복구 (admin WEB 2.4, SPEC A5). 운영자는 공개 콘텐츠와 신고 내용만 보고, 내용을 고치지
+ * 신고 처리와 글·댓글·공개 리포트 숨김·복구 (admin WEB 2.4, SPEC A5). 운영자는 공개 콘텐츠와 신고 내용만 보고, 내용을 고치지
  * 않는다. 신고자·작성자의 금융정보는 없다.
  */
 @Controller
@@ -126,6 +126,48 @@ class CommunityAdminController {
                         moderation.hideComment(user.userId(), id, reason, AdminForms.requestId(request));
                     } else {
                         moderation.restoreComment(user.userId(), id, reason, AdminForms.requestId(request));
+                    }
+                    return page;
+                });
+    }
+
+    @GetMapping("/admin/shared-reports")
+    String sharedReports(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String page,
+            Model model) {
+        String shown = "HIDDEN".equals(status) ? "HIDDEN" : "SHARED";
+        model.addAttribute("reports", directory.sharedReports(shown, q, AdminIds.page(page)));
+        model.addAttribute("status", shown);
+        model.addAttribute("q", q);
+        return "admin/shared-reports";
+    }
+
+    @GetMapping("/admin/shared-reports/{reportId}")
+    String sharedReport(@PathVariable String reportId, Model model) {
+        model.addAttribute("report", directory.sharedReport(AdminIds.parse(reportId)).orElseThrow(AdminIds::notFound));
+        return "admin/shared-report";
+    }
+
+    @PostMapping("/admin/shared-reports/{reportId}/{operation:hide|restore}")
+    String changeSharedReport(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable String reportId,
+            @PathVariable String operation,
+            @RequestParam(required = false) String reason,
+            @RequestParam(name = AdminForms.TOKEN_FIELD, required = false) String token,
+            HttpServletRequest request,
+            RedirectAttributes flash) {
+        UUID id = AdminIds.parse(reportId);
+        boolean hide = "hide".equals(operation);
+        String page = "/admin/shared-reports/" + id;
+        return forms.submit(user, request, token,
+                Submission.of(page, hide ? "리포트를 숨겼습니다." : "리포트 숨김을 풀었습니다."), flash, () -> {
+                    if (hide) {
+                        moderation.hideSharedReport(user.userId(), id, reason, AdminForms.requestId(request));
+                    } else {
+                        moderation.restoreSharedReport(user.userId(), id, reason, AdminForms.requestId(request));
                     }
                     return page;
                 });

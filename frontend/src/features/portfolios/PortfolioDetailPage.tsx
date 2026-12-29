@@ -7,10 +7,12 @@ import {
   type PortfolioDetail,
   type PortfolioItem,
   archivePortfolio,
+  deletePortfolio,
   updatePortfolio,
 } from "../../api/portfolios";
 import { listPortfolioReports, reportListParams } from "../../api/reports";
 import { Drift, ReturnRate } from "../../shared/Drift";
+import { Modal } from "../../shared/Modal";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import {
   CALCULATION_LABEL,
@@ -195,6 +197,7 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
 
       <ReportsCard portfolioId={portfolioId} portfolio={portfolio} />
       {portfolio.status !== "ARCHIVED" && <Settings portfolio={portfolio} />}
+      <DeletePortfolio portfolio={portfolio} />
     </>
   );
 }
@@ -257,6 +260,68 @@ function ReportsCard({ portfolioId, portfolio }: { portfolioId: string; portfoli
         <Link to={`/portfolios/${portfolioId}/reports`}>전체 보기</Link>
       </p>
     </section>
+  );
+}
+
+/** 이름을 다시 입력해야 지울 수 있다. 보관한 포트폴리오도 지울 수 있다. */
+function DeletePortfolio({ portfolio }: { portfolio: Portfolio }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const remove = useMutation({
+    mutationFn: () => deletePortfolio(portfolio, name),
+    onSuccess: async () => {
+      // 먼저 떠나야 지운 포트폴리오를 다시 읽지 않는다. 자산·리포트 목록도 바뀌므로 모두 새로 읽는다.
+      await navigate("/portfolios");
+      await queryClient.invalidateQueries();
+    },
+  });
+  const close = () => {
+    if (!remove.isPending) {
+      setOpen(false);
+      setName("");
+      remove.reset();
+    }
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    remove.mutate();
+  };
+  return (
+    <div className="actions">
+      <button type="button" className="secondary danger" onClick={() => setOpen(true)}>
+        포트폴리오 삭제
+      </button>
+      {open && (
+        <Modal title="포트폴리오를 삭제하시겠습니까?" onClose={close}>
+          <form onSubmit={submit}>
+            <p>
+              투자 논리와 계획 버전, 배정, 평가 이력, 점검 기록, 추가 리포트(공개 중인 것 포함)가 함께 지워집니다.{" "}
+              <strong>되돌릴 수 없습니다.</strong>
+            </p>
+            <p>계좌와 거래, 보유 자산은 그대로 남고, 담긴 자산은 미배정이 됩니다.</p>
+            <label className="confirm-name">
+              확인을 위해 포트폴리오 이름을 그대로 입력해 주세요: <strong>{portfolio.name}</strong>
+              <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" autoFocus required />
+            </label>
+            {remove.isError && (
+              <p className="form-error" role="alert">
+                {errorMessage(remove.error)}
+              </p>
+            )}
+            <div className="actions">
+              <button type="button" className="secondary" disabled={remove.isPending} onClick={close}>
+                취소
+              </button>
+              <button type="submit" className="danger" disabled={remove.isPending || name.trim() !== portfolio.name}>
+                {remove.isPending ? "삭제하는 중…" : "삭제"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
   );
 }
 

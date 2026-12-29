@@ -256,6 +256,59 @@ class JdbcAdminQueries implements AdminQueries {
         return "DELETED".equals(rs.getString("status")) ? null : rs.getString("body_markdown");
     }
 
+    // --- 공개 리포트 ---
+
+    private static final String SHARED_REPORTS = """
+            SELECT * FROM (
+                SELECT r.id, s.shared, r.hidden_by_operator, IF(s.shared, r.latest_title, NULL) AS title,
+                       IF(s.shared, r.latest_summary, NULL) AS summary, r.latest_published_at, r.published_sort_at,
+                       r.owner_user_id, p.nickname, u.community_restricted_until
+                FROM portfolio_report r
+                JOIN LATERAL (SELECT r.visibility = 'PUBLIC' AND r.status = 'ACTIVE'
+                                     AND r.latest_revision_no IS NOT NULL AS shared) s
+                JOIN public_profile p ON p.user_id = r.owner_user_id
+                JOIN app_user u ON u.id = r.owner_user_id
+                WHERE r.status <> 'DELETED' AND (s.shared OR r.hidden_by_operator)
+            ) x
+            """;
+
+    @Override
+    public Page<SharedReportRow> sharedReports(boolean hidden, String text, int page, int size) {
+        int limit = clamp(size);
+        StringBuilder where = new StringBuilder(" WHERE x.hidden_by_operator = ?");
+        List<Object> params = new ArrayList<>();
+        params.add(hidden);
+        if (text != null) {
+            // LIKE 특수문자는 글자 그대로 찾는다.
+            where.append(" AND (x.title LIKE ? OR x.nickname = ?)");
+            params.add("%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+            params.add(text);
+        }
+        params.add(limit + 1);
+        params.add((Math.max(page, 1) - 1) * limit);
+        List<SharedReportRow> rows = jdbc.sql(SHARED_REPORTS + where
+                        + " ORDER BY x.published_sort_at DESC, x.id DESC LIMIT ? OFFSET ?")
+                .params(params)
+                .query(JdbcAdminQueries::mapSharedReport)
+                .list();
+        return page(rows, page, limit);
+    }
+
+    @Override
+    public Optional<SharedReportRow> sharedReport(UUID reportId) {
+        return jdbc.sql(SHARED_REPORTS + " WHERE x.id = ?")
+                .param(bytes(reportId))
+                .query(JdbcAdminQueries::mapSharedReport)
+                .optional();
+    }
+
+    private static SharedReportRow mapSharedReport(ResultSet rs, int rowNum) throws SQLException {
+        return new SharedReportRow(
+                uuid(rs, "id"), rs.getString("title"), rs.getString("summary"), rs.getBoolean("shared"),
+                rs.getBoolean("hidden_by_operator"), instant(rs, "latest_published_at"), rs.getString("nickname"),
+                uuid(rs, "owner_user_id"), instant(rs, "community_restricted_until"));
+    }
+
     // --- 감사 로그 ---
 
     @Override

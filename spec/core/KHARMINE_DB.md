@@ -71,6 +71,17 @@
 
 Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 공식 MySQL 스키마(`schema-mysql.sql`)를 그대로 쓴다.
 
+### ai_access_key (AI 연결 키, V0088, ADR 0031)
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| id | BINARY(16) | PK | |
+| user_id | BINARY(16) | NN, FK→app_user | 탈퇴·비밀번호 재설정 때 행을 지운다 |
+| name | VARCHAR(40) | NN, CK(1~40자) | 사용자가 붙인 이름 |
+| key_hash | CHAR(64) | U, NN | SHA-256. 원문은 저장하지 않는다 |
+| key_hint | VARCHAR(4) | NN | 원문의 끝 4자. 목록에서 구분용 |
+| created_at / expires_at | DATETIME(6) | NN | 만료는 만든 뒤 90일 |
+| last_used_at | DATETIME(6) | NULL | 분당 최대 1회 갱신 |
+
 ## 3. 권한 → `../admin/KHARMINE_DB.md` 1장
 
 ## 4. 계좌·종목·시세
@@ -89,6 +100,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | memo | VARCHAR(200) | | 계좌번호 입력 금지 안내 |
 | trade_affects_cash_default | boolean | NN, 기본 true | 매수·매도 시 현금 반영 기본값 |
 | status | VARCHAR(32) | NN, CK | ACTIVE / ARCHIVED |
+| kind | VARCHAR(32) | NN, CK, 기본 VIRTUAL | REAL(증권사에서 불러옴) / VIRTUAL(직접 만듦). 바뀌지 않음(ADR 0027). 포트폴리오의 구분은 활성 배정의 이 값으로 구한다 |
 | ledger_generation | bigint | NN | 원장 변경마다 증가(평가·라벨 비교용) |
 | | | U(id, owner_user_id), IX(owner_user_id, status) | |
 
@@ -198,6 +210,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | current_plan_version_id | BINARY(16) | FK→portfolio_plan_version | |
 | current_snapshot_id | BINARY(16) | FK→portfolio_snapshot | 새 결과로만 전진 |
 | state_generation | bigint | NN | |
+| held_real_assets | BOOLEAN | NN, 기본 false | 실물 계좌의 자산이 담긴 적이 있으면 true(V0089). 배정을 끝내거나 계좌를 지워도 되돌리지 않는다. AI 연결에서 막는 기준(INV-23) |
 | | | IX(owner_user_id, status, created_at DESC, id DESC) | |
 
 ### portfolio_allocation
@@ -226,6 +239,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | thesis_markdown | MEDIUMTEXT | CK(CHAR_LENGTH ≤ 50,000) | 새 초안은 템플릿 섹션 뼈대 |
 | change_reason | TEXT | | |
 | default_tolerance_pp | DECIMAL(9,6) | NN, 기본 3 | |
+| ai_written | BOOLEAN | NN, 기본 false | 마지막으로 AI 연결로 저장했으면 true(V0088). 사용자가 저장·발행하면 false |
 | version | integer | NN | ETag `draft-vN` |
 | updated_at | DATETIME(6) | NN | |
 
@@ -278,8 +292,8 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 
 | 테이블 | 컬럼 | 제약 |
 |---|---|---|
-| portfolio_report | (공통) id BINARY(16), portfolio_id BINARY(16), owner_user_id BINARY(16), status VARCHAR(32) CK(ACTIVE/ARCHIVED/DELETED), latest_revision_no integer NULL, latest_title VARCHAR(120) NULL, latest_summary VARCHAR(300) NULL, latest_published_at DATETIME(6) NULL, sort_title VARCHAR(120) NN(최신 발행 제목, 없으면 초안 제목, 없으면 빈 문자열), has_unpublished_draft boolean NN, deleted_at DATETIME(6) NULL, version integer | U(id, owner_user_id)(복합 FK 대상), 복합 FK(portfolio_id, owner_user_id)→portfolio(id, owner_user_id). 목록 keyset 인덱스: IX(owner_user_id, status, published_sort_at DESC, id DESC), IX(portfolio_id, status, published_sort_at DESC, id DESC), IX(owner_user_id, status, updated_at DESC, id DESC), IX(owner_user_id, status, sort_title, id). `published_sort_at` = 생성 컬럼 `IFNULL(latest_published_at, '1000-01-01')` STORED(미발행을 최근 발행순 맨 뒤로 보내고 keyset 인덱스를 쓰기 위함). 100개 한도는 portfolio 행 잠금 후 COUNT |
-| portfolio_report_draft | report_id BINARY(16) PK FK, base_revision_no integer NULL, report_title VARCHAR(120) NULL, report_summary VARCHAR(300) NULL, body_markdown MEDIUMTEXT CK(CHAR_LENGTH ≤ 50,000), version integer NN, updated_at DATETIME(6) | 리포트당 1개. ETag `draft-vN`. 초안은 자주 바뀌고 낙관적 잠금이 필요해 DB에 둔다 |
+| portfolio_report | (공통) id BINARY(16), portfolio_id BINARY(16), owner_user_id BINARY(16), status VARCHAR(32) CK(ACTIVE/ARCHIVED/DELETED), visibility VARCHAR(32) NN 기본 PRIVATE CK(PRIVATE/PUBLIC)(V0085, ADR 0029), hidden_by_operator boolean NN 기본 FALSE(V0086, 어드민 숨김), latest_revision_no integer NULL, latest_title VARCHAR(120) NULL, latest_summary VARCHAR(300) NULL, latest_published_at DATETIME(6) NULL, sort_title VARCHAR(120) NN(최신 발행 제목, 없으면 초안 제목, 없으면 빈 문자열), has_unpublished_draft boolean NN, deleted_at DATETIME(6) NULL, version integer | U(id, owner_user_id)(복합 FK 대상), 복합 FK(portfolio_id, owner_user_id)→portfolio(id, owner_user_id). 목록 keyset 인덱스: IX(owner_user_id, status, published_sort_at DESC, id DESC), IX(portfolio_id, status, published_sort_at DESC, id DESC), IX(owner_user_id, status, updated_at DESC, id DESC), IX(owner_user_id, status, sort_title, id), IX(visibility, status, published_sort_at DESC, id DESC)(공개 목록). `published_sort_at` = 생성 컬럼 `IFNULL(latest_published_at, '1000-01-01')` STORED(미발행을 최근 발행순 맨 뒤로 보내고 keyset 인덱스를 쓰기 위함). 100개 한도는 portfolio 행 잠금 후 COUNT |
+| portfolio_report_draft | report_id BINARY(16) PK FK, base_revision_no integer NULL, report_title VARCHAR(120) NULL, report_summary VARCHAR(300) NULL, body_markdown MEDIUMTEXT CK(CHAR_LENGTH ≤ 50,000), ai_written BOOLEAN NN 기본 false(V0089, 마지막으로 AI 연결로 저장했으면 true), version integer NN, updated_at DATETIME(6) | 리포트당 1개. ETag `draft-vN`. 초안은 자주 바뀌고 낙관적 잠금이 필요해 DB에 둔다 |
 | portfolio_report_revision | id BINARY(16), report_id BINARY(16) FK, revision_no integer, report_title VARCHAR(120) NN CK(1~120자), report_summary VARCHAR(300) NULL, body_object_key VARCHAR(512) NN U, body_sha256 CHAR(64) NN, body_chars integer NN, outline_json JSON NN, reading_minutes integer NN, plan_version_id BINARY(16) NULL FK→portfolio_plan_version(발행 당시 적용 계획), created_by BINARY(16) FK, created_at DATETIME(6) | U(report_id, revision_no). UPDATE·DELETE 금지(삭제·탈퇴 정리 제외) |
 | portfolio_report_instrument | report_id BINARY(16) FK, instrument_id BINARY(16) FK | PK(report_id, instrument_id), IX(instrument_id, report_id). 리포트당 최대 10개 |
 
@@ -318,7 +332,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 - **객체:** `Content-Type: text/markdown; charset=utf-8`, 메타데이터는 `sha256`만. 덮어쓰기 금지(`If-None-Match: *` 조건부 쓰기). 크기 상한 = 50,000자 UTF-8 ≤ 200 KB.
 - **발행 순서:** ① `report_object`에 PENDING 행 커밋 → ② S3 업로드 → ③ 한 트랜잭션에서 리비전(또는 계획 버전) 행 생성 + `report_object` ATTACHED. ② 실패면 발행 실패(503), ③ 실패면 파일은 PENDING으로 남아 정리 작업이 지운다. DB 행이 먼저 생기고 파일이 없는 상태는 만들지 않는다.
 - **읽기:** API 서버가 S3에서 읽어 응답 본문으로 준다(브라우저에 presigned URL을 주지 않음, 소유권 검사·CSP를 같은 출처에서 유지). 읽은 본문의 sha256이 DB와 다르면 `500 REPORT_INTEGRITY_FAILED`로 기록하고 본문을 보여 주지 않는다. 불변이므로 api 프로세스 메모리 캐시 가능(소유권 검사는 캐시 앞에서).
-- **삭제:** 리포트 삭제·포트폴리오 데이터 삭제·탈퇴 시 해당 파일을 DELETE_PENDING(`delete_after` = 지금 + 30일). REPORT_STORAGE_GC가 매일 DELETE_PENDING 만료분과 24시간 넘은 PENDING을 지우고 버전까지 삭제한다.
+- **삭제:** 리포트 삭제·포트폴리오 삭제(ADR 0033, 딸린 행도 모두 지움)·탈퇴 시 해당 파일을 DELETE_PENDING(`delete_after` = 지금 + 30일). REPORT_STORAGE_GC가 매일 DELETE_PENDING 만료분과 24시간 넘은 PENDING을 지우고 버전까지 삭제한다.
 - **백업:** DB 백업 시점과 S3 버전 관리로 복구한다. DB를 과거 시점으로 복원하면 참조하는 키가 S3에 남아 있도록 DELETE_PENDING 보관 기간(30일)을 DB 백업 보관 기간 이상으로 둔다.
 
 ## 7. 핵심 제약 SQL
@@ -348,7 +362,8 @@ asset_slot·ledger_entry와 asset_account의 소유자 일치도 같은 복합 F
 
 | 테이블 | 주요 컬럼 | 제약·규칙 |
 |---|---|---|
-| community_post | (공통), author_user_id BINARY(16) FK, public_profile_id BINARY(16) FK, board_type VARCHAR(32) CK(GENERAL/INSTRUMENT/THESIS), instrument_id BINARY(16) NULL, title VARCHAR(120) CK(1~120자), body_markdown MEDIUMTEXT CK(≤20,000자), status VARCHAR(32) CK(VISIBLE/HIDDEN/DELETED) | INSTRUMENT면 instrument_id NN. IX(board_type, status, created_at DESC, id DESC), IX(instrument_id, status, created_at DESC, id DESC). 공개 응답에 author_user_id 금지 |
+| community_post | (공통), author_user_id BINARY(16) FK, public_profile_id BINARY(16) FK, instrument_id BINARY(16) NULL, title VARCHAR(120) CK(1~120자), body_markdown MEDIUMTEXT CK(≤20,000자), status VARCHAR(32) CK(VISIBLE/HIDDEN/DELETED) | instrument_id는 선택(V0087). IX(instrument_id, status, created_at DESC, id DESC). 공개 응답에 author_user_id 금지 |
+| community_post_tag | post_id BINARY(16) FK, normalized_name VARCHAR(30) bin, display_name VARCHAR(30) bin CK(1~30자), position SMALLINT | PK(post_id, normalized_name), IX(normalized_name, post_id). 글당 10개는 앱에서 검사(V0087, ADR 0030) |
 | community_comment | (공통), post_id BINARY(16) FK, author_user_id BINARY(16) FK, parent_comment_id BINARY(16) NULL, body_markdown TEXT CK(≤2,000자), status VARCHAR(32) CK | parent는 같은 post의 댓글(1단계). IX(post_id, status, created_at, id) |
 | community_report | id, reporter_user_id BINARY(16) FK, target_type VARCHAR(32) CK, target_id BINARY(16), reason_code VARCHAR(32) CK, description TEXT, status VARCHAR(32) CK(OPEN/RESOLVED/DISMISSED), resolved_by BINARY(16) NULL, resolution_reason TEXT, created_at | 같은 신고자·대상·사유의 OPEN 신고는 생성 컬럼(`IF(status='OPEN', …, NULL)`) + U. 대상 유형별 무결성 검증 |
 | user_block | blocker_user_id BINARY(16) FK, blocked_user_id BINARY(16) FK, created_at | U(blocker, blocked), CK(blocker <> blocked) |

@@ -1,5 +1,6 @@
 package com.kharmine.common.application.portfolio;
 
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
 import java.math.BigDecimal;
@@ -22,6 +23,7 @@ public interface PortfolioStore {
         ARCHIVED
     }
 
+    /** @param heldRealAssets 실물 계좌의 자산이 담긴 적이 있으면 참. 다시 거짓이 되지 않는다 (INV-23) */
     record PortfolioRow(
             UUID id,
             UUID ownerUserId,
@@ -31,13 +33,14 @@ public interface PortfolioStore {
             UUID currentPlanVersionId,
             UUID currentSnapshotId,
             long stateGeneration,
+            boolean heldRealAssets,
             int version,
             Instant createdAt) {
     }
 
-    /** 배정 대상 슬롯과 그 계좌의 상태. */
+    /** 배정 대상 슬롯과 그 계좌의 상태·구분. */
     record SlotRow(
-            UUID id, UUID accountId, boolean accountActive, SlotKind kind, UUID instrumentId, String currency) {
+            UUID id, UUID accountId, boolean accountActive, AssetAccountKind accountKind, SlotKind kind, UUID instrumentId, String currency) {
     }
 
     /**
@@ -58,6 +61,7 @@ public interface PortfolioStore {
             String thesisMarkdown,
             String changeReason,
             BigDecimal defaultTolerancePp,
+            boolean aiWritten,
             int version,
             Instant updatedAt) {
     }
@@ -97,6 +101,15 @@ public interface PortfolioStore {
 
     int countNotArchived(UUID ownerUserId);
 
+    /** 추가 리포트 행을 잠근다. 포트폴리오를 먼저 잠근 뒤에 부른다. */
+    void lockReportsOf(UUID portfolioId);
+
+    /** 발행된 투자 논리와 추가 리포트의 본문 파일 키. */
+    List<String> bodyObjectKeysOf(UUID portfolioId);
+
+    /** 포트폴리오와 딸린 행을 모두 지운다. 원장은 그대로다. 포트폴리오와 리포트를 잠근 뒤에 부른다. */
+    void deletePortfolio(UUID portfolioId);
+
     void insertPortfolio(PortfolioRow portfolio);
 
     Optional<PortfolioRow> findPortfolio(UUID portfolioId, UUID ownerUserId);
@@ -133,6 +146,15 @@ public interface PortfolioStore {
 
     /** 잠금 읽기(FOR UPDATE): 변경 트랜잭션에서 지금 커밋된 배정을 본다. */
     List<AllocationRow> activeAllocationsOfSlot(UUID assetSlotId);
+
+    /** 잠금 읽기: 이 포트폴리오에 지금 배정된 자산의 계좌 구분. 배정이 없으면 비어 있다. */
+    Set<AssetAccountKind> lockAccountKinds(UUID portfolioId);
+
+    /** 화면 표시용 계좌 구분. 보관돼 배정이 모두 끝난 포트폴리오는 마지막 배정으로 알려 준다. */
+    Set<AssetAccountKind> accountKinds(UUID portfolioId);
+
+    /** 잠그지 않고 읽는 보유 수량. 없으면 0. */
+    BigDecimal holdingQuantity(UUID assetSlotId);
 
     /** 잠금 읽기: 지금 커밋된 보유 수량. 없으면 0. */
     BigDecimal lockHoldingQuantity(UUID assetSlotId);
@@ -179,6 +201,9 @@ public interface PortfolioStore {
     }
 
     List<SlotAllocation> activeAllocationsOfOwner(UUID ownerUserId);
+
+    /** 이 계좌의 자산이 {@code heldRealAssets}인 포트폴리오에 담긴 적이 있는지. 끝난 배정도 센다 (INV-23). */
+    boolean accountSharedRealPortfolio(UUID accountId);
 
     /** 계좌를 지울 때 그 계좌 슬롯의 배정 이력까지 지운다(슬롯 행이 사라지므로 남길 수 없다). */
     void deleteAllocationsOfAccount(UUID accountId);

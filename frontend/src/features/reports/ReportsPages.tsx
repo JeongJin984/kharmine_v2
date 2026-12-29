@@ -5,7 +5,8 @@ import { listAllReports, listPortfolioReports, reportListParams, reportListQuery
 import { formatDate } from "../../shared/format";
 import { PORTFOLIOS_KEY } from "../portfolios/PortfoliosPage";
 import { PortfolioShell } from "../portfolios/PortfolioShell";
-import { REPORTS_KEY, ReportList } from "./ReportList";
+import { REPORTS_KEY } from "./keys";
+import { ReportList } from "./ReportList";
 
 /** S16 포트폴리오 리포트 목록: 맨 위 고정 = 현재 계획의 투자 논리, 그 아래 추가 리포트. */
 export function PortfolioReportsPage() {
@@ -25,8 +26,8 @@ export function PortfolioReportsPage() {
         const pinned = list.data?.pinned ?? null;
         return (
           <>
-            <div className="toolbar">
-              <span className="muted">포트폴리오당 추가 리포트 100개까지 · 본인만 볼 수 있습니다.</span>
+            <div className="toolbar bar">
+              <span className="muted">포트폴리오당 추가 리포트 100개까지 · 공개하지 않은 리포트는 본인만 봅니다.</span>
               {!readOnly && <Link to={`/portfolios/${portfolioId}/reports/new`}>+ 새 리포트</Link>}
             </div>
             {pinned && (
@@ -55,14 +56,14 @@ export function PortfolioReportsPage() {
   );
 }
 
-/** S19 내 전체 리포트: 모든 포트폴리오의 추가 리포트. 포트폴리오로도 거른다. */
-export function AllReportsPage() {
+/** S22 내 리포트: 내 모든 포트폴리오의 추가 리포트. 활성·보관됨, 태그, 포트폴리오로 거르고 여기서 공개한다. */
+export function MyReportsPage() {
   const portfolios = useQuery({ queryKey: PORTFOLIOS_KEY, queryFn: listPortfolios });
   return (
     <main>
-      <h1>리포트</h1>
+      <h1>내 리포트</h1>
       <p className="muted">
-        내 모든 포트폴리오의 추가 리포트입니다. 투자 논리 리포트는 각 포트폴리오에서 봅니다. <Link to="/settings/tags">태그 관리</Link>
+        내 모든 포트폴리오의 추가 리포트입니다. 공개한 것만 다른 회원이 봅니다. 투자 논리 리포트는 각 포트폴리오에서 봅니다. <Link to="/settings/tags">태그 관리</Link>
       </p>
       <ReportList scopeKey="all" load={listAllReports} portfolios={portfolios.data ?? []} />
     </main>

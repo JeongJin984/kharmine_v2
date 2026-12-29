@@ -36,6 +36,8 @@ public enum ErrorCode {
     ALLOCATION_CONFLICT,
     /** 배정한 합계가 보유보다 많아진다 (ADR 0022). */
     ALLOCATION_EXCEEDED,
+    /** 실물 계좌와 가상 계좌의 자산을 한 포트폴리오에 섞는다 (ADR 0027). */
+    ACCOUNT_KIND_MISMATCH,
     PORTFOLIO_ARCHIVED,
     TAG_CONFLICT,
     TARGET_WEIGHT_SUM_INVALID,
@@ -45,6 +47,8 @@ public enum ErrorCode {
     REPORT_LIMIT_EXCEEDED,
     TAG_LIMIT_EXCEEDED,
     PORTFOLIO_LIMIT_EXCEEDED,
+    /** AI 연결 키 5개 초과 (ADR 0031). */
+    AI_KEY_LIMIT_EXCEEDED,
     REPORT_INTEGRITY_FAILED,
     REPORT_STORAGE_UNAVAILABLE,
     NICKNAME_CONFLICT,

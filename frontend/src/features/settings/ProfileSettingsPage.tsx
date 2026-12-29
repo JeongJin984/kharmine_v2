@@ -93,11 +93,11 @@ function BadgeForm({ preferences }: { preferences: BadgePreferences }) {
   return (
     <form className="card" onSubmit={submit} aria-label="보유 라벨 공개 설정">
       <label className="inline">
-        <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> 종목 게시판에서 내 보유 라벨 공개
+        <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> 종목을 단 글에서 내 보유 라벨 공개
         (기본 꺼짐)
       </label>
       <p className="hint">
-        켜면 종목 게시판의 내 글과 댓글에 그 종목의 라벨이 붙습니다: &ldquo;보유 중(본인 입력)&rdquo;, 그 종목이 내 전체 자산의 20% 이상이면
+        켜면 종목을 단 내 글과, 종목을 단 글에 쓴 내 댓글에 그 종목의 라벨이 붙습니다: &ldquo;보유 중(본인 입력)&rdquo;, 그 종목이 내 전체 자산의 20% 이상이면
         &ldquo;고비중(본인 입력 기준)&rdquo;. 내가 직접 입력한 기록으로 계산한 것이며 서비스가 보유를 확인한 것이 아닙니다. 수량·금액·비중은 공개되지
         않습니다. 끄면 바로 사라집니다.
       </p>

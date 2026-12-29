@@ -17,7 +17,6 @@ import { formatDateTime, formatPct } from "../../shared/format";
 import { ReportLayout } from "../../shared/markdown/ReportLayout";
 import { outlineOf, readingMinutes } from "../../shared/markdown/outline";
 import { errorMessage } from "../auth/formHelpers";
-import { itemLabel } from "./PortfolioDetailPage";
 import { PortfolioShell } from "./PortfolioShell";
 import { TargetTable } from "./ThesisViewerPage";
 
@@ -237,13 +236,17 @@ function EditorForm({
   };
   const updateTarget = (key: string, patch: Partial<TargetRow>) =>
     change({ targets: form.targets.map((target) => (target.key === key ? { ...target, ...patch } : target)) });
-  const heldMissing = detail.items.filter((item) => !form.targets.some((target) => target.key === item.key));
 
   return (
     <>
       {restoredFrom !== null && (
         <p className="form-info" role="status">
           계획 v{restoredFrom}의 내용을 불러왔습니다. 아직 저장되지 않았습니다. 저장해야 초안이 되고, 자동으로 발행되지 않습니다.
+        </p>
+      )}
+      {saved.aiWritten && (
+        <p className="form-info" role="note">
+          AI가 쓴 초안입니다. 비중과 내용을 읽고 고친 뒤 직접 발행해 주세요.
         </p>
       )}
       <div role="tablist" aria-label="편집 방식" className="tabs">
@@ -307,12 +310,12 @@ function EditorForm({
             {form.targets.length === 0 && <p className="empty">아직 목표 항목이 없습니다. 아래에서 추가해 주세요.</p>}
             {form.targets.length > 0 && (
               <div className="table-scroll">
-                <table>
+                <table className="target-table">
                   <thead>
                     <tr>
                       <th scope="col">항목</th>
-                      <th scope="col">목표 %</th>
-                      <th scope="col">허용 이탈폭 %p (비우면 기본값)</th>
+                      <th scope="col">목표 비중</th>
+                      <th scope="col">허용 이탈폭 (비우면 기본값)</th>
                       <th scope="col">
                         <span className="visually-hidden">동작</span>
                       </th>
@@ -323,20 +326,27 @@ function EditorForm({
                       <tr key={target.key}>
                         <th scope="row">{target.label}</th>
                         <td>
-                          <input
-                            aria-label={`${target.label} 목표 비중`}
-                            inputMode="decimal"
-                            value={target.weight}
-                            onChange={(event) => updateTarget(target.key, { weight: event.target.value })}
-                          />
+                          <span className="unit-input">
+                            <input
+                              aria-label={`${target.label} 목표 비중`}
+                              inputMode="decimal"
+                              value={target.weight}
+                              onChange={(event) => updateTarget(target.key, { weight: event.target.value })}
+                            />
+                            %
+                          </span>
                         </td>
                         <td>
-                          <input
-                            aria-label={`${target.label} 허용 이탈폭`}
-                            inputMode="decimal"
-                            value={target.tolerance}
-                            onChange={(event) => updateTarget(target.key, { tolerance: event.target.value })}
-                          />
+                          <span className="unit-input">
+                            <input
+                              aria-label={`${target.label} 허용 이탈폭`}
+                              inputMode="decimal"
+                              placeholder={form.defaultTolerance}
+                              value={target.tolerance}
+                              onChange={(event) => updateTarget(target.key, { tolerance: event.target.value })}
+                            />
+                            %p
+                          </span>
                         </td>
                         <td>
                           <button
@@ -354,39 +364,38 @@ function EditorForm({
               </div>
             )}
             <p className="summary-line">
-              <span>
-                저장된 초안의 합계 <strong>{formatPct(saved.targetWeightSum)}%</strong>
-              </span>
-              {dirty && <span className="hint">고친 내용은 저장하면 합계에 반영됩니다.</span>}
-            </p>
-            <div className="toolbar">
-              {heldMissing.length > 0 && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() =>
-                    change({
-                      targets: [
-                        ...form.targets,
-                        ...heldMissing.map((item) => ({ key: item.key, label: itemLabel(item), weight: "0", tolerance: "" })),
-                      ],
-                    })
-                  }
-                >
-                  보유 항목 {heldMissing.length}개 추가
-                </button>
+              {/* 합계는 서버가 계산한다. 고친 뒤에는 옛 합계를 보여 주지 않고 저장해서 확인하게 한다. */}
+              {dirty ? (
+                <>
+                  <span>합계는 저장하면 계산합니다.</span>
+                  <button type="submit" className="link" disabled={save.isPending || publish.isPending}>
+                    저장하고 합계 보기
+                  </button>
+                </>
+              ) : (
+                <span>
+                  합계 <strong>{formatPct(saved.targetWeightSum)}%</strong>
+                </span>
               )}
-              <CashTargetAdder onAdd={addTarget} />
+            </p>
+            <div className="target-add">
+              <InstrumentTargetAdder onAdd={addTarget} />
+              <CashTargetAdder added={form.targets.map((target) => target.key)} onAdd={addTarget} />
+              <div>
+                <label className="field-label" htmlFor="default-tolerance">
+                  기본 허용 이탈폭
+                </label>
+                <span className="unit-input">
+                  <input
+                    id="default-tolerance"
+                    inputMode="decimal"
+                    value={form.defaultTolerance}
+                    onChange={(event) => change({ defaultTolerance: event.target.value })}
+                  />
+                  %p
+                </span>
+              </div>
             </div>
-            <InstrumentTargetAdder onAdd={addTarget} />
-            <label className="inline">
-              기본 허용 이탈폭 %p
-              <input
-                inputMode="decimal"
-                value={form.defaultTolerance}
-                onChange={(event) => change({ defaultTolerance: event.target.value })}
-              />
-            </label>
           </fieldset>
 
           <label>
@@ -440,22 +449,29 @@ function EditorForm({
   );
 }
 
-function CashTargetAdder({ onAdd }: { onAdd: (row: TargetRow) => void }) {
-  const [currency, setCurrency] = useState("KRW");
+const CASH_CURRENCIES = ["KRW", "USD"];
+
+function CashTargetAdder({ added, onAdd }: { added: string[]; onAdd: (row: TargetRow) => void }) {
   return (
-    <span className="inline">
-      <select aria-label="현금 통화" value={currency} onChange={(event) => setCurrency(event.target.value)}>
-        <option value="KRW">KRW</option>
-        <option value="USD">USD</option>
-      </select>
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => onAdd({ key: `CASH:${currency}`, label: `현금 (${currency})`, weight: "0", tolerance: "" })}
-      >
-        현금 항목 추가
-      </button>
-    </span>
+    <div role="group" aria-labelledby="cash-target-label">
+      <span id="cash-target-label" className="field-label">
+        현금 추가
+      </span>
+      <div className="cash-buttons">
+        {CASH_CURRENCIES.map((currency) => (
+          <button
+            key={currency}
+            type="button"
+            className="secondary"
+            aria-label={`현금 (${currency}) 추가`}
+            disabled={added.includes(`CASH:${currency}`)}
+            onClick={() => onAdd({ key: `CASH:${currency}`, label: `현금 (${currency})`, weight: "0", tolerance: "" })}
+          >
+            + {currency}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -473,10 +489,18 @@ function InstrumentTargetAdder({ onAdd }: { onAdd: (row: TargetRow) => void }) {
   };
   return (
     <div>
-      <label className="inline">
+      <label className="field-label" htmlFor="target-search">
         종목 추가
-        <input value={query} placeholder="종목명 또는 코드" onChange={(event) => setQuery(event.target.value)} />
       </label>
+      <input
+        id="target-search"
+        value={query}
+        placeholder="종목명 또는 코드"
+        autoComplete="off"
+        onChange={(event) => setQuery(event.target.value)}
+        // 검색하다 누른 Enter로 초안이 저장되지 않게 한다.
+        onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+      />
       {results.data && query.trim() !== "" && (
         <ul className="choices">
           {results.data.length === 0 && <li className="muted">찾는 종목이 없습니다.</li>}

@@ -18,9 +18,11 @@ import { ReviewsPage } from "../features/portfolios/ReviewsPage";
 import { ThesisViewerPage } from "../features/portfolios/ThesisViewerPage";
 import { NewReportPage, ReportEditorPage } from "../features/reports/ReportEditorPage";
 import { ReportViewerPage } from "../features/reports/ReportViewerPage";
-import { AllReportsPage, PortfolioReportsPage } from "../features/reports/ReportsPages";
+import { MyReportsPage, PortfolioReportsPage } from "../features/reports/ReportsPages";
+import { SharedReportPage, SharedReportsPage } from "../features/reports/SharedReportsPages";
 import { TagsPage } from "../features/reports/TagsPage";
 import { AccountSettingsPage } from "../features/settings/AccountSettingsPage";
+import { AiSettingsPage } from "../features/settings/AiSettingsPage";
 import { ProfileSettingsPage } from "../features/settings/ProfileSettingsPage";
 import { SecuritySettingsPage } from "../features/settings/SecuritySettingsPage";
 import { TransactionsPage } from "../features/transactions/TransactionsPage";
@@ -58,12 +60,14 @@ export const routes: RouteObject[] = [
       { path: "/portfolios/:portfolioId/plans/:versionNumber/report", element: <ThesisViewerPage /> },
       { path: "/portfolios/:portfolioId/history", element: <HistoryPage /> },
       { path: "/portfolios/:portfolioId/reviews", element: <ReviewsPage /> },
-      // 추가 리포트·태그 (S16~S20).
+      // 추가 리포트·태그 (S16~S20, S22, S23).
       { path: "/portfolios/:portfolioId/reports", element: <PortfolioReportsPage /> },
       { path: "/portfolios/:portfolioId/reports/new", element: <NewReportPage /> },
       { path: "/portfolios/:portfolioId/reports/:reportId", element: <ReportViewerPage /> },
       { path: "/portfolios/:portfolioId/reports/:reportId/edit", element: <ReportEditorPage /> },
-      { path: "/reports", element: <AllReportsPage /> },
+      { path: "/reports", element: <SharedReportsPage /> },
+      { path: "/reports/:reportId", element: <SharedReportPage /> },
+      { path: "/my/reports", element: <MyReportsPage /> },
       { path: "/settings/tags", element: <TagsPage /> },
       // 커뮤니티·라벨 (S11~S13).
       { path: "/community", element: <CommunityPage /> },
@@ -71,6 +75,7 @@ export const routes: RouteObject[] = [
       { path: "/community/posts/:postId", element: <PostPage /> },
       { path: "/settings/profile", element: <ProfileSettingsPage /> },
       { path: "/settings/security", element: <SecuritySettingsPage /> },
+      { path: "/settings/ai", element: <AiSettingsPage /> },
       { path: "/settings/account", element: <AccountSettingsPage /> },
     ],
   },

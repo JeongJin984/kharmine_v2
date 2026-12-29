@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { fetchAssets, listAccounts, searchInstruments } from "../../api/ledger";
 import { type PlanDraft, type PortfolioDetail, fetchPlanDraft, savePlanDraft } from "../../api/portfolios";
+import { KindMismatchAlert, accountsFor, isKindMismatch, withKind } from "../../shared/AccountKind";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { formatDecimal, formatPct } from "../../shared/format";
 import { allocationText } from "../assets/AssetTable";
@@ -48,10 +49,12 @@ export function AddInstrument({ detail }: { detail: PortfolioDetail }) {
     queryFn: () => fetchAssets({ view: "ACCOUNT", instrumentId: picked?.id }),
     enabled: picked !== null,
   });
-  const slots = held.data?.items ?? [];
+  // 실물 포트폴리오는 실물 계좌에서만, 가상 포트폴리오는 가상 계좌에서만 담는다.
+  const usable = accountsFor(accounts.data ?? [], detail.portfolio.kind);
+  const slots = (held.data?.items ?? []).filter((item) => usable.some((candidate) => candidate.id === item.accountId));
   // 이미 가진 계좌를 먼저 고른다.
-  const accountId = chosenAccount || (slots[0]?.accountId ?? accounts.data?.[0]?.id ?? "");
-  const account = accounts.data?.find((candidate) => candidate.id === accountId);
+  const accountId = chosenAccount || (slots[0]?.accountId ?? usable[0]?.id ?? "");
+  const account = usable.find((candidate) => candidate.id === accountId);
   const slot = slots.find((item) => item.accountId === accountId);
 
   function start(instrument: PickedInstrument | null) {
@@ -91,7 +94,7 @@ export function AddInstrument({ detail }: { detail: PortfolioDetail }) {
         return null;
       }
       return setShare(portfolioId, {
-        accountId: account.id, accountName: account.name, instrument, currency: instrument.currency, assetSlotId: slot?.assetSlotId ?? null,
+        accountId: account.id, accountName: account.name, accountKind: account.kind, instrument, currency: instrument.currency, assetSlotId: slot?.assetSlotId ?? null,
       }, amount);
     },
     onSuccess: async (missing, { instrument, amount }) => {
@@ -164,12 +167,19 @@ export function AddInstrument({ detail }: { detail: PortfolioDetail }) {
               </p>
               {accounts.data?.length === 0 ? (
                 <p className="hint">수량을 담으려면 먼저 <Link to="/accounts">계좌를 만들어</Link> 주세요.</p>
+              ) : accounts.data && usable.length === 0 ? (
+                <p className="form-info">
+                  {detail.portfolio.kind === "REAL"
+                    ? "실물 포트폴리오는 실물 계좌에서만 매수할 수 있는데, 사용 중인 실물 계좌가 없습니다."
+                    : "가상 포트폴리오는 가상 계좌에서만 매수할 수 있는데, 사용 중인 가상 계좌가 없습니다."}{" "}
+                  <Link to="/accounts">계좌로 가기</Link>
+                </p>
               ) : (
                 <div className="form-grid">
                   <div>
                     <label htmlFor="add-account">계좌</label>
                     <select id="add-account" value={accountId} onChange={(event) => setChosenAccount(event.target.value)}>
-                      {accounts.data?.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
+                      {usable.map((candidate) => <option key={candidate.id} value={candidate.id}>{withKind(candidate.name, candidate.kind)}</option>)}
                     </select>
                   </div>
                   <div>
@@ -186,7 +196,8 @@ export function AddInstrument({ detail }: { detail: PortfolioDetail }) {
               <p className="hint">계획 초안에 목표 0%로 들어갑니다. 비중은 투자 논리·계획에서 정합니다. 보유가 모자라면 매수로 기록할지 물어봅니다.</p>
             </>
           )}
-          {add.isError && <p className="form-error" role="alert">{errorMessage(add.error)}</p>}
+          <KindMismatchAlert error={add.error} onClose={() => add.reset()} />
+          {add.isError && !isKindMismatch(add.error) && <p className="form-error" role="alert">{errorMessage(add.error)}</p>}
           <div className="actions">
             <button type="button" className="secondary" onClick={() => setOpen(false)}>취소</button>
             {picked && (
@@ -226,7 +237,7 @@ export function AddInstrument({ detail }: { detail: PortfolioDetail }) {
       {shortage && (
         <ShortageDialog
           shortage={shortage}
-          portfolio={{ id: portfolioId, name: detail.portfolio.name }}
+          portfolio={{ id: portfolioId, name: detail.portfolio.name, kind: detail.portfolio.kind }}
           onSaved={() => finish("자산에 추가하고 포트폴리오에 담았습니다.")}
           onClose={() => setShortage(null)}
         />

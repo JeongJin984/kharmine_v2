@@ -40,8 +40,8 @@
 
 | 명령 | 결과 |
 |---|---|
-| `./scripts/build.sh` | 실행 JAR 3개(`backend/{core,admin,worker}/build/libs/app.jar`)와 프런트 정적 파일(`frontend/dist`) |
-| `./scripts/build.sh --images` | 컨테이너 이미지 4개(`kharmine-api`, `kharmine-admin`, `kharmine-worker`, `kharmine-web`) |
+| `./scripts/build.sh` | 실행 JAR 4개(`backend/{core,admin,worker,mcp}/build/libs/app.jar`)와 프런트 정적 파일(`frontend/dist`) |
+| `./scripts/build.sh --images` | 컨테이너 이미지 5개(`kharmine-api`, `kharmine-admin`, `kharmine-worker`, `kharmine-mcp`, `kharmine-web`) |
 | `./scripts/build.sh --clean` | 이전 산출물을 지우고 새로 빌드(`--images`와 함께 쓰면 Docker 캐시 없이) |
 
 Windows `cmd`: `scripts\build.bat`(옵션 같음). 빌드는 테스트를 돌리지 않는다. 테스트는 [5. 검증](#5-검증)을 본다.
@@ -58,7 +58,7 @@ Windows `cmd`: `scripts\build.bat`(옵션 같음). 빌드는 테스트를 돌리
 
 Windows `cmd`: `scripts\run.bat`(명령 같음. `.env`가 없으면 직접 만든다).
 
-띄우는 순서는 `mysql` → `migrate`(스키마 적용) → `seed`(데이터 채우기) → `api`·`admin`·`worker` → `web`이고, `mailpit`·`objectstore`가 함께 뜬다.
+띄우는 순서는 `mysql` → `migrate`(스키마 적용) → `seed`(데이터 채우기) → `api`·`admin`·`worker`·`mcp` → `web`이고, `mailpit`·`objectstore`가 함께 뜬다.
 
 | 주소 | 내용 |
 |---|---|
@@ -123,6 +123,17 @@ Windows `cmd`: `scripts\run.bat`(명령 같음. `.env`가 없으면 직접 만�
 - **키는 저장하지 않는다.** `.env`에도 적지 않는다(`.env`의 `LS_SEC_*`는 시세용 운영자 키다).
 - 실제 종목으로 맞추므로 `MARKET_DATA_PROVIDER=LS_SEC`일 때 쓸 수 있다. `MOCK`이면 실제 종목이 모두 "지원하지 않는 종목"으로 나온다.
 - localhost에서만 켤 수 있다. 끄려면 `.env`에 `ACCOUNT_IMPORT_ENABLED=false`.
+
+### AI 연결 (MCP)
+
+쓰고 있는 AI 앱에 말로 설명하면 AI가 **가상** 계좌·거래·자산·포트폴리오와 계획·리포트의 **초안**을 보고, 만들고, 고치고, 지운다. 실물 계좌와 실물 자산이 담긴 적이 있는 포트폴리오는 AI에게 없는 것처럼 보인다. 발행과 공개는 화면에서 직접 한다.
+
+1. **설정 › AI 연결**에서 이름과 비밀번호를 넣고 키를 만든다. 키는 그때 한 번만 보인다.
+2. 화면에 나온 명령을 터미널에 붙여 넣는다: `claude mcp add --transport http kharmine http://localhost:8088/mcp --header "Authorization: Bearer <키>"`. 다른 AI 앱은 MCP 서버(HTTP) 추가에 주소와 헤더를 넣는다.
+3. AI에게 말한다. 예: "1,000만 원으로 배당주 60, 채권 ETF 30, 현금 10인 가상 포트폴리오를 만들고 이유를 초안으로 써 줘."
+
+- 이 컴퓨터에서 도는 AI 앱만 연결된다. AI에게 한 말, 가상 자산의 수량·금액·수익률, 초안은 그 AI 회사로 간다. 실물 자산은 보내지 않는다.
+- 키는 5개까지, 90일 뒤 만료된다. 같은 화면에서 지우면 바로 끊긴다.
 
 ### 시세(모의)
 
@@ -234,7 +245,7 @@ cd frontend && npm run e2e      # 스택이 떠 있어야 한다
 ## 구조
 
 ```text
-backend/    Gradle 모듈 4개: common(라이브러리) · core(api) · admin · worker
+backend/    Gradle 모듈 5개: common(라이브러리) · core(api) · admin · worker · mcp(AI 연결)
 frontend/   React 19 + TypeScript + Vite, e2e/는 Playwright
 docker/     로컬 컨테이너 초기화 스크립트
 scripts/    dev-init, run, build, verify, scan, bootstrap-dev-user, reset-dev-data, aws/, perf/

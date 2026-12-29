@@ -64,9 +64,11 @@ public class AllocationShares {
      * 산 수량(입금이면 금액)을 담을 포트폴리오.
      *
      * @param quantity 담은 뒤 이 포트폴리오의 몫. null이면 지금 몫에 산 수량을 더한다
+     * @param restAccountId 산 계좌가 아닌 이 계좌의 같은 종목에서 나머지(quantity − 산 수량)를 담는다. 산 계좌만 쓰면 null (ADR 0026)
      * @param fixWholeAllocation 그 자산이 다른 포트폴리오에 전량 배정돼 있으면, 그 배정을 사기 전 수량으로 고정하는 데 동의했는지
      */
-    public record Destination(UUID portfolioId, BigDecimal quantity, boolean fixWholeAllocation) {
+    public record Destination(
+            UUID portfolioId, BigDecimal quantity, UUID restAccountId, boolean fixWholeAllocation) {
     }
 
     /**
@@ -142,6 +144,7 @@ public class AllocationShares {
             addCost(whole, acquisition); // 전량 배정이라 산 수량은 이미 들어 있다.
             return;
         }
+        AccountKinds.requireSame(store, destination.portfolioId(), store.findSlot(assetSlotId, ownerUserId).orElseThrow());
         Instant now = clock.instant();
         Set<UUID> changed = new TreeSet<>(Set.of(destination.portfolioId()));
         if (whole != null) {

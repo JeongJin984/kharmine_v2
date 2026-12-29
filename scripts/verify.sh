@@ -66,6 +66,7 @@ if $check_compose; then
     probe "admin health"   "http://127.0.0.1:${ADMIN_HOST_PORT:-8081}/actuator/health"   200
     probe "admin via web"  "http://127.0.0.1:${WEB_HOST_PORT:-8088}/admin"               302
     probe "admin login"    "http://127.0.0.1:${WEB_HOST_PORT:-8088}/admin/login"         200
+    probe "mcp via web"    "http://127.0.0.1:${WEB_HOST_PORT:-8088}/mcp"                 401
     probe "mailpit"        "http://127.0.0.1:${MAILPIT_UI_HOST_PORT:-8025}/"             200
     probe "objectstore"    "http://127.0.0.1:${OBJECTSTORE_HOST_PORT:-8333}/"            403
     for svc in worker; do

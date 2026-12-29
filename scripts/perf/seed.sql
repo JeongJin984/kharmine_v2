@@ -96,17 +96,19 @@ INSERT INTO portfolio_report_tag (report_id, tag_id, owner_user_id)
 SELECT UNHEX(CONCAT('018f0000a00c70008000', LPAD(HEX(n), 12, '0'))),
        UNHEX(CONCAT('018f0000a00b70008000', LPAD(HEX((n DIV 100) * 5 + n MOD 5), 12, '0'))),
        UNHEX(CONCAT('018f0000a00170008000', LPAD(HEX(n DIV 100), 12, '0'))) FROM num WHERE n < 10000;
-INSERT INTO community_post (id, created_at, updated_at, version, author_user_id, public_profile_id, board_type, instrument_id, title, body_markdown, status)
+INSERT INTO community_post (id, created_at, updated_at, version, author_user_id, public_profile_id, instrument_id, title, body_markdown, status)
 SELECT UNHEX(CONCAT('018f0000a00d70008000', LPAD(HEX(n), 12, '0'))), @now - INTERVAL n MINUTE, @now - INTERVAL n MINUTE, 0,
        UNHEX(CONCAT('018f0000a00170008000', LPAD(HEX(n MOD 100), 12, '0'))), UNHEX(CONCAT('018f0000a00270008000', LPAD(HEX(n MOD 100), 12, '0'))),
-       IF(n MOD 2 = 0, 'GENERAL', 'INSTRUMENT'), IF(n MOD 2 = 0, NULL, UNHEX(CONCAT('018f0000a00370008000', LPAD(HEX(n MOD 2000), 12, '0')))),
+       IF(n MOD 2 = 0, NULL, UNHEX(CONCAT('018f0000a00370008000', LPAD(HEX(n MOD 2000), 12, '0')))),
        CONCAT('부하 글 ', n), REPEAT('본문 내용입니다. ', 40), 'VISIBLE' FROM num WHERE n < 20000;
+INSERT INTO community_post_tag (post_id, normalized_name, display_name, position)
+SELECT UNHEX(CONCAT('018f0000a00d70008000', LPAD(HEX(n), 12, '0'))), CONCAT('태그', n MOD 200), CONCAT('태그', n MOD 200), 0 FROM num WHERE n < 20000;
 INSERT INTO audit_log (id, occurred_at, actor_type, actor_user_id, action, target_type, target_id, outcome)
 SELECT UNHEX(CONCAT('018f0000a00e70008000', LPAD(HEX(n), 12, '0'))), @now - INTERVAL n MINUTE, 'USER',
        UNHEX(CONCAT('018f0000a00170008000', LPAD(HEX(n MOD 100), 12, '0'))), 'PERF_SEED', 'NONE', NULL, 'SUCCESS' FROM num WHERE n < 50000;
 
 ANALYZE TABLE app_user, asset_account, asset_slot, holding_current, ledger_entry, ledger_entry_revision, instrument,
     provider_instrument_map, price_snapshot, price_current, portfolio, portfolio_allocation, portfolio_report,
-    portfolio_report_tag, community_post, audit_log;
+    portfolio_report_tag, community_post, community_post_tag, audit_log;
 SELECT (SELECT COUNT(*) FROM ledger_entry) AS entries, (SELECT COUNT(*) FROM asset_account) AS accounts,
        (SELECT COUNT(*) FROM instrument) AS instruments;

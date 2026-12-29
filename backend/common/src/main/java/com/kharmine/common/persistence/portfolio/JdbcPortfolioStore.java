@@ -7,6 +7,7 @@ import static com.kharmine.common.persistence.Sql.uuid;
 
 import com.kharmine.common.application.portfolio.PortfolioStore;
 import com.kharmine.common.domain.id.UuidV7;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
 import com.kharmine.common.domain.portfolio.TargetKey;
@@ -15,6 +16,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -29,7 +31,7 @@ class JdbcPortfolioStore implements PortfolioStore {
 
     private static final String PORTFOLIO_COLUMNS = """
             id, owner_user_id, name, description, status, current_plan_version_id, current_snapshot_id,
-            state_generation, version, created_at
+            state_generation, held_real_assets, version, created_at
             """;
 
     private static final String ALLOCATION_COLUMNS = "id, portfolio_id, asset_slot_id, quantity, average_cost, "
@@ -37,7 +39,7 @@ class JdbcPortfolioStore implements PortfolioStore {
 
     private static final String DRAFT_COLUMNS = """
             portfolio_id, base_plan_version_id, CAST(targets_json AS CHAR) AS targets_json, report_title,
-            report_summary, thesis_markdown, change_reason, default_tolerance_pp, version, updated_at
+            report_summary, thesis_markdown, change_reason, default_tolerance_pp, ai_written, version, updated_at
             """;
 
     private static final String PLAN_COLUMNS = """
@@ -171,7 +173,7 @@ class JdbcPortfolioStore implements PortfolioStore {
 
     private Optional<SlotRow> slot(UUID assetSlotId, UUID ownerUserId, String lock) {
         return jdbc.sql("""
-                        SELECT s.id, s.account_id, a.status AS account_status, s.kind, s.instrument_id, s.cash_currency
+                        SELECT s.id, s.account_id, a.status AS account_status, a.kind AS account_kind, s.kind, s.instrument_id, s.cash_currency
                         FROM asset_slot s JOIN asset_account a ON a.id = s.account_id
                         WHERE s.id = ? AND s.owner_user_id = ?
                         """ + lock)
@@ -186,7 +188,7 @@ class JdbcPortfolioStore implements PortfolioStore {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT s.id, s.account_id, a.status AS account_status, s.kind, s.instrument_id, s.cash_currency
+                        SELECT s.id, s.account_id, a.status AS account_status, a.kind AS account_kind, s.kind, s.instrument_id, s.cash_currency
                         FROM asset_slot s JOIN asset_account a ON a.id = s.account_id
                         WHERE s.id IN (:slots) AND s.owner_user_id = :owner
                         """)
@@ -201,6 +203,7 @@ class JdbcPortfolioStore implements PortfolioStore {
                 uuid(rs, "id"),
                 uuid(rs, "account_id"),
                 "ACTIVE".equals(rs.getString("account_status")),
+                AssetAccountKind.valueOf(rs.getString("account_kind")),
                 SlotKind.valueOf(rs.getString("kind")),
                 uuid(rs, "instrument_id"),
                 rs.getString("cash_currency"));
@@ -213,6 +216,68 @@ class JdbcPortfolioStore implements PortfolioStore {
                 .param(bytes(assetSlotId))
                 .query(JdbcPortfolioStore::allocation)
                 .list();
+    }
+
+    @Override
+    public Set<AssetAccountKind> lockAccountKinds(UUID portfolioId) {
+        // 배정 행만 잠근다. 계좌 행을 여기서 잠그면 계좌 → 포트폴리오 잠금 순서가 뒤집힌다.
+        return kinds(jdbc.sql("""
+                        SELECT c.kind
+                        FROM portfolio_allocation a
+                        JOIN asset_slot s ON s.id = a.asset_slot_id
+                        JOIN asset_account c ON c.id = s.account_id
+                        WHERE a.portfolio_id = ? AND a.valid_to IS NULL
+                        FOR UPDATE OF a
+                        """)
+                .param(bytes(portfolioId))
+                .query(String.class)
+                .list());
+    }
+
+    @Override
+    public Set<AssetAccountKind> accountKinds(UUID portfolioId) {
+        return kinds(jdbc.sql("""
+                        SELECT DISTINCT c.kind
+                        FROM portfolio p
+                        JOIN portfolio_allocation a ON a.portfolio_id = p.id
+                        JOIN asset_slot s ON s.id = a.asset_slot_id
+                        JOIN asset_account c ON c.id = s.account_id
+                        WHERE p.id = ? AND (a.valid_to IS NULL OR (p.status = 'ARCHIVED' AND a.valid_to = (
+                            SELECT MAX(last.valid_to) FROM portfolio_allocation last WHERE last.portfolio_id = p.id)))
+                        """)
+                .param(bytes(portfolioId))
+                .query(String.class)
+                .list());
+    }
+
+    @Override
+    public boolean accountSharedRealPortfolio(UUID accountId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM asset_slot s
+                            JOIN portfolio_allocation a ON a.asset_slot_id = s.id
+                            JOIN portfolio p ON p.id = a.portfolio_id
+                            WHERE s.account_id = ? AND p.held_real_assets)
+                        """)
+                .param(bytes(accountId))
+                .query(Boolean.class)
+                .single();
+    }
+
+    private static Set<AssetAccountKind> kinds(List<String> rows) {
+        Set<AssetAccountKind> result = EnumSet.noneOf(AssetAccountKind.class);
+        rows.forEach(row -> result.add(AssetAccountKind.valueOf(row)));
+        return result;
+    }
+
+    @Override
+    public BigDecimal holdingQuantity(UUID assetSlotId) {
+        return jdbc.sql("SELECT quantity FROM holding_current WHERE asset_slot_id = ?")
+                .param(bytes(assetSlotId))
+                .query(BigDecimal.class)
+                .optional()
+                .orElse(BigDecimal.ZERO);
     }
 
     @Override
@@ -250,6 +315,15 @@ class JdbcPortfolioStore implements PortfolioStore {
                         """)
                 .params(bytes(id), utc(now), utc(now), bytes(ownerUserId), bytes(portfolioId), bytes(assetSlotId),
                         quantity, averageCost, utc(now))
+                .update();
+        // 한 번 실물 자산을 담으면 해제하거나 계좌를 지워도 남는다 (INV-23).
+        jdbc.sql("""
+                        UPDATE portfolio SET held_real_assets = TRUE
+                        WHERE id = ? AND NOT held_real_assets AND EXISTS (
+                            SELECT 1 FROM asset_slot s JOIN asset_account c ON c.id = s.account_id
+                            WHERE s.id = ? AND c.kind = 'REAL')
+                        """)
+                .params(bytes(portfolioId), bytes(assetSlotId))
                 .update();
     }
 
@@ -314,6 +388,58 @@ class JdbcPortfolioStore implements PortfolioStore {
                     .update();
         }
         return affected;
+    }
+
+    @Override
+    public void lockReportsOf(UUID portfolioId) {
+        jdbc.sql("SELECT id FROM portfolio_report WHERE portfolio_id = ? ORDER BY id FOR UPDATE")
+                .param(bytes(portfolioId))
+                .query(byte[].class)
+                .list();
+    }
+
+    @Override
+    public List<String> bodyObjectKeysOf(UUID portfolioId) {
+        return jdbc.sql("""
+                        SELECT body_object_key FROM portfolio_plan_version WHERE portfolio_id = :id
+                        UNION ALL
+                        SELECT v.body_object_key FROM portfolio_report_revision v
+                        JOIN portfolio_report r ON r.id = v.report_id WHERE r.portfolio_id = :id
+                        """)
+                .param("id", bytes(portfolioId))
+                .query(String.class)
+                .list();
+    }
+
+    @Override
+    public void deletePortfolio(UUID portfolioId) {
+        // 서로 가리키는 포인터를 먼저 끊고, 자식부터 지운다.
+        for (String statement : List.of(
+                "UPDATE portfolio SET current_plan_version_id = NULL, current_snapshot_id = NULL WHERE id = ?",
+                "UPDATE portfolio_review SET correction_of_review_id = NULL WHERE portfolio_id = ?",
+                "DELETE FROM portfolio_review WHERE portfolio_id = ?",
+                "DELETE c FROM valuation_input_reference c JOIN portfolio_snapshot s ON s.id = c.snapshot_id"
+                        + " WHERE s.portfolio_id = ?",
+                "DELETE c FROM portfolio_snapshot_item c JOIN portfolio_snapshot s ON s.id = c.snapshot_id"
+                        + " WHERE s.portfolio_id = ?",
+                "DELETE FROM portfolio_snapshot WHERE portfolio_id = ?",
+                "DELETE c FROM portfolio_report_tag c JOIN portfolio_report r ON r.id = c.report_id"
+                        + " WHERE r.portfolio_id = ?",
+                "DELETE c FROM portfolio_report_instrument c JOIN portfolio_report r ON r.id = c.report_id"
+                        + " WHERE r.portfolio_id = ?",
+                "DELETE c FROM portfolio_report_draft c JOIN portfolio_report r ON r.id = c.report_id"
+                        + " WHERE r.portfolio_id = ?",
+                "DELETE c FROM portfolio_report_revision c JOIN portfolio_report r ON r.id = c.report_id"
+                        + " WHERE r.portfolio_id = ?",
+                "DELETE FROM portfolio_report WHERE portfolio_id = ?",
+                "DELETE FROM portfolio_allocation WHERE portfolio_id = ?",
+                "DELETE FROM portfolio_plan_draft WHERE portfolio_id = ?",
+                "DELETE c FROM portfolio_target c JOIN portfolio_plan_version v ON v.id = c.plan_version_id"
+                        + " WHERE v.portfolio_id = ?",
+                "DELETE FROM portfolio_plan_version WHERE portfolio_id = ?",
+                "DELETE FROM portfolio WHERE id = ?")) {
+            jdbc.sql(statement).param(bytes(portfolioId)).update();
+        }
     }
 
     @Override
@@ -426,12 +552,12 @@ class JdbcPortfolioStore implements PortfolioStore {
         jdbc.sql("""
                         INSERT INTO portfolio_plan_draft (portfolio_id, base_plan_version_id, targets_json,
                             report_title, report_summary, thesis_markdown, change_reason, default_tolerance_pp,
-                            version, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ai_written, version, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(bytes(draft.portfolioId()), bytes(draft.basePlanVersionId()), draft.targetsJson(),
                         draft.reportTitle(), draft.reportSummary(), draft.thesisMarkdown(), draft.changeReason(),
-                        draft.defaultTolerancePp(), draft.version(), utc(draft.updatedAt()))
+                        draft.defaultTolerancePp(), draft.aiWritten(), draft.version(), utc(draft.updatedAt()))
                 .update();
     }
 
@@ -440,13 +566,13 @@ class JdbcPortfolioStore implements PortfolioStore {
         return jdbc.sql("""
                         UPDATE portfolio_plan_draft
                         SET base_plan_version_id = ?, targets_json = ?, report_title = ?, report_summary = ?,
-                            thesis_markdown = ?, change_reason = ?, default_tolerance_pp = ?, version = version + 1,
+                            thesis_markdown = ?, change_reason = ?, default_tolerance_pp = ?, ai_written = ?, version = version + 1,
                             updated_at = ?
                         WHERE portfolio_id = ? AND version = ?
                         """)
                 .params(bytes(draft.basePlanVersionId()), draft.targetsJson(), draft.reportTitle(),
                         draft.reportSummary(), draft.thesisMarkdown(), draft.changeReason(),
-                        draft.defaultTolerancePp(), utc(draft.updatedAt()), bytes(draft.portfolioId()),
+                        draft.defaultTolerancePp(), draft.aiWritten(), utc(draft.updatedAt()), bytes(draft.portfolioId()),
                         expectedVersion)
                 .update() == 1;
     }
@@ -589,6 +715,7 @@ class JdbcPortfolioStore implements PortfolioStore {
                 uuid(rs, "current_plan_version_id"),
                 uuid(rs, "current_snapshot_id"),
                 rs.getLong("state_generation"),
+                rs.getBoolean("held_real_assets"),
                 rs.getInt("version"),
                 instant(rs, "created_at"));
     }
@@ -615,6 +742,7 @@ class JdbcPortfolioStore implements PortfolioStore {
                 rs.getString("thesis_markdown"),
                 rs.getString("change_reason"),
                 rs.getBigDecimal("default_tolerance_pp"),
+                rs.getBoolean("ai_written"),
                 rs.getInt("version"),
                 instant(rs, "updated_at"));
     }

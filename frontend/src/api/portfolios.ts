@@ -1,7 +1,7 @@
 // 포트폴리오·배정·계획·점검·평가 이력 API (REST_API 2.3).
 // 금액·비중·이탈은 서버가 계산한 Decimal 문자열 그대로다. 프런트에서 계산하지 않는다.
 import { apiFetch, apiSend } from "./client";
-import type { CalculationStatus, Freshness, PriceSource } from "./ledger";
+import type { CalculationStatus, Freshness, PortfolioKind, PriceSource } from "./ledger";
 
 export type PortfolioStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
 export type DriftState = "IN_BAND" | "OUT_OF_BAND" | "UNVERIFIED" | "NOT_CALCULABLE";
@@ -45,6 +45,8 @@ export interface Portfolio {
   description: string | null;
   baseCurrency: string;
   status: PortfolioStatus;
+  /** 아직 담긴 자산이 없으면 null. */
+  kind: PortfolioKind | null;
   createdAt: string;
   version: number;
   currentPlan: PlanSummary | null;
@@ -60,6 +62,8 @@ export interface PortfolioItem {
   name: string | null;
   market: string | null;
   currency: string | null;
+  /** 이 포트폴리오에 담은 수량의 합(계좌 구분 없이). 과거 스냅샷에는 없다. */
+  quantity: string | null;
   valueKrw: string | null;
   targetWeightPct: string | null;
   currentWeightPct: string | null;
@@ -136,6 +140,8 @@ export interface PlanDraft {
   reportSummary: string | null;
   thesisMarkdown: string | null;
   changeReason: string | null;
+  /** 마지막으로 AI 연결로 저장했으면 true (ADR 0031). */
+  aiWritten: boolean;
   updatedAt: string;
 }
 
@@ -256,6 +262,13 @@ export function archivePortfolio(portfolio: Pick<Portfolio, "portfolioId" | "ver
   });
 }
 
+/** 딸린 기록까지 지운다. 서버가 지금 이름과 같은지 검사한다. 계좌와 거래는 그대로다. */
+export function deletePortfolio(portfolio: Pick<Portfolio, "portfolioId" | "version">, confirmName: string): Promise<void> {
+  return apiSend("DELETE", `/portfolios/${portfolio.portfolioId}`, { confirmName }, {
+    "If-Match": `"v${portfolio.version}"`,
+  });
+}
+
 export async function listAllocations(portfolioId: string, activeOnly: boolean): Promise<Allocation[]> {
   return (await apiFetch<Page<Allocation>>(`/portfolios/${portfolioId}/allocations?active=${activeOnly}`)).items;
 }
@@ -266,6 +279,24 @@ export async function allocateSlots(portfolioId: string, shares: { assetSlotId: 
     "Idempotency-Key": idempotencyKey(),
   });
   return page.items;
+}
+
+/** 한 계좌의 몫을 바꾸면 어떻게 되는지. 수량은 모두 서버가 계산한다. */
+export interface SharePreview {
+  allocationId: string | null;
+  whole: boolean;
+  currentQuantity: string;
+  heldQuantity: string;
+  unallocatedQuantity: string;
+  increase: string;
+  /** 매도·출금할 수량. */
+  decrease: string;
+  /** 보유로 채울 수 없어 더 사거나 입금해야 하는 수량. */
+  shortfall: string;
+}
+
+export function previewShare(portfolioId: string, assetSlotId: string, quantity: string): Promise<SharePreview> {
+  return apiSend("POST", `/portfolios/${portfolioId}/allocations/previews`, { assetSlotId, quantity });
 }
 
 /** 셋 중 하나: 다른 포트폴리오로 이동, 수량 변경, 전량으로 변경. */

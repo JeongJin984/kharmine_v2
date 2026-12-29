@@ -10,12 +10,14 @@ import com.kharmine.common.application.portfolio.PortfolioHistoryService.Snapsho
 import com.kharmine.common.application.portfolio.PortfolioService.AllocationView;
 import com.kharmine.common.application.portfolio.PortfolioService.ItemLabel;
 import com.kharmine.common.application.portfolio.PortfolioService.PortfolioView;
+import com.kharmine.common.application.portfolio.PortfolioService.ShareChange;
 import com.kharmine.common.application.portfolio.PortfolioStore.AllocationRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PlanVersionRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioStatus;
 import com.kharmine.common.application.portfolio.PortfolioStore.ReviewRow;
 import com.kharmine.common.application.portfolio.SnapshotStore.SnapshotRow;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
 import com.kharmine.common.domain.portfolio.PortfolioReturns;
@@ -28,9 +30,11 @@ import com.kharmine.common.domain.valuation.AssetValuation.CalculationStatus;
 import com.kharmine.common.domain.valuation.AssetValuation.Freshness;
 import com.kharmine.common.domain.valuation.AssetValuation.PriceSource;
 import com.kharmine.core.api.ApiSupport;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -57,6 +61,24 @@ final class PortfolioDtos {
 
     /** 셋 중 하나만: portfolioId(이동), quantity(수량 변경), whole=true(전량으로 변경). */
     record ChangeAllocationRequest(String portfolioId, String quantity, Boolean whole) {
+    }
+
+    /** quantity: 바꾼 뒤 이 포트폴리오의 몫. 0이면 모두 줄인다. */
+    record SharePreviewRequest(String assetSlotId, String quantity) {
+    }
+
+    /** 저장하지 않는다. decrease는 매도·출금할 수량, shortfall은 더 사거나 입금해야 하는 수량이다. */
+    record SharePreviewResponse(
+            UUID allocationId, boolean whole, String currentQuantity, String heldQuantity, String unallocatedQuantity,
+            String increase, String decrease, String shortfall) {
+
+        static SharePreviewResponse of(ShareChange change) {
+            return new SharePreviewResponse(
+                    change.allocationId(), change.whole(), ApiSupport.decimal(change.current()),
+                    ApiSupport.decimal(change.held()), ApiSupport.decimal(change.unallocated()),
+                    ApiSupport.decimal(change.increase()), ApiSupport.decimal(change.decrease()),
+                    ApiSupport.decimal(change.shortfall()));
+        }
     }
 
     record TargetRequest(String key, String targetWeightPct, String tolerancePp) {
@@ -134,12 +156,24 @@ final class PortfolioDtos {
         }
     }
 
+    /** 담긴 자산의 계좌 구분. MIXED는 이 규칙이 생기기 전에 섞인 포트폴리오다. */
+    enum PortfolioKind {
+        REAL,
+        VIRTUAL,
+        MIXED;
+
+        static PortfolioKind of(Set<AssetAccountKind> kinds) {
+            return kinds.isEmpty() ? null : kinds.size() > 1 ? MIXED : valueOf(kinds.iterator().next().name());
+        }
+    }
+
     record PortfolioResponse(
             UUID portfolioId,
             String name,
             String description,
             String baseCurrency,
             PortfolioStatus status,
+            PortfolioKind kind,
             Instant createdAt,
             int version,
             PlanSummary currentPlan,
@@ -149,6 +183,7 @@ final class PortfolioDtos {
             PortfolioRow portfolio = view.portfolio();
             return new PortfolioResponse(
                     portfolio.id(), portfolio.name(), portfolio.description(), "KRW", portfolio.status(),
+                    PortfolioKind.of(view.accountKinds()),
                     portfolio.createdAt(), portfolio.version(), PlanSummary.of(view.evaluation().plan()),
                     ValuationResponse.of(view));
         }
@@ -157,6 +192,7 @@ final class PortfolioDtos {
     /**
      * 목표·평가 항목 하나. 같은 종목은 계좌 구분 없이 합친 값이다. averageCost는 이 포트폴리오에 담은 단가(상장 통화),
      * returnPct는 그 단가 대비 수익률이다. 현금이거나 알 수 없으면 null이고, 과거 스냅샷에는 없다.
+     * quantity는 이 포트폴리오에 담은 수량의 합이다. 과거 스냅샷에는 없다.
      */
     record ItemResponse(
             String key,
@@ -166,6 +202,7 @@ final class PortfolioDtos {
             String name,
             String market,
             String currency,
+            String quantity,
             String valueKrw,
             String targetWeightPct,
             String currentWeightPct,
@@ -175,10 +212,11 @@ final class PortfolioDtos {
             String averageCost,
             String returnPct) {
 
-        static ItemResponse of(Item item, ItemLabel label, PortfolioReturns.ItemReturn itemReturn) {
+        static ItemResponse of(
+                Item item, ItemLabel label, BigDecimal quantity, PortfolioReturns.ItemReturn itemReturn) {
             return new ItemResponse(
                     item.key().text(), item.key().kind(), item.key().instrumentId(), label.symbol(), label.name(),
-                    label.market(), label.currency(), ApiSupport.decimal(item.valueKrw()),
+                    label.market(), label.currency(), ApiSupport.decimal(quantity), ApiSupport.decimal(item.valueKrw()),
                     ApiSupport.decimal(item.targetWeightPct()), ApiSupport.decimal(item.currentWeightPct()),
                     ApiSupport.decimal(item.driftPp()), ApiSupport.decimal(item.tolerancePp()), item.state(),
                     itemReturn == null ? null : ApiSupport.decimal(itemReturn.averageCost()),
@@ -286,6 +324,7 @@ final class PortfolioDtos {
             String reportSummary,
             String thesisMarkdown,
             String changeReason,
+            boolean aiWritten,
             Instant updatedAt) {
 
         static DraftResponse of(DraftView view) {
@@ -294,7 +333,7 @@ final class PortfolioDtos {
                     TargetResponse.list(view.targets(), view.labels()), ApiSupport.decimal(view.targetWeightSum()),
                     ApiSupport.decimal(view.draft().defaultTolerancePp()), view.draft().reportTitle(),
                     view.draft().reportSummary(), view.draft().thesisMarkdown(), view.draft().changeReason(),
-                    view.draft().updatedAt());
+                    view.draft().aiWritten(), view.draft().updatedAt());
         }
     }
 
@@ -408,7 +447,7 @@ final class PortfolioDtos {
         static SnapshotDetailResponse of(SnapshotDetail detail) {
             return new SnapshotDetailResponse(
                     SnapshotResponse.of(detail.snapshot()),
-                    detail.items().stream().map(item -> ItemResponse.of(item, detail.labels().get(item.key()), null)).toList(),
+                    detail.items().stream().map(item -> ItemResponse.of(item, detail.labels().get(item.key()), null, null)).toList(),
                     detail.inputCounts());
         }
     }

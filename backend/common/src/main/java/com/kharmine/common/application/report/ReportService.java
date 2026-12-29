@@ -1,5 +1,6 @@
 package com.kharmine.common.application.report;
 
+import com.kharmine.common.application.identity.UserAccountStore;
 import com.kharmine.common.application.ledger.LedgerStore;
 import com.kharmine.common.application.portfolio.PortfolioStore;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioRow;
@@ -12,11 +13,15 @@ import com.kharmine.common.application.report.ReportStore.Position;
 import com.kharmine.common.application.report.ReportStore.ReportRow;
 import com.kharmine.common.application.report.ReportStore.ReportStatus;
 import com.kharmine.common.application.report.ReportStore.RevisionRow;
+import com.kharmine.common.application.report.ReportStore.SharedQuery;
+import com.kharmine.common.application.report.ReportStore.SharedRow;
 import com.kharmine.common.application.report.ReportStore.Sort;
 import com.kharmine.common.application.report.ReportStore.TagRow;
+import com.kharmine.common.application.report.ReportStore.Visibility;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.identity.UserAccount;
 import com.kharmine.common.domain.report.ReportRules;
 import com.kharmine.common.domain.report.ReportRules.OutlineEntry;
 import com.kharmine.common.domain.report.TagRules;
@@ -106,23 +111,37 @@ public class ReportService {
     public record Page(List<ReportMeta> items, Position first, Position last, boolean hasBefore, boolean hasAfter) {
     }
 
+    /** 공개 리포트의 겉모습. {@code mine}은 보는 사람이 작성자인지. */
+    public record SharedMeta(
+            SharedRow row, boolean mine, List<TagRow> tags, List<InstrumentRef> instruments) {
+    }
+
+    public record SharedView(SharedMeta meta, RevisionRow revision, String bodyMarkdown, List<OutlineEntry> outline) {
+    }
+
+    public record SharedPage(
+            List<SharedMeta> items, Position first, Position last, boolean hasBefore, boolean hasAfter) {
+    }
+
     public record DraftInput(Integer baseRevisionNumber, String title, String summary, String bodyMarkdown) {
     }
 
     private final ReportStore store;
     private final PortfolioStore portfolios;
     private final LedgerStore ledger;
+    private final UserAccountStore users;
     private final ReportObjects objects;
     private final TransactionTemplate tx;
     private final Ids ids;
     private final Clock clock;
 
     public ReportService(
-            ReportStore store, PortfolioStore portfolios, LedgerStore ledger, ReportObjects objects,
-            TransactionTemplate tx, Ids ids, Clock clock) {
+            ReportStore store, PortfolioStore portfolios, LedgerStore ledger, UserAccountStore users,
+            ReportObjects objects, TransactionTemplate tx, Ids ids, Clock clock) {
         this.store = store;
         this.portfolios = portfolios;
         this.ledger = ledger;
+        this.users = users;
         this.objects = objects;
         this.tx = tx;
         this.ids = ids;
@@ -149,23 +168,26 @@ public class ReportService {
         store.insertReport(reportId, portfolioId, ownerUserId, "", now);
         // 템플릿은 시작 뼈대일 뿐 저장하지 않는다.
         store.insertDraft(new DraftRow(
-                reportId, null, null, null, (template == null ? Template.BLANK : template).skeleton(), 0, now));
+                reportId, null, null, null, (template == null ? Template.BLANK : template).skeleton(), false,
+                0, now));
         store.replaceTags(reportId, ownerUserId, resolveTags(ownerUserId, tagNames));
         store.replaceInstruments(reportId, checkedInstruments(instrumentIds));
         return reportId;
     }
 
     /**
-     * 태그(전체 교체)·관련 종목·보관 상태를 바꾼다. 리비전을 만들지 않는다.
+     * 태그(전체 교체)·관련 종목·보관 상태·공개 범위를 바꾼다. 리비전을 만들지 않는다.
+     * 보관하면 비공개로 돌아간다. 보관을 풀어도 저절로 다시 공개되지 않는다.
      *
      * @param tagNames null이면 그대로 둔다
      * @param instrumentIds null이면 그대로 둔다
      * @param status null이면 그대로 둔다. ACTIVE 또는 ARCHIVED
+     * @param visibility null이면 그대로 둔다. PUBLIC은 발행본이 있는 활성 리포트만 된다
      */
     @Transactional
     public void update(
             UUID ownerUserId, UUID reportId, int expectedVersion, List<String> tagNames, List<UUID> instrumentIds,
-            ReportStatus status) {
+            ReportStatus status, Visibility visibility) {
         if (status == ReportStatus.DELETED) {
             throw invalid("status", "상태는 ACTIVE 또는 ARCHIVED여야 합니다.");
         }
@@ -175,9 +197,18 @@ public class ReportService {
             throw versionConflict();
         }
         Instant now = clock.instant();
-        boolean changed = status != null && status != report.status()
-                ? store.updateStatus(reportId, status, expectedVersion, now)
-                : store.touch(reportId, expectedVersion, now);
+        ReportStatus nextStatus = status == null ? report.status() : status;
+        if (visibility == Visibility.PUBLIC) {
+            requireShareable(report, nextStatus);
+        }
+        Visibility nextVisibility = nextStatus == ReportStatus.ARCHIVED
+                ? Visibility.PRIVATE
+                : visibility == null ? report.visibility() : visibility;
+        if (nextVisibility == Visibility.PUBLIC
+                && (visibility == Visibility.PUBLIC || tagNames != null || instrumentIds != null)) {
+            requireNotRestricted(ownerUserId);
+        }
+        boolean changed = store.updateState(reportId, nextStatus, nextVisibility, expectedVersion, now);
         if (!changed) {
             throw versionConflict();
         }
@@ -213,6 +244,13 @@ public class ReportService {
     /** 초안 저장. 제목이 없어도 저장된다. */
     @Transactional
     public DraftRow saveDraft(UUID ownerUserId, UUID reportId, int expectedVersion, DraftInput input) {
+        return saveDraft(ownerUserId, reportId, expectedVersion, input, false);
+    }
+
+    /** @param aiWritten AI 연결 키로 저장하면 true. 화면이 사람이 확인하라고 알린다 (ADR 0032) */
+    @Transactional
+    public DraftRow saveDraft(
+            UUID ownerUserId, UUID reportId, int expectedVersion, DraftInput input, boolean aiWritten) {
         ReportRow report = lockWritable(ownerUserId, reportId);
         DraftRow current = store.lockDraft(reportId).orElseThrow(ReportService::notFound);
         if (current.version() != expectedVersion) {
@@ -229,7 +267,8 @@ public class ReportService {
             base = input.baseRevisionNumber();
         }
         Instant now = clock.instant();
-        DraftRow updated = new DraftRow(reportId, base, title, summary, body, expectedVersion + 1, now);
+        DraftRow updated = new DraftRow(
+                reportId, base, title, summary, body, aiWritten, expectedVersion + 1, now);
         if (!store.updateDraft(updated, expectedVersion)) {
             throw versionConflict();
         }
@@ -249,6 +288,10 @@ public class ReportService {
         DraftRow draft = tx.execute(status -> {
             ReportRow report = require(ownerUserId, reportId);
             requireWritable(report.portfolioArchived());
+            if (report.visibility() == Visibility.PUBLIC) {
+                // 공개 중인 리포트를 발행하면 새 내용이 바로 남에게 보인다.
+                requireNotRestricted(ownerUserId);
+            }
             DraftRow found = store.findDraft(reportId).orElseThrow(ReportService::notFound);
             if (found.version() != expectedDraftVersion) {
                 throw versionConflict();
@@ -284,7 +327,7 @@ public class ReportService {
             objects.attach(reserved);
             store.published(reportId, revisionNo, revision.title(), revision.summary(), now);
             DraftRow next = new DraftRow(
-                    reportId, revisionNo, locked.title(), locked.summary(), body, expectedDraftVersion + 1, now);
+                    reportId, revisionNo, locked.title(), locked.summary(), body, false, expectedDraftVersion + 1, now);
             if (!store.updateDraft(next, expectedDraftVersion)) {
                 throw versionConflict();
             }
@@ -336,6 +379,48 @@ public class ReportService {
         boolean hasBefore = !store.list(query, first, true, 1).isEmpty();
         boolean hasAfter = !store.list(query, last, false, 1).isEmpty();
         return new Page(metas(rows), first, last, hasBefore, hasAfter);
+    }
+
+    /** 공개 리포트 한 쪽 (keyset). 남의 것과 내가 공개한 것이 함께 나온다. 저장소(S3)를 읽지 않는다. */
+    @Transactional(readOnly = true)
+    public SharedPage shared(SharedQuery query, Position from, boolean backwards, int limit) {
+        List<SharedRow> rows = store.listShared(query, from, backwards, limit);
+        if (rows.isEmpty()) {
+            return new SharedPage(List.of(), null, null, false, false);
+        }
+        Position first = positionOf(rows.get(0).report(), query.sort());
+        Position last = positionOf(rows.get(rows.size() - 1).report(), query.sort());
+        boolean hasBefore = !store.listShared(query, first, true, 1).isEmpty();
+        boolean hasAfter = !store.listShared(query, last, false, 1).isEmpty();
+        return new SharedPage(sharedMetas(rows, query.viewerUserId()), first, last, hasBefore, hasAfter);
+    }
+
+    /** 공개 리포트 태그 자동 완성. 비공개 리포트의 태그는 나오지 않는다. */
+    @Transactional(readOnly = true)
+    public List<ReportStore.TagCount> sharedTags(UUID viewerUserId, String text) {
+        return store.sharedTags(viewerUserId, TagRules.searchKey(text), 10);
+    }
+
+    /** 공개 리포트의 최신 발행본. 볼 수 없는 것은 모두 404다(비공개인지 없는지 알려 주지 않는다). */
+    public SharedView sharedView(UUID viewerUserId, UUID reportId) {
+        SharedRow row = store.findShared(reportId, viewerUserId).orElseThrow(ReportService::notFound);
+        RevisionRow revision = store.findRevision(reportId, row.report().latestRevisionNo())
+                .orElseThrow(ReportService::notFound);
+        String body = objects.read(revision.bodyObjectKey(), revision.bodySha256());
+        return new SharedView(
+                sharedMetas(List.of(row), viewerUserId).get(0), revision, body, OutlineJson.read(revision.outlineJson()));
+    }
+
+    private List<SharedMeta> sharedMetas(List<SharedRow> rows, UUID viewerUserId) {
+        List<UUID> reportIds = rows.stream().map(row -> row.report().id()).toList();
+        Map<UUID, List<TagRow>> tags = store.tagsOf(reportIds);
+        Map<UUID, List<InstrumentRef>> instruments = store.instrumentsOf(reportIds);
+        return rows.stream()
+                .map(row -> new SharedMeta(
+                        row, row.report().ownerUserId().equals(viewerUserId),
+                        tags.getOrDefault(row.report().id(), List.of()),
+                        instruments.getOrDefault(row.report().id(), List.of())))
+                .toList();
     }
 
     public static Position positionOf(ReportRow row, Sort sort) {
@@ -480,6 +565,30 @@ public class ReportService {
     private static void requireWritable(boolean portfolioArchived) {
         if (portfolioArchived) {
             throw new DomainException(ErrorCode.PORTFOLIO_ARCHIVED, "보관된 포트폴리오의 리포트는 읽기 전용입니다.");
+        }
+    }
+
+    private static void requireShareable(ReportRow report, ReportStatus nextStatus) {
+        if (report.hiddenByOperator()) {
+            throw new DomainException(
+                    ErrorCode.FORBIDDEN, "운영자가 숨긴 리포트는 공개할 수 없습니다.", Map.of("reason", "CONTENT_HIDDEN"));
+        }
+        if (report.latestRevisionNo() == null) {
+            throw invalid("visibility", "발행한 리포트만 공개할 수 있습니다.");
+        }
+        if (nextStatus == ReportStatus.ARCHIVED) {
+            throw invalid("visibility", "보관된 리포트는 공개할 수 없습니다. 보관을 해제한 뒤 공개해 주세요.");
+        }
+    }
+
+    /** 커뮤니티 제한 중에는 남에게 보이는 내용을 새로 올리거나 바꿀 수 없다. 비공개로 돌리기·보관·삭제는 된다. */
+    private void requireNotRestricted(UUID userId) {
+        Instant until = users.findById(userId).map(UserAccount::communityRestrictedUntil).orElse(null);
+        if (until != null && until.isAfter(clock.instant())) {
+            throw new DomainException(
+                    ErrorCode.FORBIDDEN,
+                    "커뮤니티 이용이 제한돼 있어 리포트를 공개하거나 공개 중인 리포트를 바꿀 수 없습니다.",
+                    Map.of("reason", "COMMUNITY_RESTRICTED", "until", until.toString()));
         }
     }
 

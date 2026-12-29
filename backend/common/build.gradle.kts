@@ -29,7 +29,7 @@ dependencies {
     runtimeOnly("org.flywaydb:flyway-mysql")
     runtimeOnly("com.mysql:mysql-connector-j")
 
-    // security 패키지는 웹 앱(core·admin)만 쓴다. worker에는 서블릿·보안 의존성을 싣지 않는다.
+    // security 패키지는 웹 앱(core·admin·mcp)만 쓴다. worker에는 서블릿·보안 의존성을 싣지 않는다.
     compileOnly("org.springframework.boot:spring-boot-starter-security")
     compileOnly("org.springframework.boot:spring-boot-starter-webmvc")
 

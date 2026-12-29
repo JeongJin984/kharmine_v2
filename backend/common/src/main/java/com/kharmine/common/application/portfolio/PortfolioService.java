@@ -151,8 +151,8 @@ public class PortfolioService {
         store.insertPortfolio(portfolio);
         // 버전 0의 빈 초안을 함께 만든다.
         store.insertDraft(new DraftRow(
-                portfolio.id(), null, "[]", null, null, THESIS_TEMPLATE, null, PlanTargets.DEFAULT_TOLERANCE_PP, 0,
-                now));
+                portfolio.id(), null, "[]", null, null, THESIS_TEMPLATE, null, PlanTargets.DEFAULT_TOLERANCE_PP,
+                false, 0, now));
         recalculations.forPortfolio(portfolio.id(), ownerUserId);
         return portfolio;
     }
@@ -169,6 +169,12 @@ public class PortfolioService {
     @Transactional(readOnly = true)
     public PortfolioView get(UUID ownerUserId, UUID portfolioId) {
         return view(require(ownerUserId, portfolioId));
+    }
+
+    /** 평가 없이 목록만. 금액이 필요 없는 곳에서 쓴다. */
+    @Transactional(readOnly = true)
+    public List<PortfolioRow> rows(UUID ownerUserId) {
+        return store.listPortfolios(ownerUserId);
     }
 
     @Transactional(readOnly = true)

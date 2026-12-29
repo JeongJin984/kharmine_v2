@@ -169,6 +169,7 @@ class JdbcWithdrawalStore implements WithdrawalService.Store {
         run("DELETE FROM user_block WHERE blocker_user_id = ?", user);
         run("DELETE FROM verification_token WHERE user_id = ?", user);
         run("DELETE FROM user_mfa WHERE user_id = ?", user);
+        run("DELETE FROM ai_access_key WHERE user_id = ?", user);
         return new Erased(accounts, transactions, reports, portfolios, snapshots);
     }
 

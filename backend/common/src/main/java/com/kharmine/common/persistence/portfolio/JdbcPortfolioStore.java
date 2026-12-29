@@ -39,7 +39,7 @@ class JdbcPortfolioStore implements PortfolioStore {
 
     private static final String DRAFT_COLUMNS = """
             portfolio_id, base_plan_version_id, CAST(targets_json AS CHAR) AS targets_json, report_title,
-            report_summary, thesis_markdown, change_reason, default_tolerance_pp, version, updated_at
+            report_summary, thesis_markdown, change_reason, default_tolerance_pp, ai_written, version, updated_at
             """;
 
     private static final String PLAN_COLUMNS = """
@@ -476,12 +476,12 @@ class JdbcPortfolioStore implements PortfolioStore {
         jdbc.sql("""
                         INSERT INTO portfolio_plan_draft (portfolio_id, base_plan_version_id, targets_json,
                             report_title, report_summary, thesis_markdown, change_reason, default_tolerance_pp,
-                            version, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ai_written, version, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(bytes(draft.portfolioId()), bytes(draft.basePlanVersionId()), draft.targetsJson(),
                         draft.reportTitle(), draft.reportSummary(), draft.thesisMarkdown(), draft.changeReason(),
-                        draft.defaultTolerancePp(), draft.version(), utc(draft.updatedAt()))
+                        draft.defaultTolerancePp(), draft.aiWritten(), draft.version(), utc(draft.updatedAt()))
                 .update();
     }
 
@@ -490,13 +490,13 @@ class JdbcPortfolioStore implements PortfolioStore {
         return jdbc.sql("""
                         UPDATE portfolio_plan_draft
                         SET base_plan_version_id = ?, targets_json = ?, report_title = ?, report_summary = ?,
-                            thesis_markdown = ?, change_reason = ?, default_tolerance_pp = ?, version = version + 1,
+                            thesis_markdown = ?, change_reason = ?, default_tolerance_pp = ?, ai_written = ?, version = version + 1,
                             updated_at = ?
                         WHERE portfolio_id = ? AND version = ?
                         """)
                 .params(bytes(draft.basePlanVersionId()), draft.targetsJson(), draft.reportTitle(),
                         draft.reportSummary(), draft.thesisMarkdown(), draft.changeReason(),
-                        draft.defaultTolerancePp(), utc(draft.updatedAt()), bytes(draft.portfolioId()),
+                        draft.defaultTolerancePp(), draft.aiWritten(), utc(draft.updatedAt()), bytes(draft.portfolioId()),
                         expectedVersion)
                 .update() == 1;
     }
@@ -665,6 +665,7 @@ class JdbcPortfolioStore implements PortfolioStore {
                 rs.getString("thesis_markdown"),
                 rs.getString("change_reason"),
                 rs.getBigDecimal("default_tolerance_pp"),
+                rs.getBoolean("ai_written"),
                 rs.getInt("version"),
                 instant(rs, "updated_at"));
     }

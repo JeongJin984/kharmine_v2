@@ -147,7 +147,7 @@ public final class AssetValuation {
      * 휴장일에는 새 환율이 나오지 않는다. 그래서 고시 시각이 아니라 제공자에게 마지막으로 확인한 시각으로 최신인지 본다
      * (jay 2026-12-28). 화면은 고시일을 따로 알려 준다.
      */
-    static Freshness fxFreshness(Quote fx, Instant valuationAt) {
+    public static Freshness fxFreshness(Quote fx, Instant valuationAt) {
         boolean confirmedOnClosedDays = fx != null
                 && fx.lastSuccessAt() != null
                 && !fx.asOf().plus(FX_CLOSED_WINDOW).isBefore(valuationAt);

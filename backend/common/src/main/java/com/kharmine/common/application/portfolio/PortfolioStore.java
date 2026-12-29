@@ -59,6 +59,7 @@ public interface PortfolioStore {
             String thesisMarkdown,
             String changeReason,
             BigDecimal defaultTolerancePp,
+            boolean aiWritten,
             int version,
             Instant updatedAt) {
     }

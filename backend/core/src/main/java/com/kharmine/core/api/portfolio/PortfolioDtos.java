@@ -324,6 +324,7 @@ final class PortfolioDtos {
             String reportSummary,
             String thesisMarkdown,
             String changeReason,
+            boolean aiWritten,
             Instant updatedAt) {
 
         static DraftResponse of(DraftView view) {
@@ -332,7 +333,7 @@ final class PortfolioDtos {
                     TargetResponse.list(view.targets(), view.labels()), ApiSupport.decimal(view.targetWeightSum()),
                     ApiSupport.decimal(view.draft().defaultTolerancePp()), view.draft().reportTitle(),
                     view.draft().reportSummary(), view.draft().thesisMarkdown(), view.draft().changeReason(),
-                    view.draft().updatedAt());
+                    view.draft().aiWritten(), view.draft().updatedAt());
         }
     }
 

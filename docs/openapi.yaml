@@ -979,6 +979,107 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /me/ai-keys:
+    get:
+      operationId: AiAccessKey_list
+      summary: 내 AI 연결 키 목록(이름·끝 4자·만든 때·만료·마지막 사용). 원문은 없다
+      x-conditions: 로그인
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AiKeyResponse'
+                      nextCursor:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - items
+                    - nextCursor
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: AiAccessKey_create
+      summary: AI 연결 키 만들기. 본문 `{name}`. `key`는 이 응답에서만 나온다. 5개 초과 422
+      x-conditions: 로그인, R
+      parameters:
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiKeyRequest'
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiKeyCreatedResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me/ai-keys/{keyId}:
+    delete:
+      operationId: AiAccessKey_delete
+      summary: AI 연결 키 지우기. 바로 막힌다
+      x-conditions: 로그인
+      parameters:
+      - name: keyId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /me/badge-preferences:
     get:
       operationId: Community_badgePreferences
@@ -3788,6 +3889,65 @@ components:
           - null
       required:
       - accountStatus
+    AiKeyCreatedResponse:
+      type: object
+      properties:
+        item:
+          anyOf:
+          - $ref: '#/components/schemas/AiKeyResponse'
+          - type: 'null'
+        key:
+          type:
+          - string
+          - 'null'
+      required:
+      - item
+      - key
+    AiKeyRequest:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - 'null'
+    AiKeyResponse:
+      type: object
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        hint:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expiresAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        lastUsedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - name
+      - hint
+      - createdAt
+      - expiresAt
+      - lastUsedAt
     AllocateRequest:
       type: object
       properties:
@@ -4467,6 +4627,8 @@ components:
           type:
           - string
           - 'null'
+        aiWritten:
+          type: boolean
         updatedAt:
           type:
           - string
@@ -4482,6 +4644,7 @@ components:
       - reportSummary
       - thesisMarkdown
       - changeReason
+      - aiWritten
       - updatedAt
     EmailRequest:
       type: object
@@ -4536,6 +4699,7 @@ components:
               - REPORT_LIMIT_EXCEEDED
               - TAG_LIMIT_EXCEEDED
               - PORTFOLIO_LIMIT_EXCEEDED
+              - AI_KEY_LIMIT_EXCEEDED
               - REPORT_INTEGRITY_FAILED
               - REPORT_STORAGE_UNAVAILABLE
               - NICKNAME_CONFLICT

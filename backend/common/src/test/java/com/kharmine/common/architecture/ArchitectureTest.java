@@ -65,7 +65,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule commonDoesNotKnowTheApps = noClasses()
             .should().dependOnClassesThat().resideInAnyPackage(
-                    "com.kharmine.core..", "com.kharmine.admin..", "com.kharmine.worker..");
+                    "com.kharmine.core..", "com.kharmine.admin..", "com.kharmine.worker..", "com.kharmine.mcp..");
 
     @ArchTest
     static final ArchRule domainHasNoFloatingPointFields = noFields()

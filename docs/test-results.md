@@ -431,3 +431,4 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 자산·계좌 화면의 평단가와 수익률(2026-12-28, AT-94): `./gradlew check --parallel --continue` 375건(실패·건너뜀 0), Vitest 66건, typecheck, Playwright 10건(격리 `MOCK` 스택) 통과. **미실행:** 실제 LS 시세로 보는 것.
 - 투자 논리·계획의 목표 비중 편집 정리(2026-12-29, S09): typecheck, Vitest 67건, Playwright 10건(격리 `MOCK` 스택) 통과, 넓은 화면·390px 화면을 캡처로 확인. 백엔드는 바뀐 것이 없어 **미실행**.
 - 기본 허용 이탈폭을 종목·현금 추가와 한 줄로(2026-12-29, S09): typecheck, Vitest 67건, Playwright 10건(격리 `MOCK` 스택) 통과, 1280·700·390px 화면을 캡처로 확인. 백엔드는 바뀐 것이 없어 **미실행**.
+- 매수할 계좌 고르기(2026-12-29, AT-95)와 실물 계좌 연동하기 버튼·안내(S21): `./gradlew check --parallel --continue` 376건(실패·건너뜀 0), Vitest 68건, typecheck, Playwright 11건(격리 `MOCK` 스택) 통과, 화면을 캡처로 확인. **미실행:** 실제 LS 계좌 잔고 읽기.

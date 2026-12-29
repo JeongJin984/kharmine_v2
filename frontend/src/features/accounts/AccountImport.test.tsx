@@ -28,7 +28,7 @@ function open(handler: (call: RecordedCall) => Response | undefined) {
     { path: "/portfolios/:id", element: <p>포트폴리오 화면</p> },
   ]);
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "계좌 불러오기" }));
+  fireEvent.click(screen.getByRole("button", { name: "실물 계좌 연동하기" }));
   return { ...api, router };
 }
 
@@ -54,6 +54,7 @@ it("loads with the key, saves the edited composition without it, and opens the n
     if (call.path === "/account-imports") return ok({ portfolioId: "p-1" }, 201);
     return undefined;
   });
+  expect(screen.getByText(/자동으로 갱신되지는 않습니다/)).toBeInTheDocument();
   enterKeys();
   expect(await screen.findByRole("heading", { name: "예상 포트폴리오 구성" })).toBeInTheDocument();
   expect(screen.getByText("아직 저장하지 않았습니다.")).toBeInTheDocument();
@@ -95,7 +96,7 @@ it("closes without saving and forgets the key", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "저장하지 않고 닫기" }));
   expect(screen.queryByText("아직 저장하지 않았습니다.")).not.toBeInTheDocument();
   expect(calls.some((call) => call.path === "/account-imports")).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "계좌 불러오기" }));
+  fireEvent.click(screen.getByRole("button", { name: "실물 계좌 연동하기" }));
   expect(screen.getByLabelText(/앱키/)).toHaveValue("");
 });
 

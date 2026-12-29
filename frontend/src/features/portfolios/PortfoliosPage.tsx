@@ -18,14 +18,13 @@ export function PortfoliosPage() {
 
   return (
     <main>
-      <h1>포트폴리오</h1>
+      <div className="title-with-action">
+        <h1>포트폴리오</h1>
+        <AccountImportButton />
+      </div>
       <p className="muted">
         계좌와 상관없이 목적별로 자산을 묶습니다. 보관하지 않은 포트폴리오는 20개까지 만들 수 있습니다.
       </p>
-      <div className="actions">
-        <AccountImportButton />
-        <span className="hint">증권사 계좌 하나를 통째로 포트폴리오 하나로 만듭니다.</span>
-      </div>
       <CreatePortfolioForm />
 
       <div role="tablist" aria-label="포트폴리오 상태" className="tabs">

@@ -9,7 +9,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 
 | 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
 |---|---|---|---|---|
-| M0-01 저장소 구조: backend 모듈 4개, 의존 방향 `core\|admin\|worker → common` | IMPLEMENTED | `backend/settings.gradle.kts`, `backend/build.gradle.kts`(`verifyModuleDependencies`) | `./gradlew check`에 포함 | – |
+| M0-01 저장소 구조: backend 모듈 5개, 의존 방향 `core\|admin\|worker\|mcp → common` | IMPLEMENTED | `backend/settings.gradle.kts`, `backend/build.gradle.kts`(`verifyModuleDependencies`) | `./gradlew check`에 포함 | – |
 | M0-02 common 계층 규칙(domain ← application ← persistence·integrations), 외부 SDK는 integrations만, domain에 float/double 금지 | IMPLEMENTED | `backend/common/src/test/.../architecture/ArchitectureTest.java` | `ArchitectureTest`(6) | persistence·integrations에 아직 클래스가 없어 해당 규칙은 빈 대상에 대해 통과한다. M2부터 실제로 걸린다 |
 | M0-03 버전 고정(Boot BOM 4.2.1, 동적 버전 금지, 프런트 정확한 버전 + lockfile) | IMPLEMENTED | `backend/build.gradle.kts`, `frontend/package.json`, `docs/dependencies.md` | 빌드 시 `failOnDynamicVersions` | 컨테이너 이미지는 태그 고정(다이제스트 고정 안 함) |
 | M0-04 Flyway 빈 DB 마이그레이션(Spring Session 4.2.0, Spring Batch 6.1.1 공식 스키마 + 권장 인덱스 2개) | IMPLEMENTED | `backend/common/src/main/resources/db/migration/V0001~V0004` | `EmptyDatabaseMigrationIT`, `MigrateProfileIT`, Compose migrate 종료 코드 0 | 업무 테이블 없음(M1·M2). 직전 버전 업그레이드 테스트는 이전 버전이 생기는 M1부터. ADR 0001·0004 |
@@ -243,3 +243,4 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M7 커뮤니티 게시판을 태그로, 태그 검색 자동 완성(커뮤니티·공개 리포트) (SPEC 8·10장, S11·S12·S19) | IMPLEMENTED | V0087, `CommunityRules.tags`, `/post-tags`, `/shared-report-tags`, `shared/TagSearch.tsx`, ADR 0030 | `CommunityAcceptanceIT`(AT-101), `ReportAcceptanceIT`(AT-99), `UpgradeFromPreviousSchemaIT`, `CommunityScreens.test.tsx`, `SharedReports.test.tsx`, `community.spec.ts` | 글이 많을 때 태그 검색 속도는 재지 않음 |
 | M7 운영자의 공개 리포트 숨김·복구 (ADMIN A5) | IMPLEMENTED | `CommunityModerationService.hideSharedReport`, `/admin/shared-reports`, V0086, ADR 0029 | `AdminOperationsIT`·`ReportAcceptanceIT`(AT-100), `AdminAcceptanceIT`, `SharedReports.test.tsx`, `portfolio.spec.ts` | 어드민에는 본문이 없고 회원 화면에서 읽는다 |
 | 신용·미수 거래 | DEFERRED | – | – | jay 2026-12-28, 나중에. 규칙부터 정해야 한다 |
+| M8 AI 연결: 키, `mcp` 모듈, 도구 여섯 개, 설정 화면, 초안 표시 (CORE 11.1, INV-23, S24) | IMPLEMENTED | `AiAccessKeyService`, `AiAccessKeyController`, V0088, `backend/mcp/*`, `WeightedPurchase`, `AiSettingsPage.tsx`, `PlanEditorPage.tsx`, ADR 0031 | `AiAccessKeyIT`(AT-102·103), `McpServerIT`(AT-104~109), `WeightedPurchaseTest`, `AiSettingsPage.test.tsx`, `ai-connection.spec.ts`(AT-110) | localhost 전용. 키를 직접 넣을 수 없는 AI 앱(OAuth만 되는 앱)은 연결할 수 없다 |

@@ -445,3 +445,11 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 새 리포트 화면의 취소를 버튼으로 변경(2026-12-29, S17): typecheck, Vitest 86건 통과. Playwright(격리 `MOCK` 스택) 10건 통과·1건 실패(`portfolio.spec.ts`, 어드민 화면 캡처 중 브라우저 프로토콜 오류), 그 테스트만 두 번 다시 돌려 모두 통과. 백엔드는 바뀐 것이 없어 **미실행**.
 - 커뮤니티 글쓰기 화면의 취소를 버튼으로 변경(2026-12-29, S12): typecheck, Vitest 86건, Playwright 11건(격리 `MOCK` 스택) 통과. 백엔드는 바뀐 것이 없어 **미실행**.
 - 권하는 태그 버튼(`#분석 태그 붙이기` 등) 제거(2026-12-29, S12·S17, ADR 0030): typecheck, Vitest 86건, Playwright 11건(격리 `MOCK` 스택) 통과. 백엔드는 바뀐 것이 없어 **미실행**.
+
+### M8 AI 연결 (2026-12-29, AT-102~110, ADR 0031, V0088)
+
+- `./gradlew check --parallel --continue`: 399건 통과, 실패·건너뜀 0(실제 LS 서버 계약 테스트 제외). 모듈 의존 규칙(`mcp → common`) 포함.
+- typecheck, Vitest 87건 통과. Playwright 12건(격리 `MOCK` 스택, 한 번에) 통과.
+- 실제 Claude Code 2.1.358을 격리 스택에 연결: `claude mcp list`가 맞는 키는 연결됨, 틀린 키는 401로 표시. 그 뒤 전체 컨테이너 로그에 키 원문 0건.
+- 키 표시 화면을 1280px·390px 캡처로 확인(응답은 가짜).
+- **미실행:** AI와 실제로 대화하며 도구를 쓰는 것, 실제 LS 시세로 비중을 수량으로 바꾸는 것, 데이터가 있는 V0087 DB에서 V0088로 올리는 것, 취약점 검사(`scan.sh`).

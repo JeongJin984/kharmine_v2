@@ -367,18 +367,21 @@ function EditorForm({
             <div className="target-add">
               <InstrumentTargetAdder onAdd={addTarget} />
               <CashTargetAdder added={form.targets.map((target) => target.key)} onAdd={addTarget} />
+              <div>
+                <label className="field-label" htmlFor="default-tolerance">
+                  기본 허용 이탈폭
+                </label>
+                <span className="unit-input">
+                  <input
+                    id="default-tolerance"
+                    inputMode="decimal"
+                    value={form.defaultTolerance}
+                    onChange={(event) => change({ defaultTolerance: event.target.value })}
+                  />
+                  %p
+                </span>
+              </div>
             </div>
-            <label className="default-tolerance">
-              기본 허용 이탈폭
-              <span className="unit-input">
-                <input
-                  inputMode="decimal"
-                  value={form.defaultTolerance}
-                  onChange={(event) => change({ defaultTolerance: event.target.value })}
-                />
-                %p
-              </span>
-            </label>
           </fieldset>
 
           <label>

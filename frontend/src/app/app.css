@@ -484,15 +484,14 @@ td a { font-weight: 600; }
 /* 종목과 통화(현금)를 나누는 줄 */
 .kind-row th { background: #f2f4f6; font-size: 13px; text-align: left; }
 
-/* S09 목표 비중: 입력칸 폭과 단위를 맞추고, 종목·현금 추가를 한 줄에 둔다. */
+/* S09 목표 비중: 입력칸 폭과 단위를 맞추고, 종목·현금 추가와 기본 허용 이탈폭을 한 줄에 둔다. */
 .unit-input { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .unit-input input { width: 7em; text-align: right; }
 .target-table { width: auto; min-width: 100%; }
 .target-table th:first-child { width: 100%; }
-.target-add { display: grid; grid-template-columns: minmax(0, 360px) auto; justify-content: start; align-items: start; gap: 12px 24px; margin: 14px 0; }
+.target-add { display: grid; grid-template-columns: minmax(0, 360px) auto auto; justify-content: start; align-items: start; gap: 12px 24px; margin: 14px 0; }
 .field-label { display: block; margin: 0 0 5px; font-size: 13px; font-weight: 500; color: var(--text-sub); }
 .cash-buttons { display: flex; gap: 8px; }
 .cash-buttons button { white-space: nowrap; }
 .target-add .choices { max-height: 240px; overflow-y: auto; }
-.default-tolerance { display: inline-flex; align-items: center; gap: 10px; }
 @media (max-width: 640px) { .target-add { grid-template-columns: minmax(0, 1fr); } }

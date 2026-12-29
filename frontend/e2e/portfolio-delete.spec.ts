@@ -33,5 +33,5 @@ test("delete a portfolio by retyping its name", async ({ page, request }) => {
   await expect(page).toHaveURL(/\/portfolios$/);
   await expect(page.getByText("아직 포트폴리오가 없습니다")).toBeVisible();
   await page.goto("/assets");
-  await expect(page.getByText("남을 계좌").first()).toBeVisible();
+  await expect(page.getByRole("row", { name: /남을 계좌/ })).toBeVisible();
 });

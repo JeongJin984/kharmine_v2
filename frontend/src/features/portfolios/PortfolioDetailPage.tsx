@@ -301,8 +301,8 @@ function DeletePortfolio({ portfolio }: { portfolio: Portfolio }) {
               <strong>되돌릴 수 없습니다.</strong>
             </p>
             <p>계좌와 거래, 보유 자산은 그대로 남고, 담긴 자산은 미배정이 됩니다.</p>
-            <label>
-              확인을 위해 포트폴리오 이름 <strong>{portfolio.name}</strong>을(를) 입력해 주세요
+            <label className="confirm-name">
+              확인을 위해 포트폴리오 이름을 그대로 입력해 주세요: <strong>{portfolio.name}</strong>
               <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" autoFocus required />
             </label>
             {remove.isError && (

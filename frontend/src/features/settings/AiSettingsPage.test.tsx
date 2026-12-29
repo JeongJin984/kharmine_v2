@@ -36,6 +36,7 @@ it("asks for the password, shows the key once, and removes a key", async () => {
     </QueryClientProvider>,
   );
   await screen.findByText("아직 만든 키가 없습니다.");
+  expect(screen.getByText(/AI가 볼 수도 바꿀 수도 없습니다/)).toBeTruthy();
   const submit = screen.getByRole("button", { name: "키 만들기" });
   expect(submit).toHaveProperty("disabled", true);
   fireEvent.change(screen.getByLabelText(/^이름/), { target: { value: "노트북" } });

@@ -14,7 +14,7 @@ async function callTool(request: APIRequestContext, key: string, name: string, a
   return result;
 }
 
-// AT-110: 키 만들기 → AI가 계좌·포트폴리오·초안 작성 → 사용자가 확인·저장 → 키 지우기 (S24, S09).
+// AT-110: 키 만들기 → AI가 계좌·포트폴리오·초안·리포트 작성, 조회, 삭제 → 사용자가 확인·저장 → 키 지우기 (S24, S09, S15).
 test("an AI app writes a draft with a key and the user reviews it", async ({ page, request, playwright, baseURL }) => {
   const id = randomBytes(4).toString("hex");
   const email = `e2e-${id}@example.com`;
@@ -74,6 +74,17 @@ test("an AI app writes a draft with a key and the user reviews it", async ({ pag
     ],
   });
   expect(saved.structuredContent.weightSumIs100).toBe(true);
+  const seen = await callTool(ai, key, "get_portfolio", { portfolioId });
+  expect(Number(seen.structuredContent.totalValueKrw)).toBeGreaterThan(90_000_000);
+  expect(seen.structuredContent.items).toHaveLength(2);
+  const report = await callTool(ai, key, "create_report", {
+    requestKey: `e2e-report-${id}`,
+    portfolioId,
+    reportTitle: "AI 분석",
+    bodyMarkdown: "## 근거",
+    tags: ["AI"],
+  });
+  expect(report.isError, report.content[0]?.text).toBe(false);
 
   await page.goto(`/portfolios/${portfolioId}/plan`);
   await expect(page.getByText("AI가 쓴 초안입니다")).toBeVisible();
@@ -82,6 +93,20 @@ test("an AI app writes a draft with a key and the user reviews it", async ({ pag
   await page.getByLabel(/^리포트 제목/).fill("내가 고친 계획");
   await page.getByRole("button", { name: /^(초안 )?저장/ }).first().click();
   await expect(page.getByText("AI가 쓴 초안입니다")).toHaveCount(0);
+
+  await page.goto(`/portfolios/${portfolioId}/reports/${report.structuredContent.reportId as string}/edit`);
+  await expect(page.getByText("AI가 쓴 초안입니다")).toBeVisible();
+  await page.screenshot({ path: "test-results/ai-report-draft.png", fullPage: true });
+  const accounts = await callTool(ai, key, "list_accounts", {});
+  const [mine] = accounts.structuredContent.accounts as { accountId: string; version: number; name: string }[];
+  const removed = await callTool(ai, key, "delete_virtual_account", {
+    accountId: mine?.accountId,
+    version: mine?.version,
+    confirmName: mine?.name,
+  });
+  expect(removed.isError, removed.content[0]?.text).toBe(false);
+  await page.goto("/accounts");
+  await expect(page.getByText("AI 계좌")).toHaveCount(0);
 
   await page.goto("/settings/ai");
   await page.screenshot({ path: "test-results/ai-settings.png", fullPage: true });

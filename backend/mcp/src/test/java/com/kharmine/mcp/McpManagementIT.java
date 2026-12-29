@@ -182,6 +182,8 @@ class McpManagementIT extends McpTestSupport {
                 Map.entry("update_portfolio", Map.of("portfolioId", real.portfolio(), "version", 0, "name", "x")),
                 Map.entry("archive_portfolio",
                         Map.of("portfolioId", real.portfolio(), "version", 0, "confirmName", "비밀실물 포트폴리오")),
+                Map.entry("delete_portfolio",
+                        Map.of("portfolioId", real.portfolio(), "version", 0, "confirmName", "비밀실물 포트폴리오")),
                 Map.entry("allocate_assets", Map.of("portfolioId", real.portfolio(),
                         "assets", List.of(Map.of("assetSlotId", ownSlot)))),
                 Map.entry("allocate_assets", Map.of("portfolioId", ownPortfolio,
@@ -360,6 +362,31 @@ class McpManagementIT extends McpTestSupport {
         view = ok(user, "archive_portfolio",
                 Map.of("portfolioId", first, "version", version, "confirmName", "바꾼 이름"));
         assertThat(view.path("status").asString()).isEqualTo("ARCHIVED");
+    }
+
+    @Test
+    @DisplayName("AT-118 가상 포트폴리오를 이름을 확인하고 지운다. 계좌의 자산은 남는다")
+    void at118_deletesPortfolio() {
+        User user = user();
+        account(user, "삭제 시험", null);
+        String portfolio = portfolio(user, "지울 것");
+        JsonNode asset = ok(user, "list_assets", Map.of()).path("assets").valueStream()
+                .filter(node -> node.has("instrumentId")).findFirst().orElseThrow();
+        ok(user, "allocate_assets", Map.of("portfolioId", portfolio,
+                "assets", List.of(Map.of("assetSlotId", asset.path("assetSlotId").asString()))));
+        int assets = ok(user, "list_assets", Map.of()).path("assets").size();
+        int version = ok(user, "get_portfolio", Map.of("portfolioId", portfolio)).path("version").asInt();
+
+        assertThat(failed(user, "delete_portfolio",
+                Map.of("portfolioId", portfolio, "version", version, "confirmName", "다른 것"))).contains("지금 이름과 다릅니다");
+        failed(user, "delete_portfolio",
+                Map.of("portfolioId", portfolio, "version", version + 1, "confirmName", "지울 것"));
+        assertThat(ok(user, "delete_portfolio",
+                Map.of("portfolioId", portfolio, "version", version, "confirmName", "지울 것"))
+                .path("deleted").asBoolean()).isTrue();
+
+        failed(user, "get_portfolio", Map.of("portfolioId", portfolio));
+        assertThat(ok(user, "list_assets", Map.of()).path("assets").size()).isEqualTo(assets);
     }
 
     // --- 리포트 ---

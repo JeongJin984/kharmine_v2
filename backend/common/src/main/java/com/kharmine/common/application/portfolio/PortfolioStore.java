@@ -101,6 +101,15 @@ public interface PortfolioStore {
 
     int countNotArchived(UUID ownerUserId);
 
+    /** 추가 리포트 행을 잠근다. 포트폴리오를 먼저 잠근 뒤에 부른다. */
+    void lockReportsOf(UUID portfolioId);
+
+    /** 발행된 투자 논리와 추가 리포트의 본문 파일 키. */
+    List<String> bodyObjectKeysOf(UUID portfolioId);
+
+    /** 포트폴리오와 딸린 행을 모두 지운다. 원장은 그대로다. 포트폴리오와 리포트를 잠근 뒤에 부른다. */
+    void deletePortfolio(UUID portfolioId);
+
     void insertPortfolio(PortfolioRow portfolio);
 
     Optional<PortfolioRow> findPortfolio(UUID portfolioId, UUID ownerUserId);

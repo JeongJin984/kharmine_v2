@@ -123,6 +123,42 @@ afterEach(() => {
 });
 
 describe("대시보드 (S02)", () => {
+  it("이름을 똑같이 적어야 포트폴리오를 지우고, 보관한 것도 지울 수 있다", async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+    let deleted = false;
+    const { calls } = stubApi(({ method, path }) => {
+      if (method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      if (path === "/portfolios") {
+        return ok({ items: deleted ? [] : [portfolio({ status: "ARCHIVED" })], nextCursor: null });
+      }
+      if (path.startsWith(`/portfolios/${PORTFOLIO_ID}/reports`)) {
+        return ok({ pinned: null, items: [], nextCursor: null, prevCursor: null });
+      }
+      if (path.startsWith(`/portfolios/${PORTFOLIO_ID}`)) {
+        return ok({ portfolio: portfolio({ status: "ARCHIVED" }), items: [], holdings: [], partial: false, draftVersion: 0 });
+      }
+      return ok({ items: [], nextCursor: null });
+    });
+    const router = renderAt(`/portfolios/${PORTFOLIO_ID}`);
+    fireEvent.click(await screen.findByRole("button", { name: "포트폴리오 삭제" }));
+    const dialog = screen.getByRole("dialog", { name: "포트폴리오를 삭제하시겠습니까?" });
+    const confirm = within(dialog).getByRole("button", { name: "삭제" });
+    expect(confirm).toHaveProperty("disabled", true);
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "장기" } });
+    expect(confirm).toHaveProperty("disabled", true);
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "장기 성장" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/portfolios"));
+    const call = calls.find((c) => c.method === "DELETE") as RecordedCall;
+    expect(call.path).toBe(`/portfolios/${PORTFOLIO_ID}`);
+    expect(call.body).toEqual({ confirmName: "장기 성장" });
+    expect(call.headers.get("If-Match")).toMatch(/^"v\d+"$/);
+  });
+
   it("보관함과 미확인 평가를 구분하고 허용 초과 항목만 펼친다", async () => {
     const { calls } = stubApi((call) => {
       if (call.path === "/assets") {

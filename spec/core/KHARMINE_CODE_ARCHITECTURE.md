@@ -160,7 +160,7 @@ kharmine/
 | M5 Admin | 어드민 아키텍처 문서 3장 | |
 | M6 P0 인수 | 전체 E2E, 비밀·의존성·접근 검사, 쿼리 검토, README·OpenAPI·결과 정리 | 필수 AT 통과, README만으로 재현, 미통과 게이트·BLOCKED_EXTERNAL 명시 |
 | M7 P1 | 실제 시세 어댑터(첫 후보 LS 시세 TR) + 환율 제공자 (선행: 공식 문서 확인, 운영자 키, 약관상 시세 재표시 허용 여부) | 계약 테스트, 휴장·한도 처리, MFA·백업 검증, GATE-02·05 승인 전에는 내부용 |
-| M8 AI 연결 | AI 연결 키, `mcp` 모듈, 가상 계좌·자산·포트폴리오·리포트 도구, 실물 차단, 설정 화면, 초안 표시 (14장, ADR 0031·0032) | AT-102~116, 실제 MCP 클라이언트로 연결. 외부 키 불필요 |
+| M8 AI 연결 | AI 연결 키, `mcp` 모듈, 가상 계좌·자산·포트폴리오·리포트 도구, 실물 차단, 설정 화면, 초안 표시 (14장, ADR 0031·0032·0033) | AT-102~118, 실제 MCP 클라이언트로 연결. 외부 키 불필요 |
 
 마일스톤별 필수 AT 전체 목록은 `KHARMINE_TEST.md` 7장.
 
@@ -246,7 +246,7 @@ interface MarketDataAdapter {
 
 - **구성:** `com.kharmine.mcp`의 `security`(키 인증·사용자별 분당 60회), `protocol`(JSON-RPC·버전), `tools`(도구 정의·인자 읽기), `authoring`(가상 계좌 만들기, 현재가 거래), `scope`(실물 차단). 키 서비스 `AiAccessKeyService`는 관리 API(core)와 인증(mcp)이 함께 쓰므로 common에 있다. 수량 계산은 common `domain`의 `WeightedPurchase`.
 - **프로토콜:** `POST /mcp` 하나, 요청마다 JSON 하나로 답한다. MCP `2026-07-28`(`_meta`와 `MCP-Protocol-Version`·`Mcp-Method`·`Mcp-Name` 헤더 검사, `server/discover`)과 `initialize`를 쓰는 `2025-11-25`·`2025-06-18`을 받는다. 스트림·세션·GET은 없다. 본문은 512KB까지.
-- **도구 26개:** 종목 `search_instruments` / 계좌 `list_accounts`·`create_virtual_account`·`update_virtual_account`·`delete_virtual_account` / 자산 `list_assets` / 거래 `list_transactions`·`record_transaction`·`update_transaction`·`delete_transaction` / 포트폴리오 `list_portfolios`·`get_portfolio`·`create_portfolio`·`update_portfolio`·`archive_portfolio` / 배정 `allocate_assets`·`change_allocation`·`remove_allocation` / 계획 `get_portfolio_plan`·`save_plan_draft` / 리포트 `list_reports`·`get_report`·`create_report`·`update_report`·`save_report_draft`·`delete_report`. 업무 오류는 `isError` 결과로 돌려줘 AI가 고칠 수 있게 하고, 모르는 인자는 거부한다. 덮어쓰거나 지우는 도구는 `destructiveHint`를 단다. 도구를 늘리는 것은 AI의 권한을 늘리는 일이므로 SPEC 11.1을 먼저 고친다.
+- **도구 27개:** 종목 `search_instruments` / 계좌 `list_accounts`·`create_virtual_account`·`update_virtual_account`·`delete_virtual_account` / 자산 `list_assets` / 거래 `list_transactions`·`record_transaction`·`update_transaction`·`delete_transaction` / 포트폴리오 `list_portfolios`·`get_portfolio`·`create_portfolio`·`update_portfolio`·`archive_portfolio`·`delete_portfolio` / 배정 `allocate_assets`·`change_allocation`·`remove_allocation` / 계획 `get_portfolio_plan`·`save_plan_draft` / 리포트 `list_reports`·`get_report`·`create_report`·`update_report`·`save_report_draft`·`delete_report`. 업무 오류는 `isError` 결과로 돌려줘 AI가 고칠 수 있게 하고, 모르는 인자는 거부한다. 덮어쓰거나 지우는 도구는 `destructiveHint`를 단다. 도구를 늘리는 것은 AI의 권한을 늘리는 일이므로 SPEC 11.1을 먼저 고친다.
 - **실물 차단(INV-23):** 도구는 계좌·거래·자산·배정·포트폴리오·리포트를 `VirtualScope`로만 찾는다. 없는 것, 남의 것, 실물인 것은 같은 문장으로 답한다. 계좌의 구분은 바뀌지 않으므로 잠그지 않고 보고, 포트폴리오는 바뀌므로 쓰기 트랜잭션에서 사용자 → 계좌 → 포트폴리오 순서로 잠근 뒤 다시 본다. 실물 배정도 포트폴리오를 먼저 잠그므로 그 사이에 끼어들 수 없다.
 - **쓰기:** core와 같은 유스케이스를 부른다. 계좌·원장·포트폴리오·배정은 한 트랜잭션이고, 요청 키는 `Idempotency`(메서드 `MCP`)로 24시간 기억한다. 초안 저장은 `draftVersion`이 다르면 거부한다.
 - **가격:** 저장된 최신 값만 읽는다. 쓰기에 필요한 가격이 없으면 트랜잭션을 되돌리고 종목별 갱신을 큐에 넣는다. 읽기에서 오래됐으면 그 계좌·포트폴리오의 갱신을 큐에 넣고 저장된 값으로 답한다.

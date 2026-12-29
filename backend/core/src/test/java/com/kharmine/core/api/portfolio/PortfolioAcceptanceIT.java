@@ -76,6 +76,9 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
     @Autowired
     FakeReportBodyStore storage;
 
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager transactions;
+
     TestWorker worker;
 
     @BeforeEach
@@ -1827,6 +1830,110 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         // 현재 평가는 남은 자산(계좌2의 현금)으로 계산된다.
         assertDecimal(detail(f.client(), f.portfolioId()).path("portfolio").path("valuation").path("totalValueKrw"),
                 "1000000");
+    }
+
+    // --- 삭제 (ADR 0033) ---
+
+    private static ApiClient.Response deletePortfolio(ApiClient client, String portfolioId, String etag, String name) {
+        return client.send("DELETE", "/portfolios/" + portfolioId, Map.of("confirmName", name), Map.of("If-Match", etag));
+    }
+
+    /** AT-117 이름을 다시 적어야 지워지고, 딸린 기록은 모두 사라지며 원장과 다른 포트폴리오는 그대로다. */
+    @Test
+    void at117_deletingNeedsTheNameAndRemovesEverythingButTheLedger() {
+        Fixture f = fixture();
+        ApiClient client = f.client();
+        String other = createPortfolio(client, "다른 포트폴리오");
+        publishPlan(client, f.portfolioId(), fixtureTargets(), "계획", "본문", null);
+        publishPlan(client, f.portfolioId(), fixtureTargets(), "계획 2", "본문 2", "목표를 다시 정리함");
+        String base = "/portfolios/" + f.portfolioId();
+        ApiClient.Response review = client.send("POST", base + "/reviews", Map.of("decision", "KEEP"),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(review.status()).as(review.body().toString()).isEqualTo(201);
+        ApiClient.Response correction = client.send("POST", base + "/reviews",
+                Map.of("decision", "REVISE", "correctionOfReviewId", review.data().path("reviewId").asString()),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(correction.status()).as(correction.body().toString()).isEqualTo(201);
+
+        ApiClient.Response report = client.send("POST", base + "/reports",
+                Map.of("template", "BLANK", "tags", List.of("반도체"), "instrumentIds", List.of(LedgerFixture.X.toString())),
+                Map.of("Idempotency-Key", LedgerFixture.key()));
+        assertThat(report.status()).as(report.body().toString()).isEqualTo(201);
+        String reportId = report.data().path("report").path("reportId").asString();
+        ApiClient.Response saved = client.send("PUT", "/reports/" + reportId + "/draft",
+                Map.of("reportTitle", "공개 분석", "bodyMarkdown", "## 근거"),
+                Map.of("If-Match", client.get("/reports/" + reportId + "/draft").etag()));
+        assertThat(client.send("POST", "/reports/" + reportId + "/revisions", null,
+                                Map.of("If-Match", saved.etag(), "Idempotency-Key", LedgerFixture.key()))
+                        .status())
+                .isEqualTo(201);
+        assertThat(client.send("PATCH", "/reports/" + reportId, Map.of("visibility", "PUBLIC"),
+                                Map.of("If-Match", client.get("/reports/" + reportId).etag()))
+                        .status())
+                .isEqualTo(200);
+        ApiClient reader = loggedIn(verifiedUser());
+        assertThat(reader.get("/shared-reports/" + reportId).status()).isEqualTo(200);
+
+        String etag = client.get(base).etag();
+        JsonNode slotsBefore = client.get("/asset-slots").data();
+        JsonNode entriesBefore = client.get("/transactions").data();
+        List<String> bodies = jdbc.sql("""
+                        SELECT body_object_key FROM portfolio_plan_version WHERE portfolio_id = :id
+                        UNION ALL SELECT v.body_object_key FROM portfolio_report_revision v
+                        JOIN portfolio_report r ON r.id = v.report_id WHERE r.portfolio_id = :id
+                        """)
+                .param("id", UuidV7.toBytes(UUID.fromString(f.portfolioId())))
+                .query(String.class).list();
+        assertThat(bodies).hasSize(3);
+
+        // 지워지지 않는 경우: 남, 다른 이름, 이름 없음, 옛 버전.
+        assertThat(deletePortfolio(reader, f.portfolioId(), etag, "장기 성장").status()).isEqualTo(404);
+        ApiClient.Response wrong = deletePortfolio(client, f.portfolioId(), etag, "장기성장");
+        assertThat(wrong.status()).isEqualTo(400);
+        assertThat(wrong.body().path("error").path("details").has("confirmName")).isTrue();
+        assertThat(client.send("DELETE", base, Map.of(), Map.of("If-Match", etag)).status()).isEqualTo(400);
+        assertThat(deletePortfolio(client, f.portfolioId(), "\"v99\"", "장기 성장").errorCode())
+                .isEqualTo("VERSION_CONFLICT");
+        assertThat(client.get(base + "/plans").data().path("items")).hasSize(2);
+
+        assertThat(deletePortfolio(client, f.portfolioId(), etag, " 장기 성장 ").status()).isEqualTo(204);
+
+        for (String path : List.of("", "/plans", "/allocations", "/reviews", "/snapshots", "/reports")) {
+            assertThat(client.get(base + path).status()).as(path).isEqualTo(404);
+        }
+        assertThat(client.get("/reports/" + reportId).status()).isEqualTo(404);
+        assertThat(reader.get("/shared-reports/" + reportId).status()).isEqualTo(404);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM portfolio WHERE id = ?")
+                        .param(UuidV7.toBytes(UUID.fromString(f.portfolioId()))).query(Integer.class).single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT DISTINCT status FROM report_object WHERE object_key IN (:keys)")
+                        .param("keys", bodies).query(String.class).list())
+                .containsExactly("DELETE_PENDING");
+        assertThat(client.get("/asset-slots").data()).isEqualTo(slotsBefore);
+        assertThat(client.get("/transactions").data()).isEqualTo(entriesBefore);
+        assertThat(client.get("/portfolios").data().path("items")).hasSize(1);
+
+        // 담겼던 자산은 미배정이 되어 다른 포트폴리오에 담을 수 있고, 뒤늦은 재계산은 건너뛴다.
+        allocateOk(client, other, List.of(f.slotByKey().get(key(LedgerFixture.X))));
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(
+                status -> recalculations.forPortfolio(UUID.fromString(f.portfolioId()), null));
+        worker.drain();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM job_task WHERE status = 'FAILED' AND target_id = ?")
+                        .param(f.portfolioId()).query(Integer.class).single())
+                .isZero();
+    }
+
+    /** AT-117 보관한 포트폴리오도 지울 수 있다. */
+    @Test
+    void at117_archivedPortfoliosCanBeDeleted() {
+        ApiClient client = loggedIn(verifiedUser());
+        String portfolioId = createPortfolio(client, "보관할 것");
+        ApiClient.Response archived = client.send("PATCH", "/portfolios/" + portfolioId, Map.of("status", "ARCHIVED"),
+                Map.of("If-Match", client.get("/portfolios/" + portfolioId).etag(),
+                        "Idempotency-Key", LedgerFixture.key()));
+        assertThat(archived.status()).isEqualTo(200);
+        assertThat(deletePortfolio(client, portfolioId, archived.etag(), "보관할 것").status()).isEqualTo(204);
+        assertThat(client.get("/portfolios").data().path("items")).isEmpty();
     }
 
     // --- 점검 기록 ---

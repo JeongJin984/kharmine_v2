@@ -391,6 +391,58 @@ class JdbcPortfolioStore implements PortfolioStore {
     }
 
     @Override
+    public void lockReportsOf(UUID portfolioId) {
+        jdbc.sql("SELECT id FROM portfolio_report WHERE portfolio_id = ? ORDER BY id FOR UPDATE")
+                .param(bytes(portfolioId))
+                .query(byte[].class)
+                .list();
+    }
+
+    @Override
+    public List<String> bodyObjectKeysOf(UUID portfolioId) {
+        return jdbc.sql("""
+                        SELECT body_object_key FROM portfolio_plan_version WHERE portfolio_id = :id
+                        UNION ALL
+                        SELECT v.body_object_key FROM portfolio_report_revision v
+                        JOIN portfolio_report r ON r.id = v.report_id WHERE r.portfolio_id = :id
+                        """)
+                .param("id", bytes(portfolioId))
+                .query(String.class)
+                .list();
+    }
+
+    @Override
+    public void deletePortfolio(UUID portfolioId) {
+        // 서로 가리키는 포인터를 먼저 끊고, 자식부터 지운다.
+        for (String statement : List.of(
+                "UPDATE portfolio SET current_plan_version_id = NULL, current_snapshot_id = NULL WHERE id = ?",
+                "UPDATE portfolio_review SET correction_of_review_id = NULL WHERE portfolio_id = ?",
+                "DELETE FROM portfolio_review WHERE portfolio_id = ?",
+                "DELETE c FROM valuation_input_reference c JOIN portfolio_snapshot s ON s.id = c.snapshot_id"
+                        + " WHERE s.portfolio_id = ?",
+                "DELETE c FROM portfolio_snapshot_item c JOIN portfolio_snapshot s ON s.id = c.snapshot_id"
+                        + " WHERE s.portfolio_id = ?",
+                "DELETE FROM portfolio_snapshot WHERE portfolio_id = ?",
+                "DELETE c FROM portfolio_report_tag c JOIN portfolio_report r ON r.id = c.report_id"
+                        + " WHERE r.portfolio_id = ?",
+                "DELETE c FROM portfolio_report_instrument c JOIN portfolio_report r ON r.id = c.report_id"
+                        + " WHERE r.portfolio_id = ?",
+                "DELETE c FROM portfolio_report_draft c JOIN portfolio_report r ON r.id = c.report_id"
+                        + " WHERE r.portfolio_id = ?",
+                "DELETE c FROM portfolio_report_revision c JOIN portfolio_report r ON r.id = c.report_id"
+                        + " WHERE r.portfolio_id = ?",
+                "DELETE FROM portfolio_report WHERE portfolio_id = ?",
+                "DELETE FROM portfolio_allocation WHERE portfolio_id = ?",
+                "DELETE FROM portfolio_plan_draft WHERE portfolio_id = ?",
+                "DELETE c FROM portfolio_target c JOIN portfolio_plan_version v ON v.id = c.plan_version_id"
+                        + " WHERE v.portfolio_id = ?",
+                "DELETE FROM portfolio_plan_version WHERE portfolio_id = ?",
+                "DELETE FROM portfolio WHERE id = ?")) {
+            jdbc.sql(statement).param(bytes(portfolioId)).update();
+        }
+    }
+
+    @Override
     public void deleteAllocationsOfAccount(UUID accountId) {
         jdbc.sql("""
                         DELETE a FROM portfolio_allocation a JOIN asset_slot s ON s.id = a.asset_slot_id

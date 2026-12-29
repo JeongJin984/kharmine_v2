@@ -6,6 +6,7 @@ import com.kharmine.common.application.marketdata.MarketDataRequestService.Scope
 import com.kharmine.common.application.portfolio.PlanService;
 import com.kharmine.common.application.portfolio.PlanService.DraftInput;
 import com.kharmine.common.application.portfolio.PlanService.DraftView;
+import com.kharmine.common.application.portfolio.PortfolioDeletionService;
 import com.kharmine.common.application.portfolio.PortfolioEvaluator;
 import com.kharmine.common.application.portfolio.PortfolioEvaluator.Evaluation;
 import com.kharmine.common.application.portfolio.PortfolioService;
@@ -49,16 +50,18 @@ class PortfolioTools implements Tool.Group {
 
     private final VirtualScope scope;
     private final PortfolioService portfolios;
+    private final PortfolioDeletionService deletions;
     private final PlanService plans;
     private final MarketDataRequestService marketData;
     private final AiAuthoringService authoring;
     private final ToolSupport support;
 
     PortfolioTools(
-            VirtualScope scope, PortfolioService portfolios, PlanService plans, MarketDataRequestService marketData,
-            AiAuthoringService authoring, ToolSupport support) {
+            VirtualScope scope, PortfolioService portfolios, PortfolioDeletionService deletions, PlanService plans,
+            MarketDataRequestService marketData, AiAuthoringService authoring, ToolSupport support) {
         this.scope = scope;
         this.portfolios = portfolios;
+        this.deletions = deletions;
         this.plans = plans;
         this.marketData = marketData;
         this.authoring = authoring;
@@ -92,14 +95,23 @@ class PortfolioTools implements Tool.Group {
                           "description":{"type":"string"}}}""".formatted(ToolSupport.ID, ToolSupport.VERSION),
                         this::update),
                 new Tool("archive_portfolio", "포트폴리오 보관", Effect.CHANGE, WRITE, """
-                        포트폴리오를 보관한다. 이 앱에는 포트폴리오 삭제가 없어 지워 달라는 요청에는 이것을 쓴다. 담긴 자산의 배정이 \
-                        모두 끝나고 되돌릴 수 없으므로, 먼저 이름을 보여 주고 사용자에게 확인받는다. 계좌와 거래는 그대로 남는다.""", """
+                        포트폴리오를 읽기 전용으로 보관한다. 계획·평가·리포트 기록은 남는다. 담긴 자산의 배정이 모두 끝나고 되돌릴 수 \
+                        없으므로, 먼저 이름을 보여 주고 사용자에게 확인받는다. 계좌와 거래는 그대로 남는다.""", """
                         {"type":"object","additionalProperties":false,"required":["portfolioId","version","confirmName"],
                          "properties":{
                           "portfolioId":%s,"version":%s,
                           "confirmName":{"type":"string","description":"보관할 포트폴리오의 지금 이름을 그대로"}}}"""
                                 .formatted(ToolSupport.ID, ToolSupport.VERSION),
                         this::archive),
+                new Tool("delete_portfolio", "포트폴리오 삭제", Effect.CHANGE, WRITE, """
+                        포트폴리오를 지운다. 계획(투자 논리), 배정, 평가 이력, 점검 기록, 추가 리포트가 함께 사라지고 되돌릴 수 없다. \
+                        먼저 이름과 함께 지워지는 것을 보여 주고 사용자에게 확인받는다. 계좌와 거래는 그대로 남는다.""", """
+                        {"type":"object","additionalProperties":false,"required":["portfolioId","version","confirmName"],
+                         "properties":{
+                          "portfolioId":%s,"version":%s,
+                          "confirmName":{"type":"string","description":"지울 포트폴리오의 지금 이름을 그대로"}}}"""
+                                .formatted(ToolSupport.ID, ToolSupport.VERSION),
+                        this::delete),
                 new Tool("allocate_assets", "자산 담기", Effect.ADD, WRITE, """
                         list_assets로 찾은 가상 자산을 포트폴리오에 담는다. quantity를 비우면 전량이다.""", """
                         {"type":"object","additionalProperties":false,"required":["portfolioId","assets"],"properties":{
@@ -284,6 +296,17 @@ class PortfolioTools implements Tool.Group {
         Arguments args = Arguments.of(arguments, "portfolioId", "version", "confirmName");
         ToolSupport.requireSameName(args, scope.portfolio(userId, args.requiredId("portfolioId")).name());
         return change(userId, args, Map.of("status", "ARCHIVED"));
+    }
+
+    private ObjectNode delete(UUID userId, JsonNode arguments) {
+        Arguments args = Arguments.of(arguments, "portfolioId", "version", "confirmName");
+        PortfolioRow portfolio = scope.portfolio(userId, args.requiredId("portfolioId"));
+        ToolSupport.requireSameName(args, portfolio.name());
+        int version = args.requiredInt("version");
+        return scope.write(userId, List.of(), List.of(portfolio.id()), () -> {
+            deletions.delete(userId, portfolio.id(), version, args.requiredText("confirmName"));
+            return support.object().put("deleted", true);
+        });
     }
 
     private ObjectNode change(UUID userId, Arguments args, Map<String, Object> changes) {

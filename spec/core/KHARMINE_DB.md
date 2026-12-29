@@ -332,7 +332,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 - **객체:** `Content-Type: text/markdown; charset=utf-8`, 메타데이터는 `sha256`만. 덮어쓰기 금지(`If-None-Match: *` 조건부 쓰기). 크기 상한 = 50,000자 UTF-8 ≤ 200 KB.
 - **발행 순서:** ① `report_object`에 PENDING 행 커밋 → ② S3 업로드 → ③ 한 트랜잭션에서 리비전(또는 계획 버전) 행 생성 + `report_object` ATTACHED. ② 실패면 발행 실패(503), ③ 실패면 파일은 PENDING으로 남아 정리 작업이 지운다. DB 행이 먼저 생기고 파일이 없는 상태는 만들지 않는다.
 - **읽기:** API 서버가 S3에서 읽어 응답 본문으로 준다(브라우저에 presigned URL을 주지 않음, 소유권 검사·CSP를 같은 출처에서 유지). 읽은 본문의 sha256이 DB와 다르면 `500 REPORT_INTEGRITY_FAILED`로 기록하고 본문을 보여 주지 않는다. 불변이므로 api 프로세스 메모리 캐시 가능(소유권 검사는 캐시 앞에서).
-- **삭제:** 리포트 삭제·포트폴리오 데이터 삭제·탈퇴 시 해당 파일을 DELETE_PENDING(`delete_after` = 지금 + 30일). REPORT_STORAGE_GC가 매일 DELETE_PENDING 만료분과 24시간 넘은 PENDING을 지우고 버전까지 삭제한다.
+- **삭제:** 리포트 삭제·포트폴리오 삭제(ADR 0033, 딸린 행도 모두 지움)·탈퇴 시 해당 파일을 DELETE_PENDING(`delete_after` = 지금 + 30일). REPORT_STORAGE_GC가 매일 DELETE_PENDING 만료분과 24시간 넘은 PENDING을 지우고 버전까지 삭제한다.
 - **백업:** DB 백업 시점과 S3 버전 관리로 복구한다. DB를 과거 시점으로 복원하면 참조하는 키가 S3에 남아 있도록 DELETE_PENDING 보관 기간(30일)을 DB 백업 보관 기간 이상으로 둔다.
 
 ## 7. 핵심 제약 SQL

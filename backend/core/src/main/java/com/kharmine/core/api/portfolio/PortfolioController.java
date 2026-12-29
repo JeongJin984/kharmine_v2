@@ -6,6 +6,7 @@ import com.kharmine.common.application.portfolio.PlanService.DraftInput;
 import com.kharmine.common.application.portfolio.PlanService.DraftView;
 import com.kharmine.common.application.portfolio.PlanService.Published;
 import com.kharmine.common.application.portfolio.PlanService.ReportView;
+import com.kharmine.common.application.portfolio.PortfolioDeletionService;
 import com.kharmine.common.application.portfolio.PortfolioHistoryService;
 import com.kharmine.common.application.portfolio.PortfolioHistoryService.ReviewInput;
 import com.kharmine.common.application.portfolio.PortfolioService;
@@ -85,15 +86,17 @@ class PortfolioController {
     private static final Pattern DRAFT_ETAG = Pattern.compile("^\"draft-v(\\d{1,9})\"$");
 
     private final PortfolioService portfolios;
+    private final PortfolioDeletionService deletions;
     private final PlanService plans;
     private final PortfolioHistoryService history;
     private final Idempotency idempotency;
     private final JsonMapper json;
 
     PortfolioController(
-            PortfolioService portfolios, PlanService plans, PortfolioHistoryService history, Idempotency idempotency,
-            JsonMapper json) {
+            PortfolioService portfolios, PortfolioDeletionService deletions, PlanService plans,
+            PortfolioHistoryService history, Idempotency idempotency, JsonMapper json) {
         this.portfolios = portfolios;
+        this.deletions = deletions;
         this.plans = plans;
         this.history = history;
         this.idempotency = idempotency;
@@ -184,6 +187,20 @@ class PortfolioController {
         return ResponseEntity.ok()
                 .eTag(ApiSupport.etag(view.portfolio().version()))
                 .body(ApiResponses.of(PortfolioResponse.of(view), request));
+    }
+
+    record DeleteRequest(String confirmName) {
+    }
+
+    /** 딸린 기록까지 지운다. 지금 이름을 다시 적어야 한다(M). 계좌와 거래는 그대로다. */
+    @DeleteMapping("/portfolios/{portfolioId}")
+    ResponseEntity<Void> delete(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID portfolioId,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @RequestBody DeleteRequest body) {
+        deletions.delete(user.userId(), portfolioId, ApiSupport.expectedVersion(ifMatch), body.confirmName());
+        return ResponseEntity.noContent().build();
     }
 
     // --- 배정 ---

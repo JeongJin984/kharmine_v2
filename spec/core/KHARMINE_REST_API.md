@@ -175,6 +175,7 @@
 | GET | `/portfolios` | | 200 | 본인 목록. `kind`: 담긴 자산의 계좌 구분 `REAL`·`VIRTUAL`·`MIXED`, 비어 있으면 null |
 | GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount` |
 | PATCH | `/portfolios/{portfolioId}` | M | 200 | 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요) |
+| DELETE | `/portfolios/{portfolioId}` | M | 204 | 삭제. 본문 `{confirmName}`이 지금 이름과 다르면 400(`details.confirmName`). 딸린 기록까지 지우고 원장은 그대로다. 보관한 것도 된다 |
 | GET | `/portfolios/{portfolioId}/allocations` | | 200 | 현재·과거 배정(`?active=true`) |
 | POST | `/portfolios/{portfolioId}/allocations` | I | 201 | 여러 슬롯 배정(원자적). `assetSlotIds`는 전량, `shares: [{assetSlotId, quantity}]`는 그 수량·금액만큼. 전량 배정이 있거나 이 포트폴리오에 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`, 미배정 수량보다 많으면 422 `ALLOCATION_EXCEEDED` |
 | POST | `/portfolios/{portfolioId}/allocations/previews` | | 200 | `{assetSlotId, quantity}`: 이 자산의 몫을 그 수량(0 이상)으로 바꾸면 어떻게 되는지. `currentQuantity`·`heldQuantity`·`unallocatedQuantity`·`increase`·`decrease`(매도·출금할 수량)·`shortfall`(더 사거나 입금할 수량). 저장하지 않는다 |

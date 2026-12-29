@@ -262,6 +262,13 @@ export function archivePortfolio(portfolio: Pick<Portfolio, "portfolioId" | "ver
   });
 }
 
+/** 딸린 기록까지 지운다. 서버가 지금 이름과 같은지 검사한다. 계좌와 거래는 그대로다. */
+export function deletePortfolio(portfolio: Pick<Portfolio, "portfolioId" | "version">, confirmName: string): Promise<void> {
+  return apiSend("DELETE", `/portfolios/${portfolio.portfolioId}`, { confirmName }, {
+    "If-Match": `"v${portfolio.version}"`,
+  });
+}
+
 export async function listAllocations(portfolioId: string, activeOnly: boolean): Promise<Allocation[]> {
   return (await apiFetch<Page<Allocation>>(`/portfolios/${portfolioId}/allocations?active=${activeOnly}`)).items;
 }

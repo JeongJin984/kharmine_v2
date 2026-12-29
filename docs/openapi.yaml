@@ -1579,6 +1579,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
   /portfolios/{portfolioId}:
+    delete:
+      operationId: Portfolio_delete
+      summary: 삭제. 본문 `{confirmName}`이 지금 이름과 다르면 400(`details.confirmName`). 딸린 기록까지 지우고 원장은 그대로다. 보관한 것도 된다
+      x-conditions: M
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ifMatch
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRequest'
+      responses:
+        '204':
+          description: 성공
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     get:
       operationId: Portfolio_detail
       summary: 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount`
@@ -4559,6 +4595,13 @@ components:
       required:
       - token
       - headerName
+    DeleteRequest:
+      type: object
+      properties:
+        confirmName:
+          type:
+          - string
+          - 'null'
     DraftRequest:
       type: object
       properties:

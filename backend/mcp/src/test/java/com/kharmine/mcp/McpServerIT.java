@@ -83,7 +83,7 @@ class McpServerIT extends McpTestSupport {
                     .isEqualTo(202);
             JsonNode listed = post(request("a", "tools/list", null), headers).result();
             assertThat(listed.has("resultType")).isFalse();
-            assertThat(listed.path("tools").size()).isEqualTo(26);
+            assertThat(listed.path("tools").size()).isEqualTo(27);
             assertThat(post(request(3, "nope", null), headers).errorCode()).isEqualTo(-32601);
         }
         assertThat(post(request(1, "initialize", Map.of("protocolVersion", "1999-01-01")), bearer(user.key()))
@@ -103,7 +103,7 @@ class McpServerIT extends McpTestSupport {
         assertThat(discovered.path("resultType").asString()).isEqualTo("complete");
         assertThat(discovered.path("supportedVersions").get(0).asString()).isEqualTo(MODERN);
         assertThat(discovered.path("cacheScope").asString()).isEqualTo("private");
-        assertThat(modern(user, "tools/list", Map.of(), Map.of()).result().path("tools").size()).isEqualTo(26);
+        assertThat(modern(user, "tools/list", Map.of(), Map.of()).result().path("tools").size()).isEqualTo(27);
         JsonNode called = modern(user, "tools/call", Map.of("name", "list_portfolios", "arguments", Map.of()),
                 Map.of("Mcp-Name", "list_portfolios")).result();
         assertThat(called.path("isError").asBoolean()).isFalse();
@@ -145,7 +145,7 @@ class McpServerIT extends McpTestSupport {
                 "search_instruments",
                 "list_accounts", "create_virtual_account", "update_virtual_account", "delete_virtual_account",
                 "list_assets", "list_transactions", "record_transaction", "update_transaction", "delete_transaction",
-                "list_portfolios", "get_portfolio", "create_portfolio", "update_portfolio", "archive_portfolio",
+                "list_portfolios", "get_portfolio", "create_portfolio", "update_portfolio", "archive_portfolio", "delete_portfolio",
                 "allocate_assets", "change_allocation", "remove_allocation", "get_portfolio_plan", "save_plan_draft",
                 "list_reports", "get_report", "create_report", "save_report_draft", "update_report", "delete_report");
         tools.forEach(tool -> {

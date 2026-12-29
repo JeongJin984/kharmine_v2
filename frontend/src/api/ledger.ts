@@ -2,6 +2,11 @@
 // 화면에서 금액을 계산하지 않는다(초안 입력 검증 제외).
 import { apiFetch, apiSend } from "./client";
 
+/** REAL은 증권사에서 불러온 실물, VIRTUAL은 직접 만든 가상 계좌. */
+export type AccountKind = "REAL" | "VIRTUAL";
+/** 담긴 자산의 계좌 구분. MIXED는 섞기를 막기 전에 이미 섞인 것이다. */
+export type PortfolioKind = AccountKind | "MIXED";
+
 export interface Account {
   id: string;
   name: string;
@@ -9,6 +14,7 @@ export interface Account {
   memo: string | null;
   tradeAffectsCashDefault: boolean;
   status: "ACTIVE" | "ARCHIVED";
+  kind: AccountKind;
   version: number;
   createdAt: string;
 }
@@ -93,6 +99,7 @@ export interface AssetItem {
   assetSlotId: string;
   accountId: string;
   accountName: string;
+  accountKind: AccountKind;
   institutionLabel: string | null;
   kind: "SECURITY" | "CASH";
   instrumentId: string | null;

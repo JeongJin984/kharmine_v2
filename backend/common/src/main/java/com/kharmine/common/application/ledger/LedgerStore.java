@@ -1,5 +1,6 @@
 package com.kharmine.common.application.ledger;
 
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.AssetAccountStatus;
 import com.kharmine.common.domain.ledger.EntryType;
 import com.kharmine.common.domain.ledger.LedgerLine;
@@ -25,6 +26,7 @@ public interface LedgerStore {
             String memo,
             boolean tradeAffectsCashDefault,
             AssetAccountStatus status,
+            AssetAccountKind kind,
             long ledgerGeneration,
             int version,
             Instant createdAt) {

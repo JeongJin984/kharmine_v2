@@ -16,6 +16,7 @@ import com.kharmine.common.application.marketdata.MarketDataRequestService.Accep
 import com.kharmine.common.application.marketdata.MarketDataRequestService.InstrumentQuote;
 import com.kharmine.common.application.marketdata.MarketDataRequestService.Scope;
 import com.kharmine.common.application.marketdata.MarketDataStore.MarketStatus;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.marketdata.MarketDataMode;
 import com.kharmine.common.domain.portfolio.PortfolioReturns.ItemReturn;
@@ -102,6 +103,7 @@ class MarketDataController {
             UUID assetSlotId,
             UUID accountId,
             String accountName,
+            AssetAccountKind accountKind,
             String institutionLabel,
             SlotKind kind,
             UUID instrumentId,
@@ -127,7 +129,7 @@ class MarketDataController {
         static AssetItem of(AssetRow row) {
             HoldingRow holding = row.holding();
             return new AssetItem(
-                    holding.assetSlotId(), holding.accountId(), row.account().name(),
+                    holding.assetSlotId(), holding.accountId(), row.account().name(), row.account().kind(),
                     row.account().institutionLabel(), holding.kind(), holding.instrumentId(), holding.symbol(),
                     holding.instrumentName(), holding.venueMic(), holding.currency(),
                     ApiSupport.decimal(holding.quantity()), ApiSupport.decimal(holding.averageCost()),

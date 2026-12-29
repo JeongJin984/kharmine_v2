@@ -12,6 +12,7 @@ import com.kharmine.common.application.portfolio.SnapshotStore.SnapshotRow;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.LedgerMath;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.numeric.DecimalPolicy;
@@ -71,10 +72,12 @@ public class PortfolioService {
 
     /**
      * @param snapshotId 지금 값과 같은 입력으로 저장된 최신 스냅샷. 아직 없으면 null
+     * @param accountKinds 담긴 자산의 계좌 구분. 비어 있으면 아직 정해지지 않았다
      * @param recalculationPending 입력이 바뀌었는데 worker가 아직 새 스냅샷을 만들지 않았으면 true
      */
     public record PortfolioView(
             PortfolioRow portfolio,
+            Set<AssetAccountKind> accountKinds,
             Evaluation evaluation,
             UUID snapshotId,
             boolean recalculationPending,
@@ -227,6 +230,7 @@ public class PortfolioService {
      * 여러 슬롯을 한 번에 배정한다(전부 되거나 전부 안 된다). 수량을 정하지 않으면 전량이다.
      * 전량은 다른 배정이 없는 슬롯에만, 일부는 전량 배정이 없고 미배정 수량이 충분한 슬롯에만 된다.
      * 다른 배정을 조용히 빼앗지 않는다(409 ALLOCATION_CONFLICT, 422 ALLOCATION_EXCEEDED).
+     * 실물 계좌와 가상 계좌의 자산을 섞지 않는다(409 ACCOUNT_KIND_MISMATCH).
      */
     @Transactional
     public List<AllocationRow> allocate(UUID ownerUserId, UUID portfolioId, List<SlotShare> shares) {
@@ -250,6 +254,7 @@ public class PortfolioService {
             BigDecimal quantity = quantities.get(slotId);
             SlotRow slot = store.lockSlot(slotId, ownerUserId).orElseThrow(PortfolioService::notFound);
             requireActiveAccount(slot);
+            AccountKinds.requireSame(store, portfolioId, slot);
             List<AllocationRow> existing = store.activeAllocationsOfSlot(slotId);
             existing.stream()
                     .filter(row -> quantity == null || row.quantity() == null || row.portfolioId().equals(portfolioId))
@@ -335,6 +340,7 @@ public class PortfolioService {
         }
         SlotRow slot = store.lockSlot(seen.assetSlotId(), ownerUserId).orElseThrow(PortfolioService::notFound);
         requireActiveAccount(slot);
+        AccountKinds.requireSame(store, targetPortfolioId, slot);
 
         Instant now = clock.instant();
         BigDecimal quantity = seen.quantity();
@@ -394,7 +400,7 @@ public class PortfolioService {
         Map<TargetKey, ItemLabel> labels =
                 labels(evaluation.result().items().stream().map(PortfolioValuation.Item::key).toList());
         return new PortfolioView(
-                portfolio, evaluation, upToDate ? current.get().id() : null, !upToDate, labels);
+                portfolio, store.accountKinds(portfolio.id()), evaluation, upToDate ? current.get().id() : null, !upToDate, labels);
     }
 
     /** 항목 키를 화면 이름으로 바꾼다(종목은 한 번에 읽는다). 상장이 끝난 종목도 자산·거래 목록처럼 이름을 보여 준다. */

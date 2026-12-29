@@ -16,7 +16,7 @@ public final class ErrorMessages {
                 HttpStatus.FORBIDDEN;
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case LAST_IAM_ADMIN_REQUIRED, NICKNAME_CONFLICT, IDEMPOTENCY_KEY_REUSED, JOB_ALREADY_RUNNING, INVALID_JOB_STATE,
-                    ACCOUNT_ARCHIVED, ALLOCATION_CONFLICT, PORTFOLIO_ARCHIVED, TAG_CONFLICT ->
+                    ACCOUNT_ARCHIVED, ACCOUNT_KIND_MISMATCH, ALLOCATION_CONFLICT, PORTFOLIO_ARCHIVED, TAG_CONFLICT ->
                 HttpStatus.CONFLICT;
             case VERSION_CONFLICT -> HttpStatus.PRECONDITION_FAILED;
             case PRECONDITION_REQUIRED -> HttpStatus.PRECONDITION_REQUIRED;
@@ -57,6 +57,7 @@ public final class ErrorMessages {
             case NO_ELIGIBLE_TARGETS -> "실행할 대상이 없습니다.";
             case ALLOCATION_CONFLICT -> "이미 다른 포트폴리오에 배정된 자산입니다.";
             case ALLOCATION_EXCEEDED -> "배정한 수량이 보유보다 많습니다.";
+            case ACCOUNT_KIND_MISMATCH -> "실물 계좌와 가상 계좌의 자산은 한 포트폴리오에 함께 담을 수 없습니다.";
             case PORTFOLIO_ARCHIVED -> "보관된 포트폴리오는 바꿀 수 없습니다.";
             case TAG_CONFLICT -> "같은 이름의 태그가 이미 있습니다.";
             case TARGET_WEIGHT_SUM_INVALID -> "목표 비중의 합계는 100%여야 합니다.";

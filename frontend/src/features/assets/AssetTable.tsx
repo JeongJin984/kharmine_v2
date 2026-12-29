@@ -1,4 +1,5 @@
 import type { AssetItem, AssetSummary } from "../../api/ledger";
+import { KindBadge } from "../../shared/AccountKind";
 import { ReturnRate } from "../../shared/Drift";
 import { CALCULATION_LABEL, FRESHNESS_LABEL, formatDateTime, formatDecimal, formatKrw } from "../../shared/format";
 
@@ -90,6 +91,7 @@ function CashTable({ items, showAccount }: { items: AssetItem[]; showAccount: bo
         <thead>
           <tr>
             {showAccount && <th scope="col">계좌</th>}
+            <th scope="col">구분</th>
             <th scope="col">자산</th>
             <th scope="col">통화</th>
             <th scope="col" className="num">금액</th>
@@ -104,6 +106,7 @@ function CashTable({ items, showAccount }: { items: AssetItem[]; showAccount: bo
           {items.map((item) => (
             <tr key={item.assetSlotId}>
               {showAccount && <td>{item.accountName}</td>}
+              <td><KindBadge kind={item.accountKind} /></td>
               <td>{assetName(item)}</td>
               <td>{currencyName(item.currency)}</td>
               <td className="num">{formatDecimal(item.quantity)}</td>
@@ -130,6 +133,7 @@ function SecurityTable({ items, showAccount }: { items: AssetItem[]; showAccount
         <thead>
           <tr>
             {showAccount && <th scope="col">계좌</th>}
+            <th scope="col">구분</th>
             <th scope="col">자산</th>
             <th scope="col" className="num">
               수량
@@ -156,6 +160,7 @@ function SecurityTable({ items, showAccount }: { items: AssetItem[]; showAccount
           {items.map((item) => (
             <tr key={item.assetSlotId}>
               {showAccount && <td>{item.accountName}</td>}
+              <td><KindBadge kind={item.accountKind} /></td>
               <td>{assetName(item)}</td>
               <td className="num">{formatDecimal(item.quantity)}</td>
               <td className="num">{item.averageCost === null ? "–" : `${formatDecimal(item.averageCost, 2)} ${item.currency}`}</td>

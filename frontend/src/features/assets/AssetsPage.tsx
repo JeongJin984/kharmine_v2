@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router";
 import { type AssetFilter, type Instrument, fetchAssets, listAccounts, searchInstruments } from "../../api/ledger";
+import { KindBadge } from "../../shared/AccountKind";
 import { MarketBar, PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { ReturnRate } from "../../shared/Drift";
 import { formatDecimal, formatKrw } from "../../shared/format";
@@ -130,6 +131,7 @@ export function AssetsPage() {
               {group.kind !== groups[index - 1]?.kind && <h2>{group.kind === "CASH" ? "통화 (현금)" : "종목"}</h2>}
               <details className="group">
                 <summary>
+                  {[...new Set(group.accounts.map((item) => item.accountKind))].map((kind) => <Fragment key={kind}><KindBadge kind={kind} /> </Fragment>)}
                   {assetName(group)} · 수량 {formatDecimal(group.quantity)} · 평가금액{" "}
                   {group.valuation.totalValueKrw !== null ? formatKrw(group.valuation.totalValueKrw) : "계산 불가"} ·{" "}
                   {group.averageCost !== null && (

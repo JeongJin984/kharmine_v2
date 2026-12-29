@@ -93,7 +93,7 @@ paths:
   /accounts:
     get:
       operationId: Account_list
-      summary: 본인 기록용 계좌 목록(`status` 필터)
+      summary: '본인 기록용 계좌 목록(`status` 필터). `kind`: `REAL`(증권사에서 불러옴)·`VIRTUAL`(직접 만듦)'
       x-conditions: '`account:read:own`'
       parameters:
       - name: status
@@ -1401,7 +1401,7 @@ paths:
   /portfolios:
     get:
       operationId: Portfolio_list
-      summary: 본인 목록
+      summary: '본인 목록. `kind`: 담긴 자산의 계좌 구분 `REAL`·`VIRTUAL`·`MIXED`, 비어 있으면 null'
       responses:
         '200':
           description: 성공
@@ -3529,6 +3529,14 @@ components:
           - ACTIVE
           - ARCHIVED
           - null
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - REAL
+          - VIRTUAL
+          - null
         version:
           type: integer
         createdAt:
@@ -3543,6 +3551,7 @@ components:
       - memo
       - tradeAffectsCashDefault
       - status
+      - kind
       - version
       - createdAt
     AccountStatusResponse:
@@ -3703,6 +3712,14 @@ components:
           type:
           - string
           - 'null'
+        accountKind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - REAL
+          - VIRTUAL
+          - null
         institutionLabel:
           type:
           - string
@@ -3819,6 +3836,7 @@ components:
       - assetSlotId
       - accountId
       - accountName
+      - accountKind
       - institutionLabel
       - kind
       - instrumentId
@@ -4290,6 +4308,7 @@ components:
               - ACCOUNT_ARCHIVED
               - ALLOCATION_CONFLICT
               - ALLOCATION_EXCEEDED
+              - ACCOUNT_KIND_MISMATCH
               - PORTFOLIO_ARCHIVED
               - TAG_CONFLICT
               - TARGET_WEIGHT_SUM_INVALID
@@ -5128,6 +5147,15 @@ components:
           - ACTIVE
           - ARCHIVED
           - null
+        kind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - REAL
+          - VIRTUAL
+          - MIXED
+          - null
         createdAt:
           type:
           - string
@@ -5149,6 +5177,7 @@ components:
       - description
       - baseCurrency
       - status
+      - kind
       - createdAt
       - version
       - currentPlan

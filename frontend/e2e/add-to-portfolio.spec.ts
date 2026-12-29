@@ -132,14 +132,14 @@ test("choose which account buys the missing shares", async ({ page, request }) =
   const add = page.getByRole("form", { name: "종목 추가" });
   await add.getByLabel(/추가할 종목/).fill("KHX");
   await add.getByRole("button", { name: /가상종목 X/ }).click();
-  await add.getByLabel("계좌").selectOption({ label: "첫째 계좌" });
+  await add.getByLabel("계좌").selectOption({ label: "첫째 계좌 (가상)" });
   await add.getByLabel("이 포트폴리오에 담을 수량").fill("100");
   await add.getByRole("button", { name: "담기", exact: true }).click();
 
   const dialog = page.getByRole("dialog");
   const account = dialog.getByLabel("매수할 계좌");
   const agree = dialog.getByRole("button", { name: "부족한 만큼 입금으로 기록하고 저장" });
-  await account.selectOption({ label: "둘째 계좌" });
+  await account.selectOption({ label: "둘째 계좌 (가상)" });
   await expect(agree).toBeInViewport({ timeout: 15_000 });
   await agree.click();
   const mine = page.getByRole("region", { name: "이 포트폴리오의 배정" });
@@ -150,7 +150,7 @@ test("choose which account buys the missing shares", async ({ page, request }) =
   await second.getByRole("button", { name: "수량 변경" }).click();
   await mine.getByLabel(/새 배정 수량/).fill("130");
   await mine.getByRole("button", { name: "저장" }).click();
-  await account.selectOption({ label: "첫째 계좌" });
+  await account.selectOption({ label: "첫째 계좌 (가상)" });
   await expect(dialog).toContainText("둘째 계좌에 남은 보유분도 함께 담아 모두 130주가 됩니다.");
   await expect(agree).toBeInViewport({ timeout: 15_000 });
   await page.screenshot({ path: test.info().outputPath("buy-account.png") });

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { type Account, createAccount, listAccounts, updateAccount } from "../../api/ledger";
+import { KindBadge } from "../../shared/AccountKind";
 import { errorMessage } from "../auth/formHelpers";
 import { AccountImportButton } from "./AccountImport";
 
@@ -26,7 +27,7 @@ export function AccountsPage() {
         <h1>계좌</h1>
         <AccountImportButton />
       </div>
-      <p className="muted">여기의 계좌는 기록을 묶는 용도입니다. 계좌번호는 입력하지 마세요.</p>
+      <p className="muted">여기서 직접 만든 계좌는 가상 계좌입니다. 실물 계좌는 위 버튼으로 연동합니다. 계좌번호는 입력하지 마세요.</p>
       <CreateAccountForm onCreated={refresh} />
 
       <div role="tablist" aria-label="계좌 상태" className="tabs">
@@ -75,7 +76,7 @@ export function AccountsPage() {
               {accounts.data.map((account) => (
                 <tr key={account.id}>
                   <td>
-                    <Link to={`/accounts/${account.id}`}>{account.name}</Link>
+                    <Link to={`/accounts/${account.id}`}>{account.name}</Link> <KindBadge kind={account.kind} />
                   </td>
                   <td>{account.institutionLabel ?? "–"}</td>
                   <td className="memo">{account.memo ?? "–"}</td>

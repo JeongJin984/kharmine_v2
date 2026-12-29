@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, NavLink } from "react-router";
 import { type PortfolioDetail, fetchPortfolio } from "../../api/portfolios";
+import { KindBadge } from "../../shared/AccountKind";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { PORTFOLIO_STATUS_LABEL, formatDateTime } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
@@ -68,7 +69,10 @@ export function PortfolioShell({
       <p className="muted">
         <Link to="/portfolios">포트폴리오</Link> / {portfolio.name}
       </p>
-      <h1>{portfolio.name}</h1>
+      <div className="title-with-action">
+        <h1>{portfolio.name}</h1>
+        <KindBadge kind={portfolio.kind} />
+      </div>
       <p className="summary-line">
         <span>{PORTFOLIO_STATUS_LABEL[portfolio.status]}</span>
         <span>{portfolio.baseCurrency}</span>

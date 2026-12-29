@@ -3,6 +3,7 @@ package com.kharmine.common.persistence.ledger;
 import com.kharmine.common.application.ledger.LedgerStore;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.id.UuidV7;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.AssetAccountStatus;
 import com.kharmine.common.domain.ledger.EntryType;
 import com.kharmine.common.domain.ledger.LedgerLine;
@@ -28,7 +29,7 @@ import org.springframework.stereotype.Repository;
 class JdbcLedgerStore implements LedgerStore {
 
     private static final String ACCOUNT_COLUMNS = """
-            id, owner_user_id, name, institution_label, memo, trade_affects_cash_default, status,
+            id, owner_user_id, name, institution_label, memo, trade_affects_cash_default, status, kind,
             ledger_generation, version, created_at
             """;
 
@@ -68,12 +69,13 @@ class JdbcLedgerStore implements LedgerStore {
     public void insertAccount(AccountRow account) {
         jdbc.sql("""
                         INSERT INTO asset_account (id, created_at, updated_at, version, owner_user_id, name,
-                            institution_label, memo, trade_affects_cash_default, status, ledger_generation)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            institution_label, memo, trade_affects_cash_default, status, kind, ledger_generation)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(bytes(account.id()), utc(account.createdAt()), utc(account.createdAt()), account.version(),
                         bytes(account.ownerUserId()), account.name(), account.institutionLabel(), account.memo(),
-                        account.tradeAffectsCashDefault(), account.status().name(), account.ledgerGeneration())
+                        account.tradeAffectsCashDefault(), account.status().name(), account.kind().name(),
+                        account.ledgerGeneration())
                 .update();
     }
 
@@ -471,6 +473,7 @@ class JdbcLedgerStore implements LedgerStore {
                 rs.getString("memo"),
                 rs.getBoolean("trade_affects_cash_default"),
                 AssetAccountStatus.valueOf(rs.getString("status")),
+                AssetAccountKind.valueOf(rs.getString("kind")),
                 rs.getLong("ledger_generation"),
                 rs.getInt("version"),
                 instant(rs, "created_at"));

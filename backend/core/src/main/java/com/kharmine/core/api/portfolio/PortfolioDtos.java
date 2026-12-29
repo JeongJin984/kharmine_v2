@@ -16,6 +16,7 @@ import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioRow;
 import com.kharmine.common.application.portfolio.PortfolioStore.PortfolioStatus;
 import com.kharmine.common.application.portfolio.PortfolioStore.ReviewRow;
 import com.kharmine.common.application.portfolio.SnapshotStore.SnapshotRow;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
 import com.kharmine.common.domain.portfolio.PortfolioReturns;
@@ -31,6 +32,7 @@ import com.kharmine.core.api.ApiSupport;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -134,12 +136,24 @@ final class PortfolioDtos {
         }
     }
 
+    /** 담긴 자산의 계좌 구분. MIXED는 이 규칙이 생기기 전에 섞인 포트폴리오다. */
+    enum PortfolioKind {
+        REAL,
+        VIRTUAL,
+        MIXED;
+
+        static PortfolioKind of(Set<AssetAccountKind> kinds) {
+            return kinds.isEmpty() ? null : kinds.size() > 1 ? MIXED : valueOf(kinds.iterator().next().name());
+        }
+    }
+
     record PortfolioResponse(
             UUID portfolioId,
             String name,
             String description,
             String baseCurrency,
             PortfolioStatus status,
+            PortfolioKind kind,
             Instant createdAt,
             int version,
             PlanSummary currentPlan,
@@ -149,6 +163,7 @@ final class PortfolioDtos {
             PortfolioRow portfolio = view.portfolio();
             return new PortfolioResponse(
                     portfolio.id(), portfolio.name(), portfolio.description(), "KRW", portfolio.status(),
+                    PortfolioKind.of(view.accountKinds()),
                     portfolio.createdAt(), portfolio.version(), PlanSummary.of(view.evaluation().plan()),
                     ValuationResponse.of(view));
         }

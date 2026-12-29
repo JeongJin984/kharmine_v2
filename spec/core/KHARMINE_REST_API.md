@@ -135,7 +135,7 @@
 
 | 메서드 | 경로 | 권한·조건 | 성공 | 설명 |
 |---|---|---|---|---|
-| GET | `/accounts` | `account:read:own` | 200 | 본인 기록용 계좌 목록(`status` 필터) |
+| GET | `/accounts` | `account:read:own` | 200 | 본인 기록용 계좌 목록(`status` 필터). `kind`: `REAL`(증권사에서 불러옴)·`VIRTUAL`(직접 만듦) |
 | POST | `/accounts` | `account:manage:own`, I | 201 | 계좌 만들기 `{name, institutionLabel?, memo?, tradeAffectsCashDefault}` |
 | GET | `/accounts/{accountId}` | `account:read:own` | 200 | 계좌 상세·보유·현금·마지막 입력일 |
 | PATCH | `/accounts/{accountId}` | `account:manage:own`, M | 200 | 이름·기관명·메모·기본값 변경, `{"status":"ARCHIVED"}` 보관, `{"status":"ACTIVE"}` 보관 해제(활성 20개 초과면 422 `ACCOUNT_LIMIT_EXCEEDED`) |
@@ -168,7 +168,7 @@
 | 메서드 | 경로 | 조건 | 성공 | 설명 |
 |---|---|---|---|---|
 | POST | `/portfolios` | I | 201 | 생성. 버전 0의 빈 초안도 함께 생성, `ETag` 반환 |
-| GET | `/portfolios` | | 200 | 본인 목록 |
+| GET | `/portfolios` | | 200 | 본인 목록. `kind`: 담긴 자산의 계좌 구분 `REAL`·`VIRTUAL`·`MIXED`, 비어 있으면 null |
 | GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount` |
 | PATCH | `/portfolios/{portfolioId}` | M | 200 | 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요) |
 | GET | `/portfolios/{portfolioId}/allocations` | | 200 | 현재·과거 배정(`?active=true`) |
@@ -257,6 +257,7 @@
 | `IDEMPOTENCY_KEY_REUSED` | 409 | 같은 멱등키로 다른 내용 요청 |
 | `JOB_ALREADY_RUNNING` | 409 | 충돌하는 작업 실행 중 |
 | `TAG_CONFLICT` | 409 | 같은 이름의 태그가 이미 있음 |
+| `ACCOUNT_KIND_MISMATCH` | 409 | 실물 계좌와 가상 계좌의 자산을 한 포트폴리오에 담으려 함(배정·이동·매수·입금). details `assetSlotId`·`portfolioId` |
 | `PORTFOLIO_ARCHIVED` | 409 | 보관된 포트폴리오에 쓰기 요청 |
 | `VERSION_CONFLICT` | 412 | `If-Match` 버전 불일치 |
 | `PRECONDITION_REQUIRED` | 428 | `If-Match` 누락 |

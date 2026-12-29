@@ -1,5 +1,6 @@
 package com.kharmine.common.application.portfolio;
 
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
 import java.math.BigDecimal;
@@ -35,9 +36,9 @@ public interface PortfolioStore {
             Instant createdAt) {
     }
 
-    /** 배정 대상 슬롯과 그 계좌의 상태. */
+    /** 배정 대상 슬롯과 그 계좌의 상태·구분. */
     record SlotRow(
-            UUID id, UUID accountId, boolean accountActive, SlotKind kind, UUID instrumentId, String currency) {
+            UUID id, UUID accountId, boolean accountActive, AssetAccountKind accountKind, SlotKind kind, UUID instrumentId, String currency) {
     }
 
     /**
@@ -133,6 +134,12 @@ public interface PortfolioStore {
 
     /** 잠금 읽기(FOR UPDATE): 변경 트랜잭션에서 지금 커밋된 배정을 본다. */
     List<AllocationRow> activeAllocationsOfSlot(UUID assetSlotId);
+
+    /** 잠금 읽기: 이 포트폴리오에 지금 배정된 자산의 계좌 구분. 배정이 없으면 비어 있다. */
+    Set<AssetAccountKind> lockAccountKinds(UUID portfolioId);
+
+    /** 화면 표시용 계좌 구분. 보관돼 배정이 모두 끝난 포트폴리오는 마지막 배정으로 알려 준다. */
+    Set<AssetAccountKind> accountKinds(UUID portfolioId);
 
     /** 잠금 읽기: 지금 커밋된 보유 수량. 없으면 0. */
     BigDecimal lockHoldingQuantity(UUID assetSlotId);

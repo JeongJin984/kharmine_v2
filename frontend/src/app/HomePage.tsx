@@ -10,6 +10,7 @@ import { usePortfolio } from "../features/portfolios/PortfolioShell";
 import { PORTFOLIOS_KEY } from "../features/portfolios/PortfoliosPage";
 import { Landscape } from "../shared/Landscape";
 import { Drift } from "../shared/Drift";
+import { KindBadge } from "../shared/AccountKind";
 import { MarketBar, PRICED_DATA_KEY } from "../shared/MarketBar";
 import { CALCULATION_LABEL, FRESHNESS_LABEL, formatDateTime, formatKrw, formatPct } from "../shared/format";
 
@@ -85,7 +86,7 @@ export function HomePage() {
         <div className="account-links">
           {accounts.data?.map((account) => (
             <Link key={account.id} to={`/accounts/${account.id}`}>
-              {account.name} <span className="muted">{account.institutionLabel} {latest.get(account.id)}</span>
+              {account.name} <KindBadge kind={account.kind} /> <span className="muted">{account.institutionLabel} {latest.get(account.id)}</span>
             </Link>
           ))}
         </div>
@@ -126,7 +127,7 @@ function TransactionAction({ accounts }: { accounts?: Account[] }) {
         <h2 id="picker-title">거래를 입력할 계좌 선택</h2>
         {accounts.map((account) => (
           <Link key={account.id} to={`/accounts/${account.id}#transaction`}>
-            {account.name} <span className="muted">{account.institutionLabel}</span>
+            {account.name} <KindBadge kind={account.kind} /> <span className="muted">{account.institutionLabel}</span>
           </Link>
         ))}
         <button type="button" className="secondary" onClick={() => picker.current?.close()}>취소</button>
@@ -194,7 +195,7 @@ function PortfolioCard({ portfolio: p }: { portfolio: Portfolio }) {
   return (
     <article className="card portfolio-card">
       <div className="section-heading">
-        <h3>{p.name}</h3>
+        <h3>{p.name} <KindBadge kind={p.kind} /></h3>
         {!p.currentPlan ? <span className="badge">계획 전</span>
           : !canCheck(p) ? <span className="badge warning">{v.recalculationPending ? "평가 중" : "확인 필요"}</span>
           : v.outOfBandCount ? <span className="badge warning">이탈 {v.outOfBandCount}개</span>

@@ -158,8 +158,8 @@ describe("포트폴리오 목록 (S06)", () => {
   it("포트폴리오마다 수익률을 보여 주고, 계산할 수 없으면 비운다 (AT-92)", async () => {
     stubApi((call) => call.path === "/portfolios"
       ? ok({ items: [
-          portfolio({ name: "이익", valuation: valuation({ returnPct: "24.509999" }) }),
-          portfolio({ portfolioId: "loss", name: "손실", valuation: valuation({ returnPct: "-3.200000", returnExcludedCount: 1 }) }),
+          portfolio({ name: "이익", kind: "REAL", valuation: valuation({ returnPct: "24.509999" }) }),
+          portfolio({ portfolioId: "loss", name: "손실", kind: "VIRTUAL", valuation: valuation({ returnPct: "-3.200000", returnExcludedCount: 1 }) }),
           portfolio({ portfolioId: "none", name: "모름" }),
         ], nextCursor: null })
       : common(call));
@@ -167,6 +167,10 @@ describe("포트폴리오 목록 (S06)", () => {
     const row = async (name: RegExp) => within(await screen.findByRole("row", { name }));
     expect((await row(/이익/)).getByText("+24.5%")).toHaveClass("up");
     expect((await row(/손실/)).getByText("-3.2%")).toHaveClass("dn");
+    // 실물·가상 라벨, 비어 있으면 라벨이 없다(AT-96).
+    expect((await row(/이익/)).getByText("실물")).toBeInTheDocument();
+    expect((await row(/손실/)).getByText("가상")).toBeInTheDocument();
+    expect((await row(/모름/)).queryByText(/^(실물|가상)$/)).toBeNull();
     expect((await row(/모름/)).getByText("–")).toBeInTheDocument();
     expect(screen.getByText(/지원하지 않는 종목은 뺐습니다/)).toBeInTheDocument();
   });

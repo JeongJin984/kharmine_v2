@@ -89,6 +89,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | memo | VARCHAR(200) | | 계좌번호 입력 금지 안내 |
 | trade_affects_cash_default | boolean | NN, 기본 true | 매수·매도 시 현금 반영 기본값 |
 | status | VARCHAR(32) | NN, CK | ACTIVE / ARCHIVED |
+| kind | VARCHAR(32) | NN, CK, 기본 VIRTUAL | REAL(증권사에서 불러옴) / VIRTUAL(직접 만듦). 바뀌지 않음(ADR 0027). 포트폴리오의 구분은 활성 배정의 이 값으로 구한다 |
 | ledger_generation | bigint | NN | 원장 변경마다 증가(평가·라벨 비교용) |
 | | | U(id, owner_user_id), IX(owner_user_id, status) | |
 

@@ -4,6 +4,7 @@ import { useParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { type AssetAllocation, type AssetItem, fetchAssets } from "../../api/ledger";
 import { type Allocation, type PortfolioDetail, allocateSlots, changeAllocation, endAllocation, listAllocations } from "../../api/portfolios";
+import { KindBadge, KindMismatchAlert, isKindMismatch } from "../../shared/AccountKind";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { CALCULATION_LABEL, formatDateTime, formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
@@ -24,6 +25,7 @@ function shareTarget(asset: AssetItem): ShareTarget {
   return {
     accountId: asset.accountId,
     accountName: asset.accountName,
+    accountKind: asset.accountKind,
     instrument: asset.instrumentId === null
       ? null
       : { id: asset.instrumentId, name: asset.instrumentName ?? "종목", symbol: asset.symbol, currency: asset.currency },
@@ -143,7 +145,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
       <p className="form-info">
         자산을 <strong>전량</strong> 배정하거나 <strong>수량·금액을 정해</strong> 여러 포트폴리오에 나눌 수 있습니다. 전량 배정은 더 산 수량도
         자동으로 포함하고, 나눠 배정한 자산을 더 사면 그만큼 미배정으로 남습니다. 보유보다 많이 넣으면 모자란 만큼 매수나 입금으로 기록할지
-        묻고, 동의할 때만 거래 기록이 생깁니다.
+        묻고, 동의할 때만 거래 기록이 생깁니다. 한 포트폴리오에는 실물 자산이나 가상 자산 중 한쪽만 담을 수 있습니다.
       </p>
       {assets.isPending && <p role="status">불러오는 중…</p>}
       {assets.isError && (
@@ -156,12 +158,15 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
       )}
       {[allocate, release, move, resize].map(
         (mutation, index) =>
-          mutation.isError && shortage === null && (
+          mutation.isError && shortage === null && !isKindMismatch(mutation.error) && (
             <p key={index} className="form-error" role="alert">
               {errorMessage(mutation.error)}
             </p>
           ),
       )}
+
+      <KindMismatchAlert error={allocate.error} onClose={() => allocate.reset()} />
+      <KindMismatchAlert error={move.error} onClose={() => { move.reset(); setMoving(null); }} />
 
       {assets.data && !readOnly && (
         <section aria-label="배정 가능한 슬롯">
@@ -201,7 +206,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                         )}
                       </td>
                       <td>{slotLabel(asset)}</td>
-                      <td>{asset.accountName}</td>
+                      <td>{asset.accountName} <KindBadge kind={asset.accountKind} /></td>
                       <td className="num">{assetValue(asset)}</td>
                       <td>
                         {allocationText(asset)}
@@ -246,7 +251,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
       {shortage && (
         <ShortageDialog
           shortage={shortage}
-          portfolio={{ id: portfolioId, name: detail.portfolio.name }}
+          portfolio={{ id: portfolioId, name: detail.portfolio.name, kind: detail.portfolio.kind }}
           onSaved={async () => {
             const rest = selected.filter((slotId) => slotId !== shortage.target.assetSlotId);
             const kept = quantities;
@@ -307,7 +312,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
                     <KindRow items={mine} index={index} columns={5} />
                     <tr>
                       <td>{slotLabel(asset)}</td>
-                      <td>{asset.accountName}</td>
+                      <td>{asset.accountName} <KindBadge kind={asset.accountKind} /></td>
                       <td className="num">
                         {allocation?.quantity ? formatDecimal(allocation.quantity) : "전량"} / {formatDecimal(asset.quantity)}
                       </td>

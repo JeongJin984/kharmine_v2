@@ -144,6 +144,7 @@ public class AllocationShares {
             addCost(whole, acquisition); // 전량 배정이라 산 수량은 이미 들어 있다.
             return;
         }
+        AccountKinds.requireSame(store, destination.portfolioId(), store.findSlot(assetSlotId, ownerUserId).orElseThrow());
         Instant now = clock.instant();
         Set<UUID> changed = new TreeSet<>(Set.of(destination.portfolioId()));
         if (whole != null) {

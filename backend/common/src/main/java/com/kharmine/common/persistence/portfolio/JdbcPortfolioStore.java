@@ -7,6 +7,7 @@ import static com.kharmine.common.persistence.Sql.uuid;
 
 import com.kharmine.common.application.portfolio.PortfolioStore;
 import com.kharmine.common.domain.id.UuidV7;
+import com.kharmine.common.domain.ledger.AssetAccountKind;
 import com.kharmine.common.domain.ledger.SlotKind;
 import com.kharmine.common.domain.portfolio.PlanTargets.Target;
 import com.kharmine.common.domain.portfolio.TargetKey;
@@ -15,6 +16,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -171,7 +173,7 @@ class JdbcPortfolioStore implements PortfolioStore {
 
     private Optional<SlotRow> slot(UUID assetSlotId, UUID ownerUserId, String lock) {
         return jdbc.sql("""
-                        SELECT s.id, s.account_id, a.status AS account_status, s.kind, s.instrument_id, s.cash_currency
+                        SELECT s.id, s.account_id, a.status AS account_status, a.kind AS account_kind, s.kind, s.instrument_id, s.cash_currency
                         FROM asset_slot s JOIN asset_account a ON a.id = s.account_id
                         WHERE s.id = ? AND s.owner_user_id = ?
                         """ + lock)
@@ -186,7 +188,7 @@ class JdbcPortfolioStore implements PortfolioStore {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT s.id, s.account_id, a.status AS account_status, s.kind, s.instrument_id, s.cash_currency
+                        SELECT s.id, s.account_id, a.status AS account_status, a.kind AS account_kind, s.kind, s.instrument_id, s.cash_currency
                         FROM asset_slot s JOIN asset_account a ON a.id = s.account_id
                         WHERE s.id IN (:slots) AND s.owner_user_id = :owner
                         """)
@@ -201,6 +203,7 @@ class JdbcPortfolioStore implements PortfolioStore {
                 uuid(rs, "id"),
                 uuid(rs, "account_id"),
                 "ACTIVE".equals(rs.getString("account_status")),
+                AssetAccountKind.valueOf(rs.getString("account_kind")),
                 SlotKind.valueOf(rs.getString("kind")),
                 uuid(rs, "instrument_id"),
                 rs.getString("cash_currency"));
@@ -213,6 +216,44 @@ class JdbcPortfolioStore implements PortfolioStore {
                 .param(bytes(assetSlotId))
                 .query(JdbcPortfolioStore::allocation)
                 .list();
+    }
+
+    @Override
+    public Set<AssetAccountKind> lockAccountKinds(UUID portfolioId) {
+        // 배정 행만 잠근다. 계좌 행을 여기서 잠그면 계좌 → 포트폴리오 잠금 순서가 뒤집힌다.
+        return kinds(jdbc.sql("""
+                        SELECT c.kind
+                        FROM portfolio_allocation a
+                        JOIN asset_slot s ON s.id = a.asset_slot_id
+                        JOIN asset_account c ON c.id = s.account_id
+                        WHERE a.portfolio_id = ? AND a.valid_to IS NULL
+                        FOR UPDATE OF a
+                        """)
+                .param(bytes(portfolioId))
+                .query(String.class)
+                .list());
+    }
+
+    @Override
+    public Set<AssetAccountKind> accountKinds(UUID portfolioId) {
+        return kinds(jdbc.sql("""
+                        SELECT DISTINCT c.kind
+                        FROM portfolio p
+                        JOIN portfolio_allocation a ON a.portfolio_id = p.id
+                        JOIN asset_slot s ON s.id = a.asset_slot_id
+                        JOIN asset_account c ON c.id = s.account_id
+                        WHERE p.id = ? AND (a.valid_to IS NULL OR (p.status = 'ARCHIVED' AND a.valid_to = (
+                            SELECT MAX(last.valid_to) FROM portfolio_allocation last WHERE last.portfolio_id = p.id)))
+                        """)
+                .param(bytes(portfolioId))
+                .query(String.class)
+                .list());
+    }
+
+    private static Set<AssetAccountKind> kinds(List<String> rows) {
+        Set<AssetAccountKind> result = EnumSet.noneOf(AssetAccountKind.class);
+        rows.forEach(row -> result.add(AssetAccountKind.valueOf(row)));
+        return result;
     }
 
     @Override

@@ -1,7 +1,7 @@
 // 포트폴리오·배정·계획·점검·평가 이력 API (REST_API 2.3).
 // 금액·비중·이탈은 서버가 계산한 Decimal 문자열 그대로다. 프런트에서 계산하지 않는다.
 import { apiFetch, apiSend } from "./client";
-import type { CalculationStatus, Freshness, PriceSource } from "./ledger";
+import type { CalculationStatus, Freshness, PortfolioKind, PriceSource } from "./ledger";
 
 export type PortfolioStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
 export type DriftState = "IN_BAND" | "OUT_OF_BAND" | "UNVERIFIED" | "NOT_CALCULABLE";
@@ -45,6 +45,8 @@ export interface Portfolio {
   description: string | null;
   baseCurrency: string;
   status: PortfolioStatus;
+  /** 아직 담긴 자산이 없으면 null. */
+  kind: PortfolioKind | null;
   createdAt: string;
   version: number;
   currentPlan: PlanSummary | null;

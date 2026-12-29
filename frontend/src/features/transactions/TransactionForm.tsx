@@ -8,11 +8,13 @@ import {
   type TransactionInput,
   correctTransaction,
   fetchCurrentPrice,
+  listAccounts,
   previewTransaction,
   recordTransaction,
   searchInstruments,
 } from "../../api/ledger";
 import { ApiError } from "../../api/client";
+import { KindMismatchAlert, isKindMismatch, withKind } from "../../shared/AccountKind";
 import { ENTRY_TYPE_LABEL, formatDateTime, formatDecimal } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { listPortfolios } from "../../api/portfolios";
@@ -120,6 +122,11 @@ export function TransactionForm({
 
   const choosesPortfolio = entryType === "BUY" && !editing && !purchase;
   const portfolios = useQuery({ queryKey: ["portfolios", "choices"], queryFn: listPortfolios, enabled: choosesPortfolio });
+  const accounts = useQuery({ queryKey: ["accounts", "all"], queryFn: () => listAccounts(), enabled: choosesPortfolio });
+  const accountKind = accounts.data?.find((account) => account.id === accountId)?.kind;
+  // 이 계좌와 구분이 같거나 아직 비어 있는 포트폴리오에만 담을 수 있다.
+  const destinations = (portfolios.data ?? []).filter((portfolio) =>
+    portfolio.status !== "ARCHIVED" && (!portfolio.kind || !accountKind || portfolio.kind === accountKind));
 
   const needsPrice = NEEDS_QUANTITY.includes(entryType);
   const quote = useQuery({
@@ -387,13 +394,13 @@ export function TransactionForm({
             </div>
           </>
         )}
-        {choosesPortfolio && (portfolios.data ?? []).length > 0 && (
+        {choosesPortfolio && destinations.length > 0 && (
           <div>
             <label htmlFor={`${id}-portfolio`}>담을 포트폴리오 (선택)</label>
             <select id={`${id}-portfolio`} value={portfolioId} onChange={(event) => setPortfolioId(event.target.value)}>
               <option value="">미배정으로 두기</option>
-              {portfolios.data?.filter((portfolio) => portfolio.status !== "ARCHIVED").map((portfolio) => (
-                <option key={portfolio.portfolioId} value={portfolio.portfolioId}>{portfolio.name}</option>
+              {destinations.map((portfolio) => (
+                <option key={portfolio.portfolioId} value={portfolio.portfolioId}>{withKind(portfolio.name, portfolio.kind)}</option>
               ))}
             </select>
           </div>
@@ -478,7 +485,8 @@ export function TransactionForm({
           </div>
         </div>
       )}
-      {error !== null && !(refusedForCash && shortfall !== null) && !(refusedForWhole && !editing) && (
+      <KindMismatchAlert error={save.error} onClose={() => save.reset()} />
+      {error !== null && !isKindMismatch(error) && !(refusedForCash && shortfall !== null) && !(refusedForWhole && !editing) && (
         <p className="form-error" role="alert">
           {errorMessage(error)}
         </p>

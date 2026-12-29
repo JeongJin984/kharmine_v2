@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { createPortfolio, listPortfolios } from "../../api/portfolios";
+import { KindBadge } from "../../shared/AccountKind";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { ReturnRate } from "../../shared/Drift";
 import { CALCULATION_LABEL, PORTFOLIO_STATUS_LABEL, formatDateTime, formatKrw } from "../../shared/format";
@@ -74,7 +75,7 @@ export function PortfoliosPage() {
               {shown.map((portfolio) => (
                 <tr key={portfolio.portfolioId}>
                   <td>
-                    <Link to={`/portfolios/${portfolio.portfolioId}`}>{portfolio.name}</Link>
+                    <Link to={`/portfolios/${portfolio.portfolioId}`}>{portfolio.name}</Link> <KindBadge kind={portfolio.kind} />
                   </td>
                   <td><span className={portfolio.status === "ACTIVE" ? "badge good" : "badge"}>{PORTFOLIO_STATUS_LABEL[portfolio.status]}</span></td>
                   <td>{portfolio.currentPlan ? `v${portfolio.currentPlan.versionNumber}` : "–"}</td>

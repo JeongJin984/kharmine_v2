@@ -37,6 +37,8 @@ import com.kharmine.core.api.portfolio.PortfolioDtos.PlanDetailResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PlanSummary;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PortfolioDetailResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PortfolioResponse;
+import com.kharmine.core.api.portfolio.PortfolioDtos.SharePreviewRequest;
+import com.kharmine.core.api.portfolio.PortfolioDtos.SharePreviewResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.PublishedResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.ReportResponse;
 import com.kharmine.core.api.portfolio.PortfolioDtos.ReviewRequest;
@@ -141,9 +143,11 @@ class PortfolioController {
                 .toList();
         Set<String> shownKeys = holdings.stream().map(HoldingResponse::key).collect(Collectors.toSet());
         PortfolioReturns.Result returns = PortfolioEvaluator.returnsOf(view.evaluation().holdings());
+        Map<TargetKey, BigDecimal> quantities = PortfolioEvaluator.quantitiesOf(view.evaluation().holdings());
         List<ItemResponse> items = view.evaluation().result().items().stream()
                 .filter(item -> account == null || shownKeys.contains(item.key().text()))
-                .map(item -> ItemResponse.of(item, view.labels().get(item.key()), returns.items().get(item.key())))
+                .map(item -> ItemResponse.of(
+                        item, view.labels().get(item.key()), quantities.get(item.key()), returns.items().get(item.key())))
                 .toList();
         boolean partial = account != null && holdings.size() < view.evaluation().holdings().size();
         DraftView draft = plans.draft(user.userId(), portfolioId);
@@ -226,6 +230,20 @@ class PortfolioController {
                 .toList();
         return ResponseEntity.created(URI.create("/api/v1/portfolios/" + portfolioId + "/allocations?active=true"))
                 .body(ApiResponses.page(created, request));
+    }
+
+    /** 한 자산의 몫을 바꾸면 미배정에서 담는지, 줄이는지, 더 사야 하는지 알려 준다. 저장하지 않는다. */
+    @PostMapping("/portfolios/{portfolioId}/allocations/previews")
+    ApiResponse<SharePreviewResponse> previewShare(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID portfolioId,
+            @RequestBody SharePreviewRequest body,
+            HttpServletRequest request) {
+        return ApiResponses.of(
+                SharePreviewResponse.of(portfolios.previewShare(
+                        user.userId(), portfolioId, requiredUuid(body.assetSlotId(), "assetSlotId"),
+                        ApiSupport.decimal(body.quantity(), "quantity"))),
+                request);
     }
 
     /** 본인의 다른 포트폴리오로 이동하거나 배정 수량을 바꾼다. 이전 배정은 이력으로 남는다. */

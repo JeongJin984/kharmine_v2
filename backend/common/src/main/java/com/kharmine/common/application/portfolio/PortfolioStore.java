@@ -141,6 +141,9 @@ public interface PortfolioStore {
     /** 화면 표시용 계좌 구분. 보관돼 배정이 모두 끝난 포트폴리오는 마지막 배정으로 알려 준다. */
     Set<AssetAccountKind> accountKinds(UUID portfolioId);
 
+    /** 잠그지 않고 읽는 보유 수량. 없으면 0. */
+    BigDecimal holdingQuantity(UUID assetSlotId);
+
     /** 잠금 읽기: 지금 커밋된 보유 수량. 없으면 0. */
     BigDecimal lockHoldingQuantity(UUID assetSlotId);
 

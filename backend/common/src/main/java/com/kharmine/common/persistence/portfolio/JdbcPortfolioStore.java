@@ -257,6 +257,15 @@ class JdbcPortfolioStore implements PortfolioStore {
     }
 
     @Override
+    public BigDecimal holdingQuantity(UUID assetSlotId) {
+        return jdbc.sql("SELECT quantity FROM holding_current WHERE asset_slot_id = ?")
+                .param(bytes(assetSlotId))
+                .query(BigDecimal.class)
+                .optional()
+                .orElse(BigDecimal.ZERO);
+    }
+
+    @Override
     public BigDecimal lockHoldingQuantity(UUID assetSlotId) {
         return jdbc.sql("SELECT quantity FROM holding_current WHERE asset_slot_id = ? FOR UPDATE")
                 .param(bytes(assetSlotId))

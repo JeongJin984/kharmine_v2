@@ -3,14 +3,15 @@ import { Fragment, useState } from "react";
 import { useParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { type AssetAllocation, type AssetItem, fetchAssets } from "../../api/ledger";
-import { type Allocation, type PortfolioDetail, allocateSlots, changeAllocation, endAllocation, listAllocations } from "../../api/portfolios";
+import { type PortfolioDetail, allocateSlots, changeAllocation, endAllocation, listAllocations } from "../../api/portfolios";
 import { KindBadge, KindMismatchAlert, isKindMismatch } from "../../shared/AccountKind";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { CALCULATION_LABEL, formatDateTime, formatDecimal, formatKrw } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { KindRow, allocationText, securitiesFirst } from "../assets/AssetTable";
 import { AddInstrument } from "./AddInstrument";
-import { type ShareTarget, type Shortage, ShortageDialog, setShare, shortageFrom } from "./ShortageDialog";
+import { ReleaseDialog, ShareDialog, type ShareGroup, shareTarget } from "./ShareDialogs";
+import { type Shortage, ShortageDialog, shortageFrom } from "./ShortageDialog";
 import { PortfolioShell } from "./PortfolioShell";
 
 function slotLabel(asset: AssetItem): string {
@@ -21,22 +22,26 @@ function assetValue(asset: AssetItem): string {
   return asset.valueKrw === null ? CALCULATION_LABEL[asset.calculationStatus] : formatKrw(asset.valueKrw);
 }
 
-function shareTarget(asset: AssetItem): ShareTarget {
-  return {
-    accountId: asset.accountId,
-    accountName: asset.accountName,
-    accountKind: asset.accountKind,
-    instrument: asset.instrumentId === null
-      ? null
-      : { id: asset.instrumentId, name: asset.instrumentName ?? "종목", symbol: asset.symbol, currency: asset.currency },
-    currency: asset.currency,
-    assetSlotId: asset.assetSlotId,
-  };
+/** 이 포트폴리오에 담긴 몫의 평가액(서버가 계좌를 합쳐 계산한 값). */
+function groupValue(detail: PortfolioDetail, group: ShareGroup): string {
+  const item = detail.items.find((candidate) => candidate.key === group.key);
+  if (item?.valueKrw) {
+    return formatKrw(item.valueKrw);
+  }
+  const unknown = detail.holdings.find((holding) => holding.key === group.key && holding.valueKrw === null);
+  return unknown ? CALCULATION_LABEL[unknown.calculationStatus] : "–";
 }
 
-/** 이 포트폴리오 몫의 평가액(서버가 계산한 값). */
-function shareValue(holding: PortfolioDetail["holdings"][number] | undefined): string {
-  return holding === undefined ? "–" : holding.valueKrw === null ? CALCULATION_LABEL[holding.calculationStatus] : formatKrw(holding.valueKrw);
+/** 같은 종목(통화)을 계좌 구분 없이 한 줄로 묶는다. */
+function groupsOf(assets: AssetItem[]): (ShareGroup & { kind: AssetItem["kind"] })[] {
+  const groups = new Map<string, ShareGroup & { kind: AssetItem["kind"] }>();
+  for (const asset of assets) {
+    const key = asset.kind === "CASH" ? `CASH:${asset.currency}` : `SECURITY:${asset.instrumentId}`;
+    const group = groups.get(key) ?? { key, label: slotLabel(asset), kind: asset.kind, slots: [] };
+    group.slots.push(asset);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }
 
 /** 서버의 "10.0000000000"을 입력란에 "10"으로. */
@@ -59,7 +64,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
   /** 자산별 배정할 수량. 비어 있으면 전량. */
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [moving, setMoving] = useState<{ asset: AssetItem; allocation: AssetAllocation } | null>(null);
-  const [resizing, setResizing] = useState<{ allocationId: string; quantity: string } | null>(null);
+  const [editing, setEditing] = useState<{ group: ShareGroup; action: "QUANTITY" | "RELEASE" } | null>(null);
   const [shortage, setShortage] = useState<Shortage | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -72,9 +77,10 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
     setSelected([]);
     setQuantities({});
     setMoving(null);
-    setResizing(null);
+    setEditing(null);
     await queryClient.invalidateQueries({ queryKey: PRICED_DATA_KEY });
     await queryClient.invalidateQueries({ queryKey: ["allocations"] });
+    await queryClient.invalidateQueries({ queryKey: ["transactions"] });
   };
 
   const allocate = useMutation({
@@ -90,23 +96,6 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
       const asset = items.find((item) => error instanceof ApiError && item.assetSlotId === error.details.assetSlotId);
       setShortage(asset ? shortageFrom(error, shareTarget(asset), quantities[asset.assetSlotId]?.trim() ?? "") : null);
       return queryClient.invalidateQueries({ queryKey: PRICED_DATA_KEY });
-    },
-  });
-  const resize = useMutation({
-    mutationFn: async ({ asset, allocation, change }: {
-      asset: AssetItem; allocation: Allocation; change: { quantity: string } | { whole: true } }) => {
-      if ("quantity" in change) {
-        return setShare(portfolioId, shareTarget(asset), change.quantity);
-      }
-      await changeAllocation(allocation, change);
-      return null;
-    },
-    onSuccess: async (missing) => {
-      if (missing) {
-        setShortage(missing);
-      } else {
-        await refresh();
-      }
     },
   });
   const release = useMutation({ mutationFn: endAllocation, onSuccess: refresh });
@@ -128,7 +117,9 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
   const isHere = (allocation: AssetAllocation) => allocation.portfolioId === portfolioId;
   const mine = items.filter((asset) => asset.allocations.some(isHere));
   const others = items.filter((asset) => !asset.allocations.some(isHere));
-  const values = new Map(detail.holdings.map((holding) => [holding.assetSlotId, holding]));
+  const mineGroups = groupsOf(mine);
+  const itemsByKey = new Map(detail.items.map((item) => [item.key, item]));
+  const portfolio = { id: portfolioId, name: detail.portfolio.name, kind: detail.portfolio.kind };
   const mineBySlot = new Map((allocations.data ?? []).filter((a) => a.validTo === null).map((a) => [a.assetSlotId, a]));
 
   const toggle = (asset: AssetItem) => {
@@ -156,7 +147,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
           </button>
         </p>
       )}
-      {[allocate, release, move, resize].map(
+      {[allocate, release, move].map(
         (mutation, index) =>
           mutation.isError && shortage === null && !isKindMismatch(mutation.error) && (
             <p key={index} className="form-error" role="alert">
@@ -251,7 +242,7 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
       {shortage && (
         <ShortageDialog
           shortage={shortage}
-          portfolio={{ id: portfolioId, name: detail.portfolio.name, kind: detail.portfolio.kind }}
+          portfolio={portfolio}
           onSaved={async () => {
             const rest = selected.filter((slotId) => slotId !== shortage.target.assetSlotId);
             const kept = quantities;
@@ -263,6 +254,25 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
           }}
           onClose={() => setShortage(null)}
         />
+      )}
+
+      {editing?.action === "QUANTITY" && (
+        <ShareDialog
+          group={editing.group}
+          held={items.filter((asset) => editing.group.slots.some((slot) =>
+            slot.kind === asset.kind && slot.instrumentId === asset.instrumentId && slot.currency === asset.currency))}
+          allocations={mineBySlot}
+          portfolio={portfolio}
+          onSaved={refresh}
+          onShortage={(missing) => {
+            setEditing(null);
+            setShortage(missing);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {editing?.action === "RELEASE" && (
+        <ReleaseDialog group={editing.group} allocations={mineBySlot} onSaved={refresh} onClose={() => setEditing(null)} />
       )}
 
       {moving && (
@@ -291,91 +301,64 @@ function Allocations({ portfolioId, detail }: { portfolioId: string; detail: Por
             <table>
               <thead>
                 <tr>
-                  <th scope="col">슬롯</th>
-                  <th scope="col">계좌</th>
-                  <th scope="col" className="num">
-                    배정 / 보유
-                  </th>
-                  <th scope="col" className="num">
-                    평가액
-                  </th>
+                  <th scope="col">자산</th>
+                  <th scope="col">계좌별 수량</th>
+                  <th scope="col" className="num">총 보유량</th>
+                  <th scope="col" className="num">평가액</th>
                   <th scope="col">
                     <span className="visually-hidden">동작</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {mine.map((asset, index) => {
-                  const allocation = mineBySlot.get(asset.assetSlotId);
-                  return (
-                    <Fragment key={asset.assetSlotId}>
-                    <KindRow items={mine} index={index} columns={5} />
+                {mineGroups.map((group, index) => (
+                  <Fragment key={group.key}>
+                    <KindRow items={mineGroups} index={index} columns={5} />
                     <tr>
-                      <td>{slotLabel(asset)}</td>
-                      <td>{asset.accountName} <KindBadge kind={asset.accountKind} /></td>
-                      <td className="num">
-                        {allocation?.quantity ? formatDecimal(allocation.quantity) : "전량"} / {formatDecimal(asset.quantity)}
-                      </td>
-                      <td className="num">{shareValue(values.get(asset.assetSlotId))}</td>
+                      <td>{group.label}</td>
                       <td>
-                        {!readOnly && allocation && resizing?.allocationId === allocation.allocationId && (
-                          <form
-                            className="actions"
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              resize.mutate({ asset, allocation, change: { quantity: resizing.quantity.trim() } });
-                            }}
-                          >
-                            <input
-                              inputMode="decimal"
-                              autoFocus
-                              aria-label={`${slotLabel(asset)} 새 배정 수량`}
-                              value={resizing.quantity}
-                              onChange={(event) => setResizing({ ...resizing, quantity: event.target.value })}
-                            />
-                            <button type="submit" disabled={resize.isPending || resizing.quantity.trim() === ""}>
-                              저장
+                        <ul className="account-shares">
+                          {group.slots.map((slot) => {
+                            const share = mineBySlot.get(slot.assetSlotId)?.quantity;
+                            return (
+                              <li key={slot.assetSlotId}>
+                                {slot.accountName} <KindBadge kind={slot.accountKind} />{" "}
+                                <strong>{formatDecimal(share ?? slot.quantity)}</strong>{" "}
+                                <span className="muted">{share ? `(계좌 보유 ${formatDecimal(slot.quantity)})` : "(전량)"}</span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </td>
+                      <td className="num">{formatDecimal(itemsByKey.get(group.key)?.quantity)}</td>
+                      <td className="num">{groupValue(detail, group)}</td>
+                      <td>
+                        {!readOnly && (
+                          <div className="row-actions">
+                            <button type="button" className="secondary" onClick={() => setEditing({ group, action: "QUANTITY" })}>
+                              수량 변경
                             </button>
-                            {allocation.quantity !== null && asset.allocations.length === 1 && (
-                              <button
-                                type="button"
-                                className="secondary"
-                                disabled={resize.isPending}
-                                onClick={() => resize.mutate({ asset, allocation, change: { whole: true } })}
-                              >
-                                전량으로
-                              </button>
-                            )}
-                            <button type="button" className="secondary" onClick={() => setResizing(null)}>
-                              취소
+                            <button
+                              type="button"
+                              className="secondary"
+                              disabled={release.isPending}
+                              onClick={() => {
+                                const only = group.slots.length === 1 && mineBySlot.get(group.slots[0]?.assetSlotId ?? "");
+                                if (only) {
+                                  release.mutate(only);
+                                } else {
+                                  setEditing({ group, action: "RELEASE" });
+                                }
+                              }}
+                            >
+                              해제
                             </button>
-                          </form>
-                        )}
-                        {!readOnly && allocation && resizing?.allocationId !== allocation.allocationId && (
-                          <button
-                            type="button"
-                            className="link"
-                            onClick={() =>
-                              setResizing({ allocationId: allocation.allocationId, quantity: plain(allocation.quantity ?? asset.quantity) })}
-                          >
-                            수량 변경
-                          </button>
-                        )}{" "}
-                        {!readOnly && allocation && (
-                          <button
-                            type="button"
-                            className="link"
-                            disabled={release.isPending}
-                            onClick={() => release.mutate(allocation)}
-                          >
-                            해제
-                          </button>
+                          </div>
                         )}
                       </td>
                     </tr>
-                    </Fragment>
-                  );
-                })}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
           </div>

@@ -62,6 +62,8 @@ export interface PortfolioItem {
   name: string | null;
   market: string | null;
   currency: string | null;
+  /** 이 포트폴리오에 담은 수량의 합(계좌 구분 없이). 과거 스냅샷에는 없다. */
+  quantity: string | null;
   valueKrw: string | null;
   targetWeightPct: string | null;
   currentWeightPct: string | null;
@@ -268,6 +270,24 @@ export async function allocateSlots(portfolioId: string, shares: { assetSlotId: 
     "Idempotency-Key": idempotencyKey(),
   });
   return page.items;
+}
+
+/** 한 계좌의 몫을 바꾸면 어떻게 되는지. 수량은 모두 서버가 계산한다. */
+export interface SharePreview {
+  allocationId: string | null;
+  whole: boolean;
+  currentQuantity: string;
+  heldQuantity: string;
+  unallocatedQuantity: string;
+  increase: string;
+  /** 매도·출금할 수량. */
+  decrease: string;
+  /** 보유로 채울 수 없어 더 사거나 입금해야 하는 수량. */
+  shortfall: string;
+}
+
+export function previewShare(portfolioId: string, assetSlotId: string, quantity: string): Promise<SharePreview> {
+  return apiSend("POST", `/portfolios/${portfolioId}/allocations/previews`, { assetSlotId, quantity });
 }
 
 /** 셋 중 하나: 다른 포트폴리오로 이동, 수량 변경, 전량으로 변경. */

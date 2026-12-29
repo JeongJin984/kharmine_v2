@@ -173,6 +173,7 @@
 | PATCH | `/portfolios/{portfolioId}` | M | 200 | 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요) |
 | GET | `/portfolios/{portfolioId}/allocations` | | 200 | 현재·과거 배정(`?active=true`) |
 | POST | `/portfolios/{portfolioId}/allocations` | I | 201 | 여러 슬롯 배정(원자적). `assetSlotIds`는 전량, `shares: [{assetSlotId, quantity}]`는 그 수량·금액만큼. 전량 배정이 있거나 이 포트폴리오에 이미 배정된 슬롯이면 `409 ALLOCATION_CONFLICT`, 미배정 수량보다 많으면 422 `ALLOCATION_EXCEEDED` |
+| POST | `/portfolios/{portfolioId}/allocations/previews` | | 200 | `{assetSlotId, quantity}`: 이 자산의 몫을 그 수량(0 이상)으로 바꾸면 어떻게 되는지. `currentQuantity`·`heldQuantity`·`unallocatedQuantity`·`increase`·`decrease`(매도·출금할 수량)·`shortfall`(더 사거나 입금할 수량). 저장하지 않는다 |
 | PATCH | `/allocations/{allocationId}` | M, I | 200 | 하나만 지정: `{"portfolioId": "…"}` 본인 다른 포트폴리오로 이동(같은 자산의 일부 배정이 있으면 합침), `{"quantity": "30"}` 수량 변경, `{"whole": true}` 전량으로 변경 |
 | DELETE | `/allocations/{allocationId}` | M | 204 | 활성 배정 종료 |
 | GET | `/portfolios/{portfolioId}/plan-draft` | | 200 | 현재 초안(없으면 명시적 빈 상태), `ETag: "draft-vN"` |

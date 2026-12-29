@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { type AccountKind, type Instrument, type PortfolioKind, type TransactionInput, listAccounts, previewTransaction, recordTransaction } from "../../api/ledger";
 import { ApiError } from "../../api/client";
 import { allocateSlots, changeAllocation, listAllocations } from "../../api/portfolios";
 import { KindMismatchAlert, accountsFor, isKindMismatch, withKind } from "../../shared/AccountKind";
+import { Modal } from "../../shared/Modal";
 import { formatDecimal } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
 import { FxNote } from "../transactions/FxNote";
@@ -73,22 +74,15 @@ export async function setShare(portfolioId: string, target: ShareTarget, quantit
 /** 모자란 만큼 매수(종목)나 입금(현금)으로 기록할지 묻는다. 동의해야만 자산과 포트폴리오가 바뀐다. */
 export function ShortageDialog({ shortage, portfolio, onSaved, onClose }: {
   shortage: Shortage; portfolio: ShortagePortfolio; onSaved: () => unknown; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
   const { target } = shortage;
   return (
-    <dialog ref={dialog} className="account-import" aria-labelledby="shortage-title" onCancel={onClose}>
-      <h2 id="shortage-title">{target.instrument ? "자산에 추가하시겠습니까? (매수)" : "입금하시겠습니까?"}</h2>
+    <Modal title={target.instrument ? "자산에 추가하시겠습니까? (매수)" : "입금하시겠습니까?"} onClose={onClose}>
       {target.instrument ? (
         <PurchaseStep instrument={target.instrument} shortage={shortage} portfolio={portfolio} onSaved={onSaved} onClose={onClose} />
       ) : (
         <DepositStep shortage={shortage} portfolio={portfolio} onSaved={onSaved} onClose={onClose} />
       )}
-    </dialog>
+    </Modal>
   );
 }
 

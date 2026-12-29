@@ -908,6 +908,76 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
+    void at97_changingAShareTellsWhetherToAllocateSellOrBuy() {
+        ApiClient client = loggedIn(verifiedUser());
+        String account = LedgerFixture.createAccount(client, "하나");
+        String second = LedgerFixture.createAccount(client, "둘");
+        String portfolio = createPortfolio(client, "장기");
+        String other = createPortfolio(client, "단기");
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(account, LedgerFixture.X, "100", "50000")));
+        String slot = slots(client).get(key(LedgerFixture.X));
+        assertThat(allocatePart(client, portfolio, slot, "60").status()).isEqualTo(201);
+        assertThat(allocatePart(client, other, slot, "30").status()).isEqualTo(201);
+
+        // 미배정 10주까지는 사지 않고 담는다. 그보다 많으면 넘는 만큼만 모자란다.
+        assertShare(sharePreview(client, portfolio, slot, "70"), "60", "10", "10", "0", "0");
+        assertShare(sharePreview(client, portfolio, slot, "75"), "60", "10", "15", "0", "5");
+        assertShare(sharePreview(client, portfolio, slot, "45"), "60", "10", "0", "15", "0");
+        assertShare(sharePreview(client, portfolio, slot, "0"), "60", "10", "0", "60", "0");
+        for (String bad : List.of("-1", "0.5", "abc")) {
+            assertThat(previewResponse(client, portfolio, slot, bad).status()).as(bad).isEqualTo(400);
+        }
+        assertThat(previewResponse(loggedIn(verifiedUser()), portfolio, slot, "1").status()).isEqualTo(404);
+        assertDecimal(holdingOf(client, portfolio, slot).path("quantity"), "60"); // 미리보기는 아무것도 바꾸지 않는다.
+
+        // 줄이는 만큼 그 계좌에서 팔면 이 포트폴리오의 몫만 줄고, 몫보다 많이 팔 수는 없다.
+        JsonNode down = sharePreview(client, portfolio, slot, "45");
+        Map<String, Object> sale = noCash(LedgerFixture.buy(account, LedgerFixture.X, down.path("decrease").asString(), "50000"));
+        sale.put("entryType", "SELL");
+        String allocation = down.path("allocationId").asString();
+        assertThat(record(client, withReductions(sale, Map.of(allocation, "15"))).status()).isEqualTo(201);
+        assertDecimal(holdingOf(client, portfolio, slot).path("quantity"), "45");
+        assertDecimal(holdingOf(client, other, slot).path("quantity"), "30");
+        assertDecimal(asset(client, slot).path("unallocatedQuantity"), "10");
+        sale.put("quantity", "46");
+        assertThat(record(client, withReductions(sale, Map.of(
+                sharePreview(client, portfolio, slot, "0").path("allocationId").asString(), "46"))).status()).isEqualTo(400);
+
+        // 같은 종목은 계좌를 합친 수량을 함께 준다. 전량 배정은 가진 만큼이 몫이다.
+        LedgerFixture.recordOk(client, noCash(LedgerFixture.buy(second, LedgerFixture.X, "5", "50000")));
+        String slotSecond = client.get("/accounts/" + second).data().path("holdings").get(0).path("assetSlotId").asString();
+        assertShare(sharePreview(client, portfolio, slotSecond, "3"), "0", "5", "3", "0", "0");
+        assertThat(client.send("POST", "/portfolios/" + portfolio + "/allocations", Map.of("assetSlotIds", List.of(slotSecond)),
+                Map.of("Idempotency-Key", LedgerFixture.key())).status()).isEqualTo(201);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("quantity"), "50");
+        JsonNode whole = sharePreview(client, portfolio, slotSecond, "2");
+        assertThat(whole.path("whole").asBoolean()).isTrue();
+        assertShare(whole, "5", "0", "0", "3", "0");
+        // 다른 포트폴리오에 전량 배정된 자산은 남는 것이 없다.
+        assertShare(sharePreview(client, other, slotSecond, "2"), "0", "0", "2", "0", "2");
+    }
+
+    private static ApiClient.Response previewResponse(ApiClient client, String portfolioId, String slotId, String quantity) {
+        return client.post("/portfolios/" + portfolioId + "/allocations/previews",
+                Map.of("assetSlotId", slotId, "quantity", quantity));
+    }
+
+    private static JsonNode sharePreview(ApiClient client, String portfolioId, String slotId, String quantity) {
+        ApiClient.Response response = previewResponse(client, portfolioId, slotId, quantity);
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
+        return response.data();
+    }
+
+    private static void assertShare(
+            JsonNode preview, String current, String unallocated, String increase, String decrease, String shortfall) {
+        assertDecimal(preview.path("currentQuantity"), current);
+        assertDecimal(preview.path("unallocatedQuantity"), unallocated);
+        assertDecimal(preview.path("increase"), increase);
+        assertDecimal(preview.path("decrease"), decrease);
+        assertDecimal(preview.path("shortfall"), shortfall);
+    }
+
+    @Test
     void at91_missingForeignCashIsShownInItsCurrencyWithTheRate() {
         ApiClient client = loggedIn(verifiedUser());
         String account = LedgerFixture.createAccount(client, "해외");

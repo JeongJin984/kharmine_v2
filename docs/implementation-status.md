@@ -238,4 +238,5 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M7 이동평균 단가, 목록 수익률 (PF-12) | IMPLEMENTED | `LedgerMath.foldSecurity`, V0083, `PortfoliosPage.tsx`, ADR 0025 | `LedgerMathTest`, `LedgerRulesIT`(AT-93), `PortfolioScreens.test.tsx` | – |
 | M7 자산·계좌 화면의 평단가와 수익률 (PF-12) | IMPLEMENTED | `AssetQueryService.returnOf`, `AssetTable.tsx` | `PortfolioAcceptanceIT`(AT-94), `AssetTable.test.tsx`, `add-to-portfolio.spec.ts` | – |
 | M7 실물·가상 구분과 섞기 금지 (PF-13, INV-22) | IMPLEMENTED | `AccountKinds`, `AssetAccountKind`, V0084, `shared/AccountKind.tsx`, ADR 0027 | `AccountImportIT`(AT-96), `ShortageDialog.test.tsx`, `TransactionForm.test.tsx`, `AssetTable.test.tsx`, `account-import.spec.ts` | 손으로 적은 계좌는 가상 |
+| M7 배정 화면의 계좌별 수량, 수량 변경과 매도 (PF-02·03·11) | IMPLEMENTED | `PortfolioService.previewShare`, `ShareDialogs.tsx`, `AllocationsPage.tsx`, ADR 0028 | `PortfolioAcceptanceIT`(AT-97), `ShareDialogs.test.tsx`, `partial-allocation.spec.ts`, `add-to-portfolio.spec.ts` | – |
 | 신용·미수 거래 | DEFERRED | – | – | jay 2026-12-28, 나중에. 규칙부터 정해야 한다 |

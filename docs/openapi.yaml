@@ -1681,6 +1681,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /portfolios/{portfolioId}/allocations/previews:
+    post:
+      operationId: Portfolio_previewShare
+      summary: '`{assetSlotId, quantity}`: 이 자산의 몫을 그 수량(0 이상)으로 바꾸면 어떻게 되는지. `currentQuantity`·`heldQuantity`·`unallocatedQuantity`·`increase`·`decrease`(매도·출금할 수량)·`shortfall`(더 사거나 입금할 수량). 저장하지 않는다'
+      parameters:
+      - name: portfolioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-TOKEN
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharePreviewRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SharePreviewResponse'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                - data
+                - meta
+        default:
+          description: 오류
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /portfolios/{portfolioId}/plan-draft:
     get:
       operationId: Portfolio_draft
@@ -4616,6 +4659,10 @@ components:
           type:
           - string
           - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
         valueKrw:
           type:
           - string
@@ -4662,6 +4709,7 @@ components:
       - name
       - market
       - currency
+      - quantity
       - valueKrw
       - targetWeightPct
       - currentWeightPct
@@ -6135,6 +6183,60 @@ components:
       - lastSeenAt
       - maskedIp
       - userAgentSummary
+    SharePreviewRequest:
+      type: object
+      properties:
+        assetSlotId:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type:
+          - string
+          - 'null'
+    SharePreviewResponse:
+      type: object
+      properties:
+        allocationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        whole:
+          type: boolean
+        currentQuantity:
+          type:
+          - string
+          - 'null'
+        heldQuantity:
+          type:
+          - string
+          - 'null'
+        unallocatedQuantity:
+          type:
+          - string
+          - 'null'
+        increase:
+          type:
+          - string
+          - 'null'
+        decrease:
+          type:
+          - string
+          - 'null'
+        shortfall:
+          type:
+          - string
+          - 'null'
+      required:
+      - allocationId
+      - whole
+      - currentQuantity
+      - heldQuantity
+      - unallocatedQuantity
+      - increase
+      - decrease
+      - shortfall
     ShareRequest:
       type: object
       properties:

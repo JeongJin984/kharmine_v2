@@ -80,16 +80,21 @@ export function CommunityPage() {
 
   return (
     <main>
-      <h1>커뮤니티</h1>
-      <p className="muted">로그인 회원만 볼 수 있습니다. 투자 추천이나 순위가 아닙니다. 글쓴이는 닉네임으로만 보입니다.</p>
-      <div className="toolbar">
-        {restrictedUntil ? (
-          <span className="form-info" role="status">
-            {formatDateTime(restrictedUntil)}까지 글·댓글 작성이 제한됩니다. 삭제·신고·차단은 할 수 있습니다.
-          </span>
-        ) : (
-          <Link to="/community/new">글쓰기</Link>
+      <div className="title-with-action">
+        <h1>커뮤니티</h1>
+        {!restrictedUntil && (
+          <Link to="/community/new" className="button">
+            글쓰기
+          </Link>
         )}
+      </div>
+      <p className="muted">로그인 회원만 볼 수 있습니다. 투자 추천이나 순위가 아닙니다. 글쓴이는 닉네임으로만 보입니다.</p>
+      {restrictedUntil && (
+        <p className="form-info" role="status">
+          {formatDateTime(restrictedUntil)}까지 글·댓글 작성이 제한됩니다. 삭제·신고·차단은 할 수 있습니다.
+        </p>
+      )}
+      <div className="toolbar bar">
         <form onSubmit={submit} className="inline" role="search">
           <input aria-label="제목·본문 검색" placeholder="검색 (2자 이상)" value={text} onChange={(event) => setText(event.target.value)} />
           <button type="submit" className="secondary">

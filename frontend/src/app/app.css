@@ -488,6 +488,9 @@ dialog.account-import.kind-alert { width: min(440px, 92%); }
 /* 제목 바로 옆에 두는 버튼 */
 .title-with-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
 .title-with-action h1 { margin: 0; }
+/* 버튼처럼 보이는 링크(다른 화면으로 가는 주요 동작). */
+a.button { display: inline-flex; align-items: center; min-height: 37px; padding: 0 14px; border-radius: 4px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
+a.button:hover { background: var(--accent-hover); color: #fff; text-decoration: none; }
 
 /* S21 실물 계좌 연동 모달 */
 .account-import { white-space: normal; width: min(680px, 94%); max-height: 90vh; padding: 20px; border: 0; border-radius: 10px; color: var(--text); }

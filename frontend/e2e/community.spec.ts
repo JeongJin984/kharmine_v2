@@ -35,6 +35,11 @@ test("write an instrument post with self-declared labels; another member comment
 
   // 종목 게시판에 글을 쓴다. 본문의 스크립트는 실행되지 않는다.
   await page.getByRole("link", { name: "커뮤니티", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "커뮤니티" })).toBeVisible();
+  await page.screenshot({ path: "test-results/community.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/community-narrow.png" });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("link", { name: "글쓰기" }).click();
   await page.getByLabel("종목", { exact: true }).check();
   await page.getByLabel("종목 (종목 게시판은 필수)").fill("KHX");

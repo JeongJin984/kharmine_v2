@@ -833,7 +833,7 @@ paths:
   /me:
     get:
       operationId: Me_me
-      summary: 본인 프로필·상태·권한·라벨 설정
+      summary: 본인 프로필·상태·권한·라벨 설정. `accountImportEnabled`는 계좌 불러오기가 이 환경에서 켜져 있는지이고, 꺼져 있으면 화면은 그 버튼을 그리지 않는다
       x-conditions: 로그인
       responses:
         '200':

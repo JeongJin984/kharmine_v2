@@ -223,7 +223,8 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M5 Admin | IMPLEMENTED_MOCK | 위 M5 표 | 어드민 TEST 2장 | – |
 | M6 P0 인수 | IMPLEMENTED_MOCK | 위 M6 표 | 전체(57, 59, 60 포함) | 출시 게이트 미승인 |
 | M7 실제 시세·종목·환율(국내) | IMPLEMENTED | `integrations/marketdata/ls/*`, `integrations/secret/SecretReference.java`, `WorkerConfiguration.java`, ADR 0017 | `LsSecMarketDataAdapterTest`(가짜 서버), `LsSecLiveContractTest`(실제 서버, 2026-12-28) | 유로 환율 없음. GATE-02·05 전에는 내부용 |
-| M7 나스닥 | IMPLEMENTED | 〃 (`LS_SEC_OVERSEAS_ENABLED`) | 〃 | 기본으로 켬(jay 2026-12-28). 뉴욕·아멕스 없음 |
+| M7 나스닥 | IMPLEMENTED | 〃 (`LS_SEC_OVERSEAS_ENABLED`) | 〃 | 기본으로 켬(jay 2026-12-28) |
+| M7 뉴욕·아멕스 (ADR 0040) | IMPLEMENTED | 〃, `LsSecAccountReader`, `AccountImportService` | `LsSecMarketDataAdapterTest`, `LsSecAccountReaderTest`, `AccountImportIT`, `LsSecLiveContractTest`(실제 키) | 두 거래소를 `XNYS` 하나로 묶음. 주식·ETF 구분 없음(모두 STOCK). 잔고 응답의 외화시장코드 값(81·82)은 실제 계좌로 확인하지 못함 |
 | M7 제공자 전환(모의 가격 내리기) | IMPLEMENTED | `ProviderActivation.java`, `JdbcMarketDataStore.activateProvider` | `ProviderActivationIT` | – |
 | M7 한도·부분 실패 처리 | IMPLEMENTED | `LsSecClient.java`, `PriceFetcher.java` | `LsSecMarketDataAdapterTest`, `PriceFetcherRetryTest` | 실제 한도 초과 응답은 미확인 |
 | M7 휴장 처리 | IN_PROGRESS | `AssetValuation.fxFreshness`, `pastFxRateDate`, ADR 0017-3·4 | `AssetValuationTest`, `MarketDataAcceptanceIT`, `MarketBar.test.tsx` | 실제 휴장일 응답은 아직 못 봤다(확인한 날이 거래일) |

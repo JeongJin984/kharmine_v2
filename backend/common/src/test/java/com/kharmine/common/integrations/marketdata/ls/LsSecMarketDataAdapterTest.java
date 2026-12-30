@@ -382,5 +382,39 @@ class LsSecMarketDataAdapterTest {
         assertThat(second.nextCursor()).isNull();
         assertThat(calls("g3190").get(1).continuationKey()).isEqualTo("page-2");
         assertThat(calls("g3190").get(1).body()).contains("\"cts_value\":\"next\"");
+        assertThat(calls("g3190")).allSatisfy(call -> assertThat(call.body()).contains("\"exgubun\":\"2\""));
+    }
+
+    @Test
+    @DisplayName("해외(켰을 때): 뉴욕·아멕스는 XNYS 하나로 묶고, 목록은 뉴욕 다음에 아멕스를 이어 읽는다 (ADR 0040)")
+    void readsNewYorkAndAmexAsOneMarket() {
+        answer("g3101", ok("{\"rsp_cd\":\"00000\",\"g3101OutBlock\":{\"keysymbol\":\"81KO\",\"korname\":\"코카콜라\","
+                + "\"currency\":\"USD\",\"price\":60.5}}"));
+        answer("g3190",
+                ok("""
+                        {"rsp_cd":"00000","g3190OutBlock":{"cts_value":""},"g3190OutBlock1":[
+                         {"keysymbol":"81KO","exchcd":"81","symbol":"KO","korname":"코카콜라","currency":"USD","isin":"US1912161007"},
+                         {"keysymbol":"82TSLA","exchcd":"82","symbol":"TSLA","korname":"테슬라","currency":"USD","isin":""}]}"""),
+                ok("""
+                        {"rsp_cd":"00000","g3190OutBlock":{"cts_value":""},"g3190OutBlock1":[
+                         {"keysymbol":"81SPY","exchcd":"81","symbol":"SPY","korname":"SPDR S&P 500","currency":"USD","isin":""}]}"""));
+        LsSecMarketDataAdapter adapter = adapter(true);
+        assertThat(adapter.capabilities().supportedMarkets()).containsExactlyInAnyOrder("XKRX", "XNAS", "XNYS");
+
+        PriceResult prices = adapter.getPrices(
+                refs(new InstrumentRef(UUID.randomUUID(), "81KO", "XNYS", "KO")), clock.instant(), LAST);
+        assertThat(prices.items().getFirst().price()).isEqualByComparingTo("60.5");
+        assertThat(calls("g3101").getFirst().body()).contains("\"exchcd\":\"81\"");
+
+        InstrumentMasterPage first = adapter.listInstruments("XNYS", null);
+        assertThat(first.items()).extracting(InstrumentMasterPage.Item::mic, InstrumentMasterPage.Item::symbol)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("XNYS", "KO"));
+        assertThat(first.nextCursor()).isNotNull();
+        InstrumentMasterPage second = adapter.listInstruments("XNYS", first.nextCursor());
+        assertThat(second.items()).extracting(InstrumentMasterPage.Item::symbol).containsExactly("SPY");
+        assertThat(second.nextCursor()).isNull();
+        assertThat(calls("g3190").get(0).body()).contains("\"exgubun\":\"1\"");
+        assertThat(calls("g3190").get(1).body()).contains("\"exgubun\":\"3\"");
+        assertThat(calls("g3190").get(1).continuationKey()).isNullOrEmpty();
     }
 }

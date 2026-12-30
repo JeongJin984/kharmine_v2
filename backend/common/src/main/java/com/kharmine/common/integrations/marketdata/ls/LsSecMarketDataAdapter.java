@@ -37,7 +37,8 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  *   <li>국내: t1102(KRX 현재가), t8436(종목 목록).</li>
  *   <li>환율: t3521. 원/달러는 그대로, 엔·유로·위안은 달러를 거쳐 계산한다.</li>
- *   <li>해외(나스닥): g3101, g3190. {@code overseasEnabled}가 false면 받지 않는다.</li>
+ *   <li>해외(나스닥, 뉴욕·아멕스): g3101, g3190. {@code overseasEnabled}가 false면 받지 않는다.
+ *       뉴욕·아멕스는 LS가 한 거래소 코드(81)로 주므로 운영 MIC {@code XNYS} 하나로 묶는다(ADR 0040).</li>
  * </ul>
  */
 public class LsSecMarketDataAdapter implements MarketDataAdapter {
@@ -46,10 +47,16 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
     public static final URI BASE_URL = URI.create("https://openapi.ls-sec.co.kr:8080");
 
     private static final String KRX = "XKRX";
-    private static final String NASDAQ = "XNAS";
-    private static final String LS_NASDAQ = "82";
-    /** g3190의 거래소구분. 공식 명세에 값 설명이 없어 응답의 거래소코드로 다시 거른다. */
-    private static final String LS_NASDAQ_MASTER_SEGMENT = "2";
+    /**
+     * 해외 시장. {@code masterSegments}는 g3190의 거래소구분이다. 공식 명세에 값 설명이 없어 실제 응답으로 확인했고
+     * (1 뉴욕, 2 나스닥, 3 아멕스, 2026-12-30), 응답의 거래소코드로 다시 거른다.
+     */
+    private record UsMarket(String mic, String exchangeCode, List<String> masterSegments) {
+    }
+
+    private static final UsMarket NASDAQ = new UsMarket("XNAS", "82", List.of("2"));
+    private static final UsMarket NYSE = new UsMarket("XNYS", "81", List.of("1", "3"));
+    private static final Map<String, UsMarket> US_MARKETS = Map.of(NASDAQ.mic(), NASDAQ, NYSE.mic(), NYSE);
     private static final int MASTER_PAGE_SIZE = 500;
     private static final Currency KRW = Currency.getInstance("KRW");
     private static final Currency USD = Currency.getInstance("USD");
@@ -76,7 +83,7 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
     @Override
     public MarketDataCapabilities capabilities() {
         return new MarketDataCapabilities(
-                PROVIDER_CODE, MarketDataMode.LIVE, overseasEnabled ? Set.of(KRX, NASDAQ) : Set.of(KRX), true,
+                PROVIDER_CODE, MarketDataMode.LIVE, overseasEnabled ? Set.of(KRX, NASDAQ.mic(), NYSE.mic()) : Set.of(KRX), true,
                 Set.of(PriceType.LAST), new RateLimitPolicy(10));
     }
 
@@ -121,9 +128,10 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
                     .body().path("t1102OutBlock");
             currency = KRW;
             nameField = "hname";
-        } else if (NASDAQ.equals(ref.mic()) && overseasEnabled) {
+        } else if (US_MARKETS.containsKey(ref.mic()) && overseasEnabled) {
             out = client.call(Tr.OVERSEAS_PRICE, Map.of(
-                            "delaygb", "R", "keysymbol", ref.providerInstrumentId(), "exchcd", LS_NASDAQ,
+                            "delaygb", "R", "keysymbol", ref.providerInstrumentId(),
+                            "exchcd", US_MARKETS.get(ref.mic()).exchangeCode(),
                             "symbol", ref.symbol()), null)
                     .body().path("g3101OutBlock");
             currency = USD;
@@ -191,8 +199,8 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
         if (KRX.equals(market)) {
             return domesticMaster();
         }
-        if (NASDAQ.equals(market) && overseasEnabled) {
-            return overseasMaster(pageCursor);
+        if (US_MARKETS.containsKey(market) && overseasEnabled) {
+            return overseasMaster(US_MARKETS.get(market), pageCursor);
         }
         return new InstrumentMasterPage(List.of(), null);
     }
@@ -218,28 +226,44 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
         return new InstrumentMasterPage(items, null);
     }
 
-    /** 커서 = 연속키 + 줄바꿈 + 연속구분(cts_value). */
-    private InstrumentMasterPage overseasMaster(String cursor) {
-        String[] parts = cursor == null ? new String[] {null, ""} : cursor.split("\n", 2);
+    /** 커서 = 거래소구분 순번 + 줄바꿈 + 연속키 + 줄바꿈 + 연속구분(cts_value). 한 거래소구분을 다 읽으면 다음으로 넘어간다. */
+    private InstrumentMasterPage overseasMaster(UsMarket market, String cursor) {
+        String[] parts = cursor == null ? new String[] {"0", "", ""} : cursor.split("\n", 3);
+        int segment;
+        try {
+            segment = Integer.parseInt(parts[0]);
+        } catch (NumberFormatException e) {
+            segment = -1;
+        }
+        if (parts.length != 3 || segment < 0 || segment >= market.masterSegments().size()) {
+            throw new IllegalArgumentException("unknown instrument master cursor");
+        }
+        String continuationKey = parts[1].isEmpty() ? null : parts[1];
+        String position = parts[2];
         Reply reply = client.call(Tr.OVERSEAS_MASTER, Map.of(
-                "delaygb", "R", "natcode", "US", "exgubun", LS_NASDAQ_MASTER_SEGMENT, "readcnt", MASTER_PAGE_SIZE,
-                "cts_value", parts[1]), parts[0]);
+                "delaygb", "R", "natcode", "US", "exgubun", market.masterSegments().get(segment),
+                "readcnt", MASTER_PAGE_SIZE, "cts_value", position), continuationKey);
         List<InstrumentMasterPage.Item> items = new ArrayList<>();
         for (JsonNode row : reply.body().path("g3190OutBlock1")) {
             String symbol = text(row, "symbol");
             String keySymbol = text(row, "keysymbol");
             String name = text(row, "korname").isEmpty() ? text(row, "engname") : text(row, "korname");
-            if (symbol.isEmpty() || keySymbol.isEmpty() || name.isEmpty() || !LS_NASDAQ.equals(text(row, "exchcd"))
+            if (symbol.isEmpty() || keySymbol.isEmpty() || name.isEmpty() || !market.exchangeCode().equals(text(row, "exchcd"))
                     || !USD.getCurrencyCode().equals(text(row, "currency"))) {
                 continue;
             }
             // 이 TR은 주식과 ETF를 구분해 주지 않는다. 모르는 것을 지어내지 않고 STOCK으로 둔다.
             items.add(new InstrumentMasterPage.Item(
-                    keySymbol, NASDAQ, symbol, name, USD, "STOCK", isin(text(row, "isin"))));
+                    keySymbol, market.mic(), symbol, name, USD, "STOCK", isin(text(row, "isin"))));
         }
         String next = text(reply.body().path("g3190OutBlock"), "cts_value");
-        boolean more = reply.continuationKey() != null && !next.isEmpty() && !next.equals(parts[1]);
-        return new InstrumentMasterPage(items, more ? reply.continuationKey() + "\n" + next : null);
+        String nextCursor = null;
+        if (reply.continuationKey() != null && !next.isEmpty() && !next.equals(position)) {
+            nextCursor = segment + "\n" + reply.continuationKey() + "\n" + next;
+        } else if (segment + 1 < market.masterSegments().size()) {
+            nextCursor = (segment + 1) + "\n\n";
+        }
+        return new InstrumentMasterPage(items, nextCursor);
     }
 
     private static String isin(String value) {

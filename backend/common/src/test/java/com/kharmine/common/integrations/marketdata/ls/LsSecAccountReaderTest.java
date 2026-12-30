@@ -134,14 +134,19 @@ class LsSecAccountReaderTest {
                 {"rsp_cd":"00000","COSOQ00201OutBlock2":{"RecCnt":1},
                  "COSOQ00201OutBlock3":[{"CrcyCode":"USD","FcurrDps":"120.5000"}],
                  "COSOQ00201OutBlock4":[
-                  {"CrcyCode":"USD","ShtnIsuNo":"TSLA","JpnMktHanglIsuNm":"테슬라","AstkBalQty":"3","FcstckUprc":"200","LoanAmt":0},
-                  {"CrcyCode":"USD","ShtnIsuNo":"TSLA","JpnMktHanglIsuNm":"테슬라","AstkBalQty":"1","FcstckUprc":"300","LoanAmt":0}]}
+                  {"CrcyCode":"USD","ShtnIsuNo":"TSLA","JpnMktHanglIsuNm":"테슬라","AstkBalQty":"3","FcstckUprc":"200","LoanAmt":0,"FcurrMktCode":"82"},
+                  {"CrcyCode":"USD","ShtnIsuNo":"TSLA","JpnMktHanglIsuNm":"테슬라","AstkBalQty":"1","FcstckUprc":"300","LoanAmt":0,"FcurrMktCode":"82"},
+                  {"CrcyCode":"USD","ShtnIsuNo":"KO","JpnMktHanglIsuNm":"코카콜라","AstkBalQty":"2","FcstckUprc":"60","LoanAmt":0,"FcurrMktCode":"81"},
+                  {"CrcyCode":"USD","ShtnIsuNo":"ZZZ","JpnMktHanglIsuNm":"모름","AstkBalQty":"1","FcstckUprc":"1","LoanAmt":0}]}
                 """, null));
 
         Balance balance = read();
 
-        assertThat(balance.holdings()).singleElement().satisfies(holding -> {
-            assertThat(holding.market()).isEqualTo("XNAS");
+        assertThat(balance.holdings()).extracting(Holding::market, Holding::symbol).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("XNAS", "TSLA"),
+                org.assertj.core.groups.Tuple.tuple("XNYS", "KO"),
+                org.assertj.core.groups.Tuple.tuple("", "ZZZ"));
+        assertThat(balance.holdings().getFirst()).satisfies(holding -> {
             assertThat(holding.quantity()).isEqualByComparingTo("4");
             assertThat(holding.averageCost()).isEqualByComparingTo("225");
         });

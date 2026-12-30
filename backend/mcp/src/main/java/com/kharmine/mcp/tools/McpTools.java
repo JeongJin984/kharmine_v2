@@ -56,7 +56,7 @@ public class McpTools {
                 종목명 일부나 코드로 종목을 찾아 instrumentId를 얻는다. 가격은 나오지 않는다.""", """
                 {"type":"object","additionalProperties":false,"required":["query"],"properties":{
                   "query":{"type":"string","minLength":1,"maxLength":50,"description":"종목명 일부 또는 종목 코드"},
-                  "market":{"type":"string","description":"시장 코드로 좁힌다. 예: XKRX(코스피·코스닥), XNAS(나스닥)"}}}""",
+                  "market":{"type":"string","description":"시장 코드로 좁힌다. 예: XKRX(코스피·코스닥), XNAS(나스닥), XNYS(뉴욕·아멕스)"}}}""",
                 this::searchInstruments));
         for (Tool.Group group : List.of(accounts, portfolios, reports)) {
             group.tools().forEach(this::add);

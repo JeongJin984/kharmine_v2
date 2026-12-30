@@ -55,7 +55,9 @@ class AccountImportIT extends ApiIntegrationTest {
                         holding("XNAS", "KHUS", "USD", "1.5", "100.123456789012", null),
                         holding("XKRX", "KHY", "KRW", "0.5", "1", null),
                         holding("XKRX", "NOPE01", "KRW", "1", null, null),
-                        holding("XKRX", "KHZ", "KRW", "1", "1", Unsupported.CREDIT)),
+                        holding("XKRX", "KHZ", "KRW", "1", "1", Unsupported.CREDIT),
+                        // 증권사가 시장을 알려 주지 않은 종목: 코드와 통화가 같은 종목이 하나뿐이면 맞춘다.
+                        holding("", "KHUS", "USD", "2", null, null)),
                 List.of(new Cash("KRW", new BigDecimal("1000000")), new Cash("USD", new BigDecimal("-3"))), true);
     }
 
@@ -100,6 +102,7 @@ class AccountImportIT extends ApiIntegrationTest {
         assertThat(holdings.get(3).path("unsupportedReason").asString()).isEqualTo("UNKNOWN_INSTRUMENT");
         assertThat(holdings.get(3).path("instrumentId").isNull()).isTrue();
         assertThat(holdings.get(4).path("unsupportedReason").asString()).isEqualTo("CREDIT");
+        assertThat(holdings.get(5).path("instrumentId").asString()).isEqualTo(LedgerFixture.US.toString());
         assertThat(count(alice, "/accounts")).isZero();
         assertThat(count(alice, "/portfolios")).isZero();
 

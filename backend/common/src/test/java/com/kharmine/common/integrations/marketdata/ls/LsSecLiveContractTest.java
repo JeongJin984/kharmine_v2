@@ -103,18 +103,38 @@ class LsSecLiveContractTest {
         }
     }
 
-    @Test
-    @DisplayName("해외: 나스닥 목록에 TSLA·AAPL이 있고 현재가를 받는다")
-    void nasdaq() {
+    private static List<InstrumentMasterPage.Item> master(String market) {
         List<InstrumentMasterPage.Item> items = new ArrayList<>();
         String cursor = null;
         int pages = 0;
         do {
-            InstrumentMasterPage page = adapter.listInstruments("XNAS", cursor);
+            InstrumentMasterPage page = adapter.listInstruments(market, cursor);
             items.addAll(page.items());
             cursor = page.nextCursor();
         } while (cursor != null && ++pages < 100);
         assertThat(cursor).isNull();
+        return items;
+    }
+
+    @Test
+    @DisplayName("해외: 뉴욕·아멕스 목록에 KO(뉴욕)·SPY(아멕스)가 있고 코드가 겹치지 않으며 현재가를 받는다 (ADR 0040)")
+    void newYorkAndAmex() {
+        List<InstrumentMasterPage.Item> items = master("XNYS");
+        assertThat(items.stream().map(InstrumentMasterPage.Item::symbol).collect(Collectors.toSet()))
+                .contains("KO", "SPY")
+                .hasSize(items.size())
+                .hasSizeGreaterThan(5_000);
+        assertThat(items).allMatch(item -> item.mic().equals("XNYS") && item.providerInstrumentId().startsWith("81"));
+        PriceResult result = prices(
+                new InstrumentRef(UUID.randomUUID(), "81KO", "XNYS", "KO"),
+                new InstrumentRef(UUID.randomUUID(), "81SPY", "XNYS", "SPY"));
+        assertThat(result.items()).hasSize(2).allMatch(item -> item.price().signum() > 0);
+    }
+
+    @Test
+    @DisplayName("해외: 나스닥 목록에 TSLA·AAPL이 있고 현재가를 받는다")
+    void nasdaq() {
+        List<InstrumentMasterPage.Item> items = master("XNAS");
         assertThat(items.stream().map(InstrumentMasterPage.Item::symbol).collect(Collectors.toSet()))
                 .contains("TSLA", "AAPL")
                 .hasSizeGreaterThan(2_000);

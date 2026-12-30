@@ -156,17 +156,20 @@ public class AccountImportService {
         return portfolioId;
     }
 
-    /** 증권사 종목을 우리 종목 목록과 코드로만 맞춘다. 이름으로 짐작하지 않는다. */
+    /**
+     * 증권사 종목을 우리 종목 목록과 코드로만 맞춘다. 이름으로 짐작하지 않는다.
+     * 증권사가 시장을 알려 주지 않은 종목은 코드와 통화가 같은 종목이 하나뿐일 때만 맞춘다.
+     */
     private PreviewHolding match(BrokerAccountReader.Holding holding) {
         Unsupported reason = holding.unsupported();
         InstrumentRow instrument = null;
         if (reason == null) {
-            instrument = holding.symbol().isEmpty() ? null
+            List<InstrumentRow> found = holding.symbol().isEmpty() ? List.of()
                     : store.searchInstruments(holding.market(), holding.symbol(), 5).stream()
                             .filter(row -> row.symbol().equals(holding.symbol())
                                     && row.currency().equals(holding.currency()))
-                            .findFirst()
-                            .orElse(null);
+                            .toList();
+            instrument = found.isEmpty() || holding.market().isBlank() && found.size() > 1 ? null : found.getFirst();
             if (instrument == null) {
                 reason = Unsupported.UNKNOWN_INSTRUMENT;
             } else if (!instrument.fractionalAllowed() && holding.quantity().stripTrailingZeros().scale() > 0) {

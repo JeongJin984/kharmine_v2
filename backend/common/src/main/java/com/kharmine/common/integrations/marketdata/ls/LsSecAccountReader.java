@@ -32,6 +32,8 @@ public class LsSecAccountReader implements BrokerAccountReader {
     private static final int MAX_PAGES = 20;
     private static final Pattern DOMESTIC_CODE = Pattern.compile("A?([0-9A-Z]{6})");
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    /** COSOQ00201의 외화시장코드. 뉴욕·아멕스는 한 코드로 온다(ADR 0040). */
+    private static final Map<String, String> OVERSEAS_MARKETS = Map.of("81", "XNYS", "82", "XNAS");
 
     private final URI baseUrl;
     private final Clock clock;
@@ -117,9 +119,9 @@ public class LsSecAccountReader implements BrokerAccountReader {
                 for (JsonNode row : rows(reply.body().path("COSOQ00201OutBlock4"))) {
                     BigDecimal quantity = required(row.path("AstkBalQty"));
                     if (quantity.signum() > 0) {
-                        // 지원하는 해외 시장은 나스닥뿐이다. 다른 거래소 종목은 종목 목록에 없어 걸러진다.
+                        // 지원하는 해외 시장은 미국뿐이다. 다른 시장 종목은 종목 목록에 없어 걸러진다.
                         found.add(new Holding(
-                                "XNAS", text(row, "ShtnIsuNo"), text(row, "JpnMktHanglIsuNm"), text(row, "CrcyCode"),
+                                OVERSEAS_MARKETS.getOrDefault(text(row, "FcurrMktCode"), ""), text(row, "ShtnIsuNo"), text(row, "JpnMktHanglIsuNm"), text(row, "CrcyCode"),
                                 quantity, positive(row.path("FcstckUprc")),
                                 positive(row.path("LoanAmt")) != null ? Unsupported.CREDIT : null));
                     }

@@ -5092,6 +5092,8 @@ components:
           type: array
           items:
             type: string
+        accountImportEnabled:
+          type: boolean
         version:
           type: integer
       required:
@@ -5101,6 +5103,7 @@ components:
       - accountStatus
       - communityRestrictedUntil
       - permissions
+      - accountImportEnabled
       - version
     Meta:
       type: object

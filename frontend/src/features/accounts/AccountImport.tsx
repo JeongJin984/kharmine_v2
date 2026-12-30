@@ -13,6 +13,7 @@ import { idempotencyKey } from "../../api/ledger";
 import { PRICED_DATA_KEY } from "../../shared/MarketBar";
 import { formatDecimal } from "../../shared/format";
 import { errorMessage } from "../auth/formHelpers";
+import { useMe } from "../auth/useMe";
 
 const REASON: Record<UnsupportedReason, string> = {
   CREDIT: "신용·대출 잔고",
@@ -23,7 +24,13 @@ const REASON: Record<UnsupportedReason, string> = {
 
 /** S21 실물 계좌 연동 버튼과 모달(ADR 0020 계좌 불러오기). 안내는 모달에만 둔다. 닫으면 입력한 키와 불러온 내용이 화면에서 사라진다. */
 export function AccountImportButton() {
+  const me = useMe();
   const [open, setOpen] = useState(false);
+  // 이 환경에서 꺼져 있으면 버튼을 그리지 않는다. 눌러서 증권사 키를 넣고 보낸 뒤에야 안 된다는 것을 알게 되면,
+  // 쓰지도 않을 키가 이미 서버로 간 뒤다. 켜져 있는지는 서버가 알려 준다(/me).
+  if (me.data?.accountImportEnabled !== true) {
+    return null;
+  }
   return (
     <>
       <button type="button" className="secondary" onClick={() => setOpen(true)}>

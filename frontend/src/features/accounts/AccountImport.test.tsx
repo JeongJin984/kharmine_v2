@@ -4,7 +4,13 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearCsrfToken } from "../../api/client";
 import { type RecordedCall, apiError, ok, stubApi } from "../../test/fakeApi";
+import { ME_QUERY_KEY } from "../auth/useMe";
 import { AccountImportButton } from "./AccountImport";
+
+const ME = {
+  id: "u-1", email: "jay@example.com", nickname: "제이", accountStatus: "ACTIVE",
+  communityRestrictedUntil: null, permissions: [], version: 1,
+};
 
 const KEY = "user-app-key-1234";
 const SECRET = "user-app-secret-1234";
@@ -20,16 +26,22 @@ const PREVIEW = {
 
 let client: QueryClient;
 
-function open(handler: (call: RecordedCall) => Response | undefined) {
+function mount(handler: (call: RecordedCall) => Response | undefined, enabled: boolean) {
   const api = stubApi(handler);
   client = new QueryClient();
+  client.setQueryData(ME_QUERY_KEY, { ...ME, accountImportEnabled: enabled });
   const router = createMemoryRouter([
     { path: "/", element: <AccountImportButton /> },
     { path: "/portfolios/:id", element: <p>포트폴리오 화면</p> },
   ]);
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "실물 계좌 연동하기" }));
   return { ...api, router };
+}
+
+function open(handler: (call: RecordedCall) => Response | undefined) {
+  const mounted = mount(handler, true);
+  fireEvent.click(screen.getByRole("button", { name: "실물 계좌 연동하기" }));
+  return mounted;
 }
 
 function enterKeys() {
@@ -137,4 +149,10 @@ it("replaces the key form with a loading message until the broker answers", asyn
   expect(screen.queryByLabelText(/앱키/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(screen.queryByText("불러오는 중…")).not.toBeInTheDocument();
+});
+
+it("does not offer the import where it is switched off, so no broker key is ever typed", () => {
+  const { calls } = mount(() => undefined, false);
+  expect(screen.queryByRole("button", { name: "실물 계좌 연동하기" })).not.toBeInTheDocument();
+  expect(calls.some((call) => call.path.startsWith("/account-imports"))).toBe(false);
 });

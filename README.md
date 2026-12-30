@@ -148,6 +148,7 @@ Windows `cmd`: `scripts\dev\run.bat`(명령 같음. `.env`가 없으면 직접 �
 - **키는 저장하지 않는다.** `.env`에도 적지 않는다(`.env`의 `LS_SEC_*`는 시세용 운영자 키다).
 - 실제 종목으로 맞추므로 `MARKET_DATA_PROVIDER=LS_SEC`일 때 쓸 수 있다. `MOCK`이면 실제 종목이 모두 "지원하지 않는 종목"으로 나온다.
 - localhost에서만 켤 수 있다. 끄려면 `.env`에 `ACCOUNT_IMPORT_ENABLED=false`.
+- 꺼져 있는 환경(스테이징·운영 포함)에서는 **버튼이 보이지 않는다.** 눌러서 증권사 키를 넣은 뒤에야 거부되면 쓰지도 않을 키가 이미 서버로 간 뒤이기 때문이다.
 
 ### AI 연결 (MCP)
 
@@ -420,7 +421,7 @@ ACCOUNT_IMPORT_ENABLED=false
 - **`APP_PUBLIC_ORIGIN`은 브라우저 주소창에 치는 주소와 같아야 한다.** 80번이 아닌 포트로 열면 포트까지 적는다(예: `http://<호스트 이름>:8088`). 비밀번호 설정 링크가 이 주소로 만들어진다.
 - **`APP_ENV=stage`는 이 서버의 계정이 모두 운영자와 내부 확인자뿐이라는 뜻이다(ADR 0037).** 그래서 localhost가 아닌 주소에서도 실제 시세(`LS_SEC`)를 쓸 수 있다. 약관 확인(GATE-02·05) 전에는 실제 시세를 외부 사용자에게 보여 주지 않으니, 외부 사람의 계정을 만들지 않는다. 모의 시세로 띄우려면 `MARKET_DATA_PROVIDER=MOCK`으로 두고 키 파일 두 줄은 뺀다.
 - 스테이징에서도 키를 값 파일에 값으로 적으면 시작이 막힌다. `*_FILE` 위치로만 준다. `DEV_SEED_USER_PASSWORD`·`BOOTSTRAP_ADMIN_*`·`REPORT_STORAGE_ENDPOINT`도 넣지 않는다(개발 환경용이다).
-- 계좌 불러오기는 개발 환경의 localhost에서만 켤 수 있다. 스테이징에서는 `false`다.
+- 계좌 불러오기는 개발 환경의 localhost에서만 켤 수 있다. 스테이징에서는 `false`이고 화면에 버튼이 나오지 않는다.
 - DB 계정 이름과 `DB_PASSWORD`는 영문·숫자·밑줄만 쓴다. `DB_PASSWORD`는 16자 이상이어야 뜬다. DB 계정은 **처음 뜰 때 한 번만** 이 값으로 만들어진다. 나중에 값 파일의 비밀번호만 바꾸면 접속이 안 된다.
 - `MYSQL_BUNDLED=true`로 띄운 뒤 `false`로 바꿔 배포하면 DB 컨테이너가 내려간다(데이터 볼륨은 남는다). DB는 그 서버의 볼륨 하나에만 있고 백업 스크립트는 아직 없다.
 

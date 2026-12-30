@@ -8,6 +8,8 @@ export interface Me {
   accountStatus: string;
   communityRestrictedUntil: string | null;
   permissions: string[];
+  /** 계좌 불러오기가 이 환경에서 켜져 있는지. 꺼져 있으면 버튼을 그리지 않는다. */
+  accountImportEnabled: boolean;
   version: number;
 }
 

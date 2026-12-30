@@ -118,7 +118,7 @@
 | POST | `/reauthentications` | 로그인 | 201 | 민감 작업 전 비밀번호 재확인(5분 유효) |
 | POST | `/password-resets` | 없음 | 201 | 관리자가 발급한 일회용 토큰 + 새 비밀번호. 새 계정이면 이때 ACTIVE가 된다. 성공 시 전 세션 폐기·AI 연결 키 삭제 |
 | PUT | `/me/password` | 로그인 | 204 | 현재 비밀번호 확인 후 변경 |
-| GET | `/me` | 로그인 | 200 | 본인 프로필·상태·권한·라벨 설정 |
+| GET | `/me` | 로그인 | 200 | 본인 프로필·상태·권한·라벨 설정. `accountImportEnabled`는 계좌 불러오기가 이 환경에서 켜져 있는지이고, 꺼져 있으면 화면은 그 버튼을 그리지 않는다 |
 | PATCH | `/me` | 로그인, M | 200 | 닉네임 수정 |
 | GET | `/me/sessions` | 로그인 | 200 | 본인 세션 목록 |
 | DELETE | `/me/sessions/{sessionManagementId}` | 로그인 | 204 | 본인 세션 하나 종료 |

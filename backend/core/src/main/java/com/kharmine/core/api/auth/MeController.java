@@ -1,5 +1,6 @@
 package com.kharmine.core.api.auth;
 
+import com.kharmine.common.application.accountimport.AccountImportService;
 import com.kharmine.common.application.identity.AccountService;
 import com.kharmine.common.application.identity.AccountService.Profile;
 import com.kharmine.common.application.identity.SessionService;
@@ -51,6 +52,8 @@ class MeController {
             AccountStatus accountStatus,
             Instant communityRestrictedUntil,
             List<String> permissions,
+            /** 계좌 불러오기가 이 환경에서 켜져 있는지(ADR 0020). 꺼져 있으면 화면은 그 버튼을 그리지 않는다. */
+            boolean accountImportEnabled,
             int version) {
     }
 
@@ -73,12 +76,16 @@ class MeController {
     private final AccountService accounts;
     private final SessionService sessions;
     private final WithdrawalService withdrawals;
+    private final AccountImportService accountImports;
     private final Clock clock;
 
-    MeController(AccountService accounts, SessionService sessions, WithdrawalService withdrawals, Clock clock) {
+    MeController(
+            AccountService accounts, SessionService sessions, WithdrawalService withdrawals,
+            AccountImportService accountImports, Clock clock) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.withdrawals = withdrawals;
+        this.accountImports = accountImports;
         this.clock = clock;
     }
 
@@ -150,7 +157,7 @@ class MeController {
                         new WithdrawalResponse(accepted.id(), accepted.status(), accepted.requestedAt()), request));
     }
 
-    private static ResponseEntity<ApiResponse<MeResponse>> respond(Profile profile, HttpServletRequest request) {
+    private ResponseEntity<ApiResponse<MeResponse>> respond(Profile profile, HttpServletRequest request) {
         var account = profile.account();
         MeResponse body = new MeResponse(
                 account.id(),
@@ -159,6 +166,7 @@ class MeController {
                 account.status(),
                 account.communityRestrictedUntil(),
                 List.copyOf(new TreeSet<>(profile.permissions())),
+                accountImports.enabled(),
                 account.version());
         return ResponseEntity.ok()
                 .eTag("\"v" + account.version() + "\"")

@@ -311,5 +311,8 @@ class AccountImportIT extends ApiIntegrationTest {
         assertThatThrownBy(() -> off.preview(UUID.randomUUID(), Broker.LS_SEC, new Credentials(KEY, SECRET)))
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.PROVIDER_NOT_IMPLEMENTED));
+        // 켜져 있는지는 /me가 알려 준다. 꺼져 있으면 화면이 버튼을 그리지 않아 증권사 키가 서버로 오지 않는다.
+        assertThat(off.enabled()).isFalse();
+        assertThat(alice.get("/me").data().path("accountImportEnabled").asBoolean()).isTrue();
     }
 }

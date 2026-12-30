@@ -182,6 +182,11 @@ public class AccountImportService {
                         instrument.currency(), holding.quantity(), cost, null);
     }
 
+    /** 이 프로세스에서 계좌 불러오기가 켜져 있는지. 꺼져 있으면 화면은 버튼을 그리지 않는다(증권사 키를 받지 않기 위해서다). */
+    public boolean enabled() {
+        return !readers.isEmpty();
+    }
+
     private void requireEnabled(Broker broker) {
         if (broker == null) {
             throw invalid("broker", "증권사를 선택해 주세요.");

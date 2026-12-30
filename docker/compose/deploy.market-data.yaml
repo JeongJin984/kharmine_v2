@@ -1,0 +1,17 @@
+# deploy.yaml 위에 겹친다: 실제 시세(MARKET_DATA_PROVIDER=LS_SEC)일 때 운영자 시세 키를 worker에만 파일로 연결한다.
+# 키 값은 env 파일·환경변수·이미지 어디에도 두지 않는다. 배포 대상 호스트의 파일 위치만 받는다(ARCH 8장).
+# api·admin·mcp는 키를 받지 않는다. 시세 조회에만 쓰고 계좌·주문은 부르지 않는다.
+services:
+  worker:
+    environment:
+      MARKET_DATA_APP_KEY_REF: file:/run/secrets/market_data_app_key
+      MARKET_DATA_APP_SECRET_REF: file:/run/secrets/market_data_app_secret
+    secrets:
+      - market_data_app_key
+      - market_data_app_secret
+
+secrets:
+  market_data_app_key:
+    file: ${MARKET_DATA_APP_KEY_FILE:?absolute path of the market data app key file on the deploy host}
+  market_data_app_secret:
+    file: ${MARKET_DATA_APP_SECRET_FILE:?absolute path of the market data app secret file on the deploy host}

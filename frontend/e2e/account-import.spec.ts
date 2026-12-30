@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { signUpAndLogIn } from "./helpers";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, createUserAndLogIn } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 // 실물 계좌 연동 (S21, AT-83). 증권사 응답만 가짜로 바꾸고, 저장은 실제 서버가 한다. 실제 키는 쓰지 않는다.
-test("import a broker account and turn it into one portfolio", async ({ page, request }) => {
-  await signUpAndLogIn(page, request);
+test("import a broker account and turn it into one portfolio", async ({ page }) => {
+  await createUserAndLogIn(page);
   const instrument = await page.evaluate(async () => {
     const response = await fetch("/api/v1/instruments?query=KHX");
     return ((await response.json()) as { data: { items: { id: string; symbol: string }[] } }).data.items[0];

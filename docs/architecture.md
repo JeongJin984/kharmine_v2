@@ -26,7 +26,7 @@ migrate = core 이미지를 migrate 프로필로 실행 → Flyway 적용 후 �
 - **숫자:** `DecimalPolicy`(중간 나눗셈 18자리 HALF_EVEN, 저장 시 컬럼 scale). `domain`에 float/double 필드 금지(ArchUnit).
 - **시간:** `Clock` 빈 주입. JVM 기본 시간대가 UTC가 아니면 시작 실패(`UtcTimeZoneGuard`). JDBC `connectionTimeZone=UTC`.
 - **오류:** `{ error: { code, message, details }, meta: { requestId } }`. 프레임워크 메시지·스택트레이스는 내보내지 않는다.
-- **인증:** api·admin 모두 기본 거부, CSRF 유지, 기본 사용자·임시 비밀번호 없음. 비밀번호 계산은 프로세스당 동시에 2개, DB 트랜잭션 밖(ADR 0016-4).
+- **인증:** api·admin 모두 기본 거부, CSRF 유지, 기본 사용자·임시 비밀번호 없음. 공개 가입과 메일 발송은 없다. 계정은 admin 화면에서 만들고, 화면에 한 번 보이는 일회용 링크로 사용자가 비밀번호를 정한다(ADR 0036). 비밀번호 계산은 프로세스당 동시에 2개, DB 트랜잭션 밖(ADR 0016-4).
 - **DB 계정:** 마이그레이션 계정(DDL)과 런타임 계정(SELECT/INSERT/UPDATE/DELETE)을 나눈다. 앱은 `ddl-auto=validate`, 시작 시 Flyway를 돌리지 않는다.
 - **시세:** `MarketDataAdapter` 하나로만 받는다. 구현은 MOCK뿐이고 실제 제공자는 M7.
 

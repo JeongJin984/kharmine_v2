@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { login } from "../../api/auth";
 import { errorMessage } from "./formHelpers";
 import { ME_QUERY_KEY, useMe } from "./useMe";
@@ -38,6 +38,11 @@ export function LoginPage() {
       {search.has("withdrawn") && (
         <p className="form-info" role="status">
           탈퇴 요청을 접수했습니다. 모든 기기에서 로그아웃됐고, 데이터 삭제가 진행됩니다.
+        </p>
+      )}
+      {search.has("password-set") && (
+        <p className="form-info" role="status">
+          비밀번호를 설정했습니다. 새 비밀번호로 로그인해 주세요.
         </p>
       )}
       <form onSubmit={onSubmit} noValidate>
@@ -78,10 +83,7 @@ export function LoginPage() {
           {mutation.isPending ? "로그인 중…" : "로그인"}
         </button>
       </form>
-      <p className="auth-links">
-        <Link to="/signup">회원가입</Link>
-        <Link to="/password-reset">비밀번호 찾기</Link>
-      </p>
+      <p className="hint">계정은 관리자가 만듭니다. 비밀번호를 잊었다면 관리자에게 설정 링크를 요청하세요.</p>
     </main>
   );
 }

@@ -82,7 +82,9 @@ class AdminOperationsIT {
         AdminBrowser.Page detail = admin.get("/admin/users/" + member.id());
         assertThat(detail.status()).isEqualTo(200);
         assertThat(detail.body()).contains(member.nickname()).doesNotContain(member.email())
-                .doesNotContain("잔액", "평가액", "수량", "password", "framework_session_ref");
+                // 화면에는 "비밀번호 설정 링크" 폼(/password-link)이 있으므로 낱말이 아니라 비밀번호 값·해시를 본다.
+                .doesNotContain("잔액", "평가액", "수량", "password_hash", "passwordHash", "$argon2",
+                        TestAccounts.PASSWORD, "framework_session_ref");
         assertThat(admin.get("/admin/users/" + UUID.randomUUID()).status()).isEqualTo(404);
         assertThat(admin.get("/admin/users/not-a-uuid").status()).isEqualTo(404);
     }

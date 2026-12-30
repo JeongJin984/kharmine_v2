@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { signUpAndLogIn } from "./helpers";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, createUserAndLogIn } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 // 포트폴리오에서 종목을 추가하고, 모자란 만큼 매수·입금으로 기록할지 확인한 뒤 담는다 (S08, AT-89~91).
-test("add instruments from the portfolio, agreeing to record the missing purchase and deposit", async ({ page, request }) => {
+test("add instruments from the portfolio, agreeing to record the missing purchase and deposit", async ({ page }) => {
   test.setTimeout(120_000);
-  await signUpAndLogIn(page, request);
+  await createUserAndLogIn(page);
   const menu = page.getByRole("navigation", { name: "주 메뉴" });
   await menu.getByRole("link", { name: "계좌", exact: true }).click();
   await page.getByLabel("이름 (1~40자)").fill("담을 계좌");
@@ -140,8 +143,8 @@ test("add instruments from the portfolio, agreeing to record the missing purchas
 });
 
 // 모자란 만큼을 살 계좌를 매수 창에서 고른다 (S08, AT-95).
-test("choose which account buys the missing shares", async ({ page, request }) => {
-  await signUpAndLogIn(page, request);
+test("choose which account buys the missing shares", async ({ page }) => {
+  await createUserAndLogIn(page);
   const menu = page.getByRole("navigation", { name: "주 메뉴" });
   await menu.getByRole("link", { name: "계좌", exact: true }).click();
   for (const name of ["첫째 계좌", "둘째 계좌"]) {

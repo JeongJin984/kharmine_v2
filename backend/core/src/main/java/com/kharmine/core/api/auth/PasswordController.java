@@ -15,17 +15,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 비밀번호 재설정·변경 (REST_API 2.1). */
+/** 일회용 링크로 비밀번호 정하기와 비밀번호 변경 (REST_API 2.1). 링크는 운영자가 어드민에서 낸다(ADR 0036). */
 @RestController
 @RequestMapping("/api/v1")
 class PasswordController {
-
-    record ResetRequest(String email) {
-        @Override
-        public String toString() {
-            return "ResetRequest[redacted]";
-        }
-    }
 
     record ResetConfirmation(String token, String newPassword) {
         @Override
@@ -49,15 +42,7 @@ class PasswordController {
         this.accounts = accounts;
     }
 
-    /** 계정이 있든 없든 같은 응답. */
-    @PostMapping("/password-reset-requests")
-    ResponseEntity<ApiResponse<ApiResponses.Empty>> request(
-            @RequestBody ResetRequest body, HttpServletRequest request) {
-        resets.request(body.email());
-        return ResponseEntity.accepted().body(ApiResponses.empty(request));
-    }
-
-    /** 성공하면 그 사용자의 세션이 모두 끊긴다. */
+    /** 새 계정의 첫 비밀번호와 잊어버린 비밀번호가 같은 경로다. 성공하면 그 사용자의 세션이 모두 끊긴다. */
     @PostMapping("/password-resets")
     ResponseEntity<ApiResponse<ApiResponses.Empty>> reset(
             @RequestBody ResetConfirmation body, HttpServletRequest request) {

@@ -90,9 +90,8 @@ class AiAccessKeyIT extends ApiIntegrationTest {
         assertThat(keys.authenticate(key)).isPresent();
 
         ApiClient anonymous = browser();
-        anonymous.post("/password-reset-requests", Map.of("email", email));
         assertThat(anonymous.post("/password-resets",
-                        Map.of("token", mailbox.resetToken(email), "newPassword", "another passphrase 9999")).status())
+                        Map.of("token", passwordLink(email), "newPassword", "another passphrase 9999")).status())
                 .isLessThan(300);
         assertThat(keys.authenticate(key)).isEmpty();
 

@@ -1,0 +1,37 @@
+# deploy.yaml 위에 겹친다: MySQL을 같은 서버의 Compose 안에 띄운다. 배포 스크립트가 env 파일에 MYSQL_BUNDLED=true가 있으면 겹친다.
+# 이때 DB_URL의 호스트는 mysql 이다. 포트는 호스트에 열지 않는다(Compose 망 안에서만 보인다).
+# 데이터는 mysql-data 볼륨에 있고 down 으로는 지워지지 않는다. 백업은 따로 해야 한다(볼륨은 백업이 아니다).
+# 계정은 처음 만들어질 때만 env 파일의 값으로 생긴다. 나중에 env 파일의 비밀번호만 바꾸면 접속이 안 된다.
+services:
+  mysql:
+    image: mysql:9.7.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?}
+      MYSQL_DATABASE: kharmine
+      # 마이그레이션 계정과 런타임 계정을 나눈다. 런타임 계정은 init 스크립트가 만들고 권한은 migrate가 준다.
+      MYSQL_USER: ${DB_MIGRATION_USERNAME:?}
+      MYSQL_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      KHARMINE_RUNTIME_USER: ${DB_USERNAME:?}
+      KHARMINE_RUNTIME_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # 초기화 중인 임시 서버는 TCP를 열지 않으므로, TCP 응답이 곧 준비 완료다.
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping --protocol=tcp -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  migrate:
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql-data:

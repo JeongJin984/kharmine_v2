@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { signUpAndLogIn } from "./helpers";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, createUserAndLogIn } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 // 보유 입력 → 라벨 공개 켜기 → 종목 글 → 다른 사용자가 라벨·댓글·신고·차단 (S11~S13, 모의 시세).
-test("write an instrument post with self-declared labels; another member comments, reports and blocks", async ({ page, request, browser }) => {
+test("write an instrument post with self-declared labels; another member comments, reports and blocks", async ({ page, browser }) => {
   test.setTimeout(120_000);
-  const authorNickname = await signUpAndLogIn(page, request);
+  const authorNickname = await createUserAndLogIn(page);
 
   // 작성자: X를 전체 자산의 절반(5,000,000 / 10,000,000) 보유.
   await page.getByRole("link", { name: "계좌", exact: true }).click();
@@ -64,7 +67,7 @@ test("write an instrument post with self-declared labels; another member comment
   // 다른 회원: 목록에서 라벨을 보고, 댓글을 쓰고, 신고하고, 차단한다.
   const context = await browser.newContext();
   const reader = await context.newPage();
-  await signUpAndLogIn(reader, context.request);
+  await createUserAndLogIn(reader);
   await reader.getByRole("link", { name: "커뮤니티", exact: true }).click();
   // 태그 일부만 적으면 자동 완성되고, 고르면 바로 걸러진다.
   await reader.getByRole("combobox", { name: "태그 검색" }).fill(tag.slice(0, -2));

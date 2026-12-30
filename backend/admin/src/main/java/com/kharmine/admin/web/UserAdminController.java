@@ -9,11 +9,13 @@ import com.kharmine.common.application.admin.AdminDirectory;
 import com.kharmine.common.application.community.CommunityModerationService;
 import com.kharmine.common.application.iam.IamAdminService;
 import com.kharmine.common.application.identity.MfaStore;
+import com.kharmine.common.application.identity.PasswordLinks;
 import com.kharmine.common.domain.identity.AccountStatus;
 import com.kharmine.common.security.AuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +25,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
- * 사용자 목록·상세와 정지·해제·커뮤니티 제한 (admin WEB 2.3, SPEC A3). 금융정보는 보여 주지 않는다.
+ * 사용자 목록·상세, 계정 만들기·비밀번호 설정 링크, 정지·해제·커뮤니티 제한 (admin WEB 2.3, SPEC A3).
+ * 금융정보는 보여 주지 않는다.
  * 그룹 변경은 그룹 화면에서 한다(여기서는 링크만).
  */
 @Controller
@@ -34,15 +37,17 @@ class UserAdminController {
     private final CommunityModerationService moderation;
     private final MfaStore mfa;
     private final AdminForms forms;
+    private final String publicOrigin;
 
     UserAdminController(
             AdminDirectory directory, IamAdminService iamAdmin, CommunityModerationService moderation, MfaStore mfa,
-            AdminForms forms) {
+            AdminForms forms, @Value("${APP_PUBLIC_ORIGIN:http://localhost:8088}") String publicOrigin) {
         this.directory = directory;
         this.iamAdmin = iamAdmin;
         this.moderation = moderation;
         this.mfa = mfa;
         this.forms = forms;
+        this.publicOrigin = publicOrigin;
     }
 
     @GetMapping("/admin/users")
@@ -58,6 +63,54 @@ class UserAdminController {
         model.addAttribute("group", group == null ? "" : group);
         model.addAttribute("statuses", AccountStatus.values());
         return "admin/users";
+    }
+
+    @GetMapping("/admin/users/new")
+    String newUser() {
+        return "admin/user-new";
+    }
+
+    /**
+     * 계정을 만들고 비밀번호 설정 링크를 한 번 보여 준다 (ADR 0036). 링크는 이 응답에만 있다.
+     * 리다이렉트하면 세션(DB)에 평문으로 남으므로 바로 그린다. 운영자가 사용자에게 직접 전달한다.
+     */
+    @PostMapping("/admin/users")
+    String createUser(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(required = false) String email,
+            @RequestParam(required = false) String nickname,
+            @RequestParam(required = false) String reason,
+            @RequestParam(name = AdminForms.TOKEN_FIELD, required = false) String token,
+            HttpServletRequest request,
+            RedirectAttributes flash,
+            Model model) {
+        return forms.submitShowingOnce(user, request, token, Submission.reauthenticated("/admin/users/new", ""), flash,
+                () -> iamAdmin.createUser(user.userId(), email, nickname, reason, AdminForms.requestId(request)),
+                invited -> showLink(model, invited.userId(), invited.token(), true));
+    }
+
+    /** 비밀번호 설정 링크를 새로 낸다. 비밀번호를 잊은 사용자도 이 경로다. 앞서 낸 링크는 못 쓰게 된다. */
+    @PostMapping("/admin/users/{userId}/password-link")
+    String issuePasswordLink(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable String userId,
+            @RequestParam(required = false) String reason,
+            @RequestParam(name = AdminForms.TOKEN_FIELD, required = false) String token,
+            HttpServletRequest request,
+            RedirectAttributes flash,
+            Model model) {
+        UUID id = AdminIds.parse(userId);
+        return forms.submitShowingOnce(user, request, token, Submission.reauthenticated("/admin/users/" + id, ""),
+                flash,
+                () -> iamAdmin.issuePasswordLink(user.userId(), id, reason, AdminForms.requestId(request)),
+                linkToken -> showLink(model, id, linkToken, false));
+    }
+
+    private String showLink(Model model, UUID userId, String linkToken, boolean created) {
+        model.addAttribute("passwordLink", PasswordLinks.of(publicOrigin, linkToken));
+        model.addAttribute("userId", userId);
+        model.addAttribute("created", created);
+        return "admin/password-link";
     }
 
     @GetMapping("/admin/users/{userId}")

@@ -21,14 +21,14 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M0-10 worker 골격: Spring Batch JDBC JobRepository, 자동 실행 끔, 공개 API 없음 | IMPLEMENTED | `backend/worker/**` | `BatchJdbcJobRepositoryIT`(BATCH_*에 행 기록, identifying 파라미터는 taskId만, 같은 taskId 재실행 거부) | 큐 claim·스케줄러·실제 Job 없음(M2). 테스트의 Job은 테스트 전용 |
 | M0-11 admin 골격(별도 프로세스, common에만 의존) | IMPLEMENTED | `backend/admin/**` | `AdminBoundaryIT` | 화면·로그인 없음(M1·M5). core와 세션 설정 일치 검사(불일치 시 시작 실패)는 M1. ADR 0006 |
 | M0-12 web 골격(React 19, Router, TanStack Query, API 클라이언트) | IMPLEMENTED | `frontend/src/**` | `client.test.ts`(4), `App.test.tsx`(2) | 화면은 시작 페이지·404뿐. Playwright E2E는 M1부터 |
-| M0-13 Compose(mysql, migrate, api, admin, worker, web, mailpit, objectstore), 포트 localhost 바인딩, DB 계정 분리 | IMPLEMENTED | `compose.yaml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker/mysql/init/` | `./scripts/verify.sh --compose`(9개 항목), 런타임 계정 DDL 거부 수동 확인 | mailpit·objectstore는 떠 있기만 하고 아직 쓰는 코드가 없다(M1 메일, M3 리포트) |
-| M0-14 스크립트 | IMPLEMENTED | `scripts/dev-init.sh`, `verify.sh`, `reset-dev-data.sh`, `bootstrap-dev-user.sh` | dev-init 2회 실행(두 번째는 .env 유지) 수동 확인, verify 전체 실행 | `bootstrap-dev-user.sh`는 M1에서 구현(대화형 부분은 `미실행`). `reset-dev-data.sh`는 실행해 보지 않았다(`미실행`: 데이터 삭제 스크립트) |
+| M0-13 Compose(mysql, migrate, api, admin, worker, mcp, web, objectstore), 포트 localhost 바인딩, DB 계정 분리 | IMPLEMENTED | `compose.yaml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker/mysql/init/` | `./scripts/dev/verify.sh --compose`(9개 항목), 런타임 계정 DDL 거부 수동 확인 | mailpit·objectstore는 떠 있기만 하고 아직 쓰는 코드가 없다(M1 메일, M3 리포트) |
+| M0-14 스크립트 | IMPLEMENTED | `scripts/dev/dev-init.sh`, `verify.sh`, `reset-dev-data.sh`, `bootstrap-dev-user.sh` | dev-init 2회 실행(두 번째는 .env 유지) 수동 확인, verify 전체 실행 | `bootstrap-dev-user.sh`는 M1에서 구현(대화형 부분은 `미실행`). `reset-dev-data.sh`는 실행해 보지 않았다(`미실행`: 데이터 삭제 스크립트) |
 | M0-15 시세 어댑터 인터페이스(ARCH 11장) | IMPLEMENTED_MOCK | `common/.../domain/marketdata/*`, `integrations/marketdata/mock/MockMarketDataAdapter.java` | `MarketDataAcceptanceIT` | 실제 제공자(LS_SEC)는 M7 |
 | M0-16 로컬 S3 호환 서버 선정 | IMPLEMENTED | `compose.yaml`(objectstore), ADR 0002 | curl SigV4 수동 확인(조건부 쓰기 412, 체크섬 400, 버전 관리) | AWS SDK for Java로는 `미실행`(M3) |
-| 리포트 본문용 실제 S3 버킷(dev, DB 6.1) | IN_PROGRESS | `scripts/aws/create-report-bucket.sh` → `kharmine-reports-dev-167684846858`(ap-northeast-2) | 2026-12-22 AWS CLI 수동 확인: 버전 관리 Enabled, 퍼블릭 차단 4개 true, 조건부 쓰기 재PUT `PreconditionFailed`, http 403, 익명 403 | 암호화는 SSE-S3(최소 기준). SSE-KMS 키, api·worker용 IAM 역할(ARCH 5.1 권한 최소화)은 아직 없음. 루트 자격 증명으로 만들었음. 앱 코드는 M3 |
-| 로컬 데모 데이터 자동 적재(seed) | IMPLEMENTED | `backend/core/.../seed/*`, `application-seed.yml`, `compose.yaml`(seed 서비스: migrate → seed → api·admin·worker), `scripts/verify.sh` | `SeedRunnerTest`, `SeedProfileIT`, `NoSeedOutsideProfileIT`, 빈 스택에서 README 순서대로 실행(2026-12-22) | – |
+| 리포트 본문용 실제 S3 버킷(dev, DB 6.1) | IN_PROGRESS | `scripts/ops/aws/create-report-bucket.sh` → `kharmine-reports-dev-167684846858`(ap-northeast-2) | 2026-12-22 AWS CLI 수동 확인: 버전 관리 Enabled, 퍼블릭 차단 4개 true, 조건부 쓰기 재PUT `PreconditionFailed`, http 403, 익명 403 | 암호화는 SSE-S3(최소 기준). SSE-KMS 키, api·worker용 IAM 역할(ARCH 5.1 권한 최소화)은 아직 없음. 루트 자격 증명으로 만들었음. 앱 코드는 M3 |
+| 로컬 데모 데이터 자동 적재(seed) | IMPLEMENTED | `backend/core/.../seed/*`, `application-seed.yml`, `compose.yaml`(seed 서비스: migrate → seed → api·admin·worker), `scripts/dev/verify.sh` | `SeedRunnerTest`, `SeedProfileIT`, `NoSeedOutsideProfileIT`, 빈 스택에서 README 순서대로 실행(2026-12-22) | – |
 | M0-17 문서: ADR, 진행표, 의존성 근거, README | IMPLEMENTED | `docs/**`, `README.md` | – | M6에서 `openapi.yaml`·`query-plans.md`·`threat-model.md` 추가 |
-| CI(호스팅) | DEFERRED | – | – | CI 플랫폼 미정. `scripts/verify.sh`가 단일 진입점(ADR 0006) |
+| CI(호스팅) | DEFERRED | – | – | CI 플랫폼 미정. `scripts/dev/verify.sh`가 단일 진입점(ADR 0006) |
 
 ## M1 인증·소유권 (+어드민 IAM)
 
@@ -36,10 +36,10 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 
 | 요구사항 | 상태 | 구현 파일 | 테스트 | 제한·다음 작업 |
 |---|---|---|---|---|
-| AUTH-01 가입(이메일·비밀번호·닉네임) | IMPLEMENTED | `common/.../application/identity/RegistrationService.java`, `domain/identity/*`, `core/.../api/auth/RegistrationController.java`, Flyway V0005~V0007 | AT-01, `AuthRulesIT`(중복 이메일·닉네임·입력 검증), `IdentityRulesTest` | 이미 가입된 이메일의 응답 방식은 ADR 0007(확인 필요). 약관 동의는 스펙에 없어 넣지 않음 |
-| AUTH-02 이메일 확인(24시간, 일회용, 해시 저장) | IMPLEMENTED | `RegistrationService`, `integrations/mail/SmtpAccountMailer.java` | AT-01, AT-02, `AuthRulesIT`(만료·재발송·해시 저장), Playwright | 로컬은 Mailpit. 운영 SMTP 설정·발신 주소는 미정 |
+| AUTH-01 계정 만들기(관리자가 이메일·닉네임으로, 가입 화면 없음. ADR 0036) | IMPLEMENTED | `AccountProvisioningService`, `IamAdminService.createUser`, `UserAdminController` | `AuthAcceptanceIT`(AT-01), `AuthRulesIT`, `AdminAccountCreationIT`(AT-119) | 2026-12-30에 공개 가입을 없앴다 |
+| AUTH-02 첫 비밀번호는 일회용 링크로(24시간, 일회용, 해시 저장. ADR 0036) | IMPLEMENTED | `AccountProvisioningService`, `PasswordResetService`, `PasswordController.java` | `AuthAcceptanceIT`(AT-01·02·09), `AuthRulesIT` | 이메일 확인과 메일 발송은 없앴다. 이메일은 로그인 ID일 뿐이다 |
 | AUTH-03 서버 세션 로그인·로그아웃, 세션 회전, CSRF | IMPLEMENTED | `AuthenticationService`, `common/.../security/SessionLogin.java`, `core/.../api/auth/SessionController.java`, `CsrfController.java`, `core/.../security/SecurityConfiguration.java` | AT-02, AT-03, AT-04, `AuthRulesIT`(요청 제한·절대 만료) | 요청 제한은 프로세스 메모리(ARCH D-01). 재시작하면 초기화된다 |
-| AUTH-04 비밀번호 재설정(30분, 일회용, 전 세션 폐기) | IMPLEMENTED | `PasswordResetService`, `PasswordController.java` | AT-09(재사용·만료), Playwright | – |
+| AUTH-04 잊은 비밀번호는 관리자가 새 링크 발급(24시간, 일회용, 전 세션 폐기. ADR 0036) | IMPLEMENTED | `PasswordResetService`, `IamAdminService.issuePasswordLink`, `PasswordController.java` | `AuthAcceptanceIT`(AT-09), `AdminAccountCreationIT`(AT-120) | 스스로 되찾을 수 없다. 관리자가 필요하다 |
 | AUTH-05 본인 세션 조회·개별 종료·다른 세션 전체 종료 | IMPLEMENTED | `SessionService`, `persistence/identity/JdbcSessionStore.java`, `MeController.java`, Flyway V0008 | AT-05, `AuthRulesIT`(세션 목록·종료) | 끊긴 `user_session_activity` 정리는 HOUSEKEEPING(M2) |
 | AUTH-06 정지 계정은 다음 요청부터 거부(매 요청 상태 확인) | IMPLEMENTED | `common/.../security/AccountStateFilter.java`, `AccountService.currentAccount` | AT-10(api·admin), `AuthRulesIT`(세션이 살아 있어도 거부) | "새 배치·결과 발행 차단" 부분은 배치가 생기는 M2 |
 | AUTH-07 탈퇴 요청 | IMPLEMENTED | `WithdrawalService.java`, `JdbcWithdrawalStore.java`, `features/settings/AccountSettingsPage.tsx`, ADR 0015 | AT-60(`WithdrawalAcceptanceIT`), Playwright `settings.spec.ts` | 접수 뒤 취소할 수 없다. 백업에 남은 데이터의 처리 방법은 미정(GATE-08·10) |
@@ -53,7 +53,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | 감사 로그(추가만) | IMPLEMENTED | `application/iam/AuditLog.java`, `persistence/iam/JdbcAuditLogStore.java`, `persistence/RuntimeGrantsCallback.java`, Flyway V0016 | `RuntimeGrantsIT`(런타임 계정 UPDATE·DELETE 거부), `IamAcceptanceIT`(내용·비밀값 없음) | 조회 화면은 M5. `trace_id`는 아직 채우지 않는다 |
 | Admin 로그인·로그아웃·재인증, 화면별 권한 규칙 | IMPLEMENTED | `backend/admin/**` | AT-52, AT-07, AT-10, `AdminAcceptanceIT`(10) | 운영 화면(M5)이 없어 권한이 있으면 404, 없으면 403. 일회용 제출 토큰·version 숨김 필드는 폼이 생기는 M5 |
 | AT-06 ADMIN의 타인 금융 API 거부 | IMPLEMENTED | 권한 레지스트리, 소유자 조건 쿼리(`JdbcLedgerStore`) | `IamAcceptanceIT`, `LedgerAcceptanceIT`(관리자가 남의 계좌·거래 요청 → 404) | – |
-| 최초 관리자(로컬) | IMPLEMENTED | `core/.../seed/BootstrapAdminConfiguration.java`, `scripts/bootstrap-dev-user.sh`, `core/.../seed/LocalAdminSeeder.java`(`.env`의 `BOOTSTRAP_ADMIN_*`, ADR 0009) | `SeedProfileIT`(`.env` 값으로 생성·기존 비밀번호 유지·일부만 설정 시 실패·짧은 비밀번호 거부), Compose에서 수동 확인(생성 종료 코드 0, `APP_ENV=prod` 종료 코드 1, 출력에 이메일·비밀번호 없음) | 스크립트의 대화형 입력 부분은 `미실행`(터미널 필요). 운영의 최초 관리자 절차는 Runbook(M5) |
+| 최초 관리자(로컬) | IMPLEMENTED | `core/.../seed/BootstrapAdminConfiguration.java`, `scripts/dev/bootstrap-dev-user.sh`, `core/.../seed/LocalAdminSeeder.java`(`.env`의 `BOOTSTRAP_ADMIN_*`, ADR 0009) | `SeedProfileIT`(`.env` 값으로 생성·기존 비밀번호 유지·일부만 설정 시 실패·짧은 비밀번호 거부), Compose에서 수동 확인(생성 종료 코드 0, `APP_ENV=prod` 종료 코드 1, 출력에 이메일·비밀번호 없음) | 스크립트의 대화형 입력 부분은 `미실행`(터미널 필요). 운영의 최초 관리자 절차는 Runbook(M5) |
 | 로컬 데모 사용자 A·B | IMPLEMENTED | `core/.../seed/DemoUsersSeeder.java`, `compose.yaml`(seed) | `SeedProfileIT`(2회 실행해도 2명, 기본 비밀번호 없음), Compose 로그인 확인 | 빈 계정이다(ADR 0019) |
 | 프런트 S01 인증 4종, 로그인 후 틀, S13 설정 | IMPLEMENTED | `frontend/src/features/auth/**`, `features/settings/**`, `app/AppLayout.tsx` | Vitest, Playwright `auth`·`settings` | – |
 | Playwright E2E | IMPLEMENTED | `frontend/e2e/*.spec.ts` | 7건: 인증 2, 원장, 포트폴리오, 커뮤니티, 설정, 어드민 | – |
@@ -167,11 +167,11 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 |---|---|---|---|---|
 | 필수 AT 전체(01~80, 어드민 포함) | IMPLEMENTED_MOCK | – | AT마다 이름이 붙은 테스트가 있다. 결과는 `docs/test-results.md` | 시세는 모의 값이다 |
 | AT-57 운영 시작 차단 | IMPLEMENTED | `application/ops/ProductionReadinessGuard.java` | `ProductionReadinessGuardTest`, 컨테이너를 `APP_ENV=prod`로 실행해 거부 확인 | MFA가 꺼져 있으면 prod로 뜨지 않는다 |
-| AT-59 누출 스캔 | IMPLEMENTED | `core/.../LeakScanIT.java`, `scripts/scan.sh` | `LeakScanIT`, git 이력 검사 0건 | – |
+| AT-59 누출 스캔 | IMPLEMENTED | `core/.../LeakScanIT.java`, `scripts/dev/scan.sh` | `LeakScanIT`, git 이력 검사 0건 | – |
 | 매일 정리 작업(HOUSEKEEPING) | IMPLEMENTED | `HousekeepingService.java`, Flyway V0075·V0076 | `WorkerMaintenanceIT` | – |
-| 의존성·비밀값 검사 | IMPLEMENTED | `scripts/scan.sh`, `scripts/verify.sh` | 0건, 나쁜 입력을 잡는지 대조 확인 | OS 이미지에 수정본 없는 취약점이 남아 있다(`docs/dependencies.md`). 라이선스 검토는 안 함(GATE-12) |
+| 의존성·비밀값 검사 | IMPLEMENTED | `scripts/dev/scan.sh`, `scripts/dev/verify.sh` | 0건, 나쁜 입력을 잡는지 대조 확인 | OS 이미지에 수정본 없는 취약점이 남아 있다(`docs/dependencies.md`). 라이선스 검토는 안 함(GATE-12) |
 | 쿼리 검토(DB 11장) | IMPLEMENTED | `docs/query-plans.md`, Flyway V0077·V0078 | 거래 100만 건에서 `EXPLAIN ANALYZE` | 거래 목록 정렬과 글 검색은 데이터가 늘면 느려진다 |
-| 성능 목표(ARCH 7장) | IMPLEMENTED_MOCK | `scripts/perf/**` | 동시 20명, 합계 4 vCPU. 결과는 `docs/test-results.md` | 로컬 컴퓨터의 컨테이너 기준이다. 운영 환경에서는 재지 않았다 |
+| 성능 목표(ARCH 7장) | IMPLEMENTED_MOCK | `scripts/dev/perf/**` | 동시 20명, 합계 4 vCPU. 결과는 `docs/test-results.md` | 로컬 컴퓨터의 컨테이너 기준이다. 운영 환경에서는 재지 않았다 |
 | 위협 모델 | IMPLEMENTED | `docs/threat-model.md` | – | 외부 침투 테스트는 하지 않았다 |
 | README만으로 재현 | IMPLEMENTED | `README.md` | 새로 clone한 폴더와 빈 볼륨에서 스택 기동과 E2E | 같은 컴퓨터라 Docker 이미지·빌드 캐시는 남아 있었다. 다른 컴퓨터에서는 미실행 |
 
@@ -227,7 +227,7 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M7 제공자 전환(모의 가격 내리기) | IMPLEMENTED | `ProviderActivation.java`, `JdbcMarketDataStore.activateProvider` | `ProviderActivationIT` | – |
 | M7 한도·부분 실패 처리 | IMPLEMENTED | `LsSecClient.java`, `PriceFetcher.java` | `LsSecMarketDataAdapterTest`, `PriceFetcherRetryTest` | 실제 한도 초과 응답은 미확인 |
 | M7 휴장 처리 | IN_PROGRESS | `AssetValuation.fxFreshness`, `pastFxRateDate`, ADR 0017-3·4 | `AssetValuationTest`, `MarketDataAcceptanceIT`, `MarketBar.test.tsx` | 실제 휴장일 응답은 아직 못 봤다(확인한 날이 거래일) |
-| M7 백업 복구 검증 | IN_PROGRESS | `scripts/backup/verify-restore.sh` | 데모 데이터로 통과 | 운영 크기·S3 본문·RPO/RTO(GATE-10) |
+| M7 백업 복구 검증 | IN_PROGRESS | `scripts/dev/backup/verify-restore.sh` | 데모 데이터로 통과 | 운영 크기·S3 본문·RPO/RTO(GATE-10) |
 | M7 관리자 MFA | IMPLEMENTED | `AdminMfaService.java`, `admin/security/AdminMfa*.java`, `AdminMfaController.java`, V0079·V0080, ADR 0018 | `AdminMfaIT`, `TotpTest`, `AesGcmMfaSecretCipherTest`, `QrCodeTest` | 운영 키를 둘 비밀 저장소 결정(GATE-09) |
 | M7 계좌 불러오기(LS증권) | IN_PROGRESS | `application/accountimport/*`, `LsSecAccountReader.java`, `core/api/accountimport/*`, `frontend/.../AccountImport.tsx`, ADR 0020 | `LsSecAccountReaderTest`(가짜 서버), `AccountImportIT`, `AccountImport.test.tsx`, `account-import.spec.ts` | 실제 계좌로는 아직 불러오지 않았다. localhost 전용(GATE-13) |
 | M7 마이너스 현금 거부 | IMPLEMENTED | `LedgerService.java`, `LedgerMath.java`, `TransactionForm.tsx`, ADR 0021 | `LedgerRulesIT`(AT-85), `TransactionForm.test.tsx` | – |
@@ -246,3 +246,5 @@ TODO 메서드·무조건 성공 API·가짜 CRUD·화면만 있는 기능은 `I
 | M8 AI 연결: 키, `mcp` 모듈, 설정 화면, 초안 표시 (CORE 11.1, INV-23, S24) | IMPLEMENTED | `AiAccessKeyService`, `AiAccessKeyController`, V0088, `backend/mcp/*`, `WeightedPurchase`, `AiSettingsPage.tsx`, `PlanEditorPage.tsx`, ADR 0031 | `AiAccessKeyIT`(AT-102·103), `McpServerIT`(AT-104~109), `WeightedPurchaseTest`, `AiSettingsPage.test.tsx`, `ai-connection.spec.ts`(AT-110) | localhost 전용. 키를 직접 넣을 수 없는 AI 앱(OAuth만 되는 앱)은 연결할 수 없다 |
 | M8 AI가 가상 자산만 조회·생성·수정·삭제, 실물 차단 (CORE 11.1, INV-23) | IMPLEMENTED | `VirtualScope`, `AccountTools`, `PortfolioTools`, `ReportTools`, V0089(`portfolio.held_real_assets`, `portfolio_report_draft.ai_written`), `ReportEditorPage.tsx`, ADR 0032 | `McpManagementIT`(AT-111~116), `McpServerIT`(AT-106), `UpgradeFromPreviousSchemaIT`(AT-113), `ai-connection.spec.ts`(AT-110) | V0089 전에 실물 계좌를 이미 지운 포트폴리오는 실물이었는지 알 수 없어 막지 못한다. |
 | 포트폴리오 삭제: 이름 재입력 확인 (PF-01, CORE 7·11.1, ADR 0033) | IMPLEMENTED | `PortfolioDeletionService`, `DELETE /portfolios/{id}`, `PortfolioDetailPage.tsx`, `PortfolioTools`(`delete_portfolio`) | `PortfolioAcceptanceIT`(AT-117), `McpManagementIT`(AT-112·118), `PortfolioScreens.test.tsx`, `portfolio-delete.spec.ts` | 되돌릴 수 없다. 스키마 변경 없음 |
+| 배포 파이프라인: 검증 → 이미지 → 배포, 스테이징(http)·TLS·MySQL·S3 자격 증명·최초 관리자 명령 (ARCH 3·5.1·6장, ADR 0034·0035·0037) | IN_PROGRESS | `docker/compose/*.yaml`, `scripts/ops/deploy.sh`·`deploy.bat`, `frontend/nginx.conf`(`TRUSTED_PROXY`), `FirstOperatorConfiguration`, `ProductionReadinessGuard`(`LIVE_MARKET_DATA_INTERNAL_ONLY`) | `ProductionReadinessGuardTest`(AT-57·122). 배포 흐름은 로컬 연습 스택에서 수동 확인(README 7장) | 미실행: 실제 서버 배포, `APP_ENV=prod` 기동, 실제 인증서 발급, 실제 S3, 실제 시세 키로 스테이징 기동, `--context` 원격 배포. 다음: 운영 DB 백업 스크립트, 출시 게이트 |
+| 계정은 관리자가 만들고 메일은 보내지 않는다: 가입·이메일 확인·재설정 메일 제거, 일회용 비밀번호 설정 링크 (AUTH-01·02·04, admin SPEC A3·A9, ADR 0036) | IMPLEMENTED | `AccountProvisioningService`, `PasswordResetService`, `IamAdminService`(`createUser`·`issuePasswordLink`), `UserAdminController`, `user-new.html`·`password-link.html`, `AdminForms.submitShowingOnce`, V0090, `PasswordResetPage.tsx`, `LoginPage.tsx` | `AuthAcceptanceIT`(AT-01·02·09), `AuthRulesIT`, `AdminAccountCreationIT`(AT-119~121), `App.test.tsx`, `e2e/auth.spec.ts` | 스스로 가입·비밀번호 되찾기 불가(관리자 필요). 이메일은 확인하지 않는다. 약관 동의 받을 자리가 없어졌다(공개 서비스 전에 정할 것) |

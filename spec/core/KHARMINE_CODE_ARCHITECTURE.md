@@ -22,7 +22,7 @@
 | Markdown | 원시 HTML 끈 렌더러 + 허용 목록 정화 |
 | 테스트 | JUnit, Spring 통합, Testcontainers MySQL(운영과 같은 버전, H2 금지), Vitest, Testing Library, Playwright |
 | API 계약 | OpenAPI 3.x + 계약 테스트 |
-| 로컬 | Docker Compose: mysql, migrate(core 이미지를 `migrate` 프로필로 실행해 Flyway만 적용하고 종료), api(core 앱), admin(admin 앱), worker(worker 앱), web, mailpit, objectstore(S3 호환) |
+| 로컬 | Docker Compose: mysql, migrate(core 이미지를 `migrate` 프로필로 실행해 Flyway만 적용하고 종료), api(core 앱), admin(admin 앱), worker(worker 앱), web, objectstore(S3 호환). 메일 서버는 없다(앱이 메일을 보내지 않는다, ADR 0036) |
 
 - 부트스트랩 시 호환 정식 패치 버전으로 **구체 고정**. `latest`·`+`·SNAPSHOT·느슨한 태그 금지. 근거는 `docs/dependencies.md`.
 - Spring Security·Spring Batch 버전을 Boot BOM과 무관하게 교차 지정하지 않는다. Spring Boot 4.x 요구사항, Node 릴리스, MySQL 지원 상태는 공식 문서로 확인. Flyway·Spring Boot 관리 버전이 MySQL 9.7을 지원하는지 부트스트랩 때 확인하고, 안 되면 MySQL 8.4 LTS로 내리고 ADR에 남긴다.
@@ -71,7 +71,7 @@ AI 앱
 ### 5.1 리포트 본문 저장소 (S3)
 
 - 규칙(버킷·키·발행 순서·읽기·삭제·백업)은 DB 문서 6.1. 코드는 common `application` 패키지의 `ReportBodyStore` 인터페이스(`put(key, bytes, sha256)`, `get(key)`, `delete(key)`) 뒤에 두고, S3 구현은 `integrations` 패키지에 둔다. `domain`은 S3를 모른다.
-- **구현:** AWS SDK for Java 2.x `S3Client`. 업로드는 `PutObject` + `If-None-Match: *`(조건부 쓰기), `ChecksumAlgorithm.SHA256`. 운영은 IAM 역할 자격 증명(정적 키 금지). 로컬은 `REPORT_STORAGE_ENDPOINT` + path-style 접근.
+- **구현:** AWS SDK for Java 2.x `S3Client`. 업로드는 `PutObject` + `If-None-Match: *`(조건부 쓰기), `ChecksumAlgorithm.SHA256`. 운영은 IAM 역할 자격 증명이 기본이다. AWS 밖의 서버에서는 IAM 역할을 쓸 수 없으므로 그 버킷의 `reports/v1/*` 권한만 가진 전용 IAM 사용자의 키를 **파일로만** 준다(환경변수 금지, 운영에서 `AWS_SECRET_ACCESS_KEY`가 있으면 시작 실패. ADR 0035, jay 2026-12-29). 로컬은 `REPORT_STORAGE_ENDPOINT` + path-style 접근.
 - **권한 최소화:** api 역할은 `reports/v1/*`에 `PutObject`·`GetObject`만, worker(REPORT_STORAGE_GC) 역할만 `DeleteObject`·`DeleteObjectVersion`·`ListBucketVersions`(prefix 제한). 버킷 정책으로 TLS 강제·퍼블릭 차단.
 - **타임아웃·재시도:** 연결 2초·요청 5초, SDK 기본 재시도(최대 3회). 발행 API 요청 안에서 업로드하는 것은 허용(사용자 데이터 저장이며 외부 시세 호출이 아니라 D-14와 무관). 실패는 503으로 돌려주고 멱등키로 재시도.
 - **캐시:** 발행본은 불변이라 api 메모리 LRU 캐시(키 = object_key, 상한 64 MB) 허용. 소유권 확인 뒤에만 캐시를 읽는다.
@@ -84,7 +84,8 @@ AI 앱
 ```text
 kharmine/
 ├── README.md, .env.example, .gitignore, compose.yaml
-├── scripts/      dev-init.sh, bootstrap-dev-user.sh, verify.sh, reset-dev-data.sh
+├── scripts/      dev/(개발: dev-init.sh, run.sh, build.sh, verify.sh, scan.sh, bootstrap-dev-user.sh, reset-dev-data.sh, live-contract.sh, perf/, backup/) · ops/(운영: deploy.sh·deploy.bat = 검증 → 이미지 → 배포(ADR 0034), aws/)
+├── docker/       mysql/init/, compose/{ci,build,deploy,deploy.market-data,deploy.mysql,deploy.report-storage,deploy.tls,infra}.yaml (배포 파이프라인 단계별 compose 파일, ADR 0034)
 ├── backend/      (Gradle KTS, 모듈 5개: 서비스별로 묶음, jay 2026-12-21, 2026-12-29)
 │   ├── common/   라이브러리. 도메인 규칙·계산(domain), JPA 엔티티·저장소·Flyway 마이그레이션(persistence), 시세 어댑터·S3(integrations), 유스케이스(application)
 │   ├── core/     실행 앱(api 프로세스). 사용자 REST API `/api/v1/**`
@@ -98,8 +99,8 @@ kharmine/
 ```
 
 - **모듈 규칙:** 모듈은 서비스(실행 단위) 기준으로 최소한만 둔다. 의존 방향은 `core → common`, `admin → common`, `worker → common`, `mcp → common`뿐이다. core·admin·worker·mcp끼리 서로 의존하지 않는다(core는 admin 없이 빌드·테스트·동작). 세션 인증 주체 등 프로세스 간에 공유하는 직렬화 클래스는 common에 둔다. 계층 경계는 모듈 대신 common 안의 패키지로 나눈다: `domain`(순수 규칙·계산, Spring·JPA·외부 DTO 모름) ← `application`(유스케이스·트랜잭션) ← `persistence`·`integrations`(어댑터). 이 의존 방향은 ArchUnit 테스트로 강제하고 CI에서 실패시킨다. 시세 제공자·S3 코드는 `integrations` 패키지에만 둔다. api(core)·worker는 같은 유스케이스를 쓰고, core가 worker 클래스를 직접 실행하지 않는다. 큐 요청과 업무 변경은 원자적. 프런트는 서버 계산값만 표시(초안 입력 검증 제외). Controller에 계산·원장 합산 금지.
-- **로컬 실행:** `./scripts/dev-init.sh` → `docker compose --profile dev up --build` → `./scripts/bootstrap-dev-user.sh` → `./scripts/verify.sh`. dev-init은 기존 .env 덮어쓰기 금지. bootstrap은 대화형 입력(명령줄 인수·로그에 비밀번호 금지), 고정 admin/admin 금지. 외부 키 없이 P0 전체 동작. DB·Mailpit 포트는 localhost 바인딩. reset은 local + 재확인, 운영 불가.
-- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_PROVIDER=MOCK|LS_SEC, MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키의 위치, `file:` 경로. 로컬은 `.env`의 LS_SEC_APP_KEY·LS_SEC_APP_SECRET을 Compose secret 파일로 worker에만 연결), LS_SEC_OVERSEAS_ENABLED=true, ACCOUNT_IMPORT_ENABLED(계좌 불러오기, core만. 코드 기본 false, 로컬 Compose는 true. 운영·공개 주소에서 true면 시작 실패), REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), MAIL_HOST/PORT, SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
+- **로컬 실행:** `./scripts/dev/dev-init.sh` → `docker compose --profile dev up --build` → `./scripts/dev/bootstrap-dev-user.sh` → `./scripts/dev/verify.sh`. dev-init은 기존 .env 덮어쓰기 금지. bootstrap은 대화형 입력(명령줄 인수·로그에 비밀번호 금지), 고정 admin/admin 금지. 외부 키 없이 P0 전체 동작. DB 포트는 localhost 바인딩. reset은 local + 재확인, 운영 불가.
+- **환경변수:** APP_ENV, APP_PUBLIC_ORIGIN, DB_URL(`jdbc:mysql://…`)/USERNAME/PASSWORD, MARKET_DATA_PROVIDER=MOCK|LS_SEC, LIVE_MARKET_DATA_INTERNAL_ONLY(기본 false. 운영이 아닌 환경을 localhost가 아닌 주소로 띄우면서 LS_SEC를 쓰려면 true여야 한다. 그 서버의 모든 계정이 운영자 본인이나 내부 테스트 참여자라는 운영자의 선언이다. 없으면 시작 실패, ADR 0037), MARKET_DATA_APP_KEY_REF·MARKET_DATA_APP_SECRET_REF(운영자 시세 키의 위치, `file:` 경로. 로컬은 `.env`의 LS_SEC_APP_KEY·LS_SEC_APP_SECRET을 Compose secret 파일로 worker에만 연결), LS_SEC_OVERSEAS_ENABLED=true, ACCOUNT_IMPORT_ENABLED(계좌 불러오기, core만. 코드 기본 false, 로컬 Compose는 true. 운영·공개 주소에서 true면 시작 실패), REPORT_STORAGE_BUCKET, REPORT_STORAGE_REGION, REPORT_STORAGE_ENDPOINT(local/test 전용, 운영에서 설정 시 시작 실패), REPORT_STORAGE_KMS_KEY_ID, BATCH_SCHEDULER_ENABLED, BATCH_TIMEZONE=Asia/Seoul, PRICE_SYNC_LOCAL_TIME=23:59:00, PRICE_CACHE_TTL_SECONDS=60·PRICE_REFRESH_BUTTON_COOLDOWN_SECONDS=30(초기값만, 이후 기준은 DB `market_data_setting`), SESSION_IDLE_TIMEOUT, SESSION_ABSOLUTE_TIMEOUT, BADGE_FRESHNESS_HOURS, RETENTION_POLICY_VERSION, PRODUCTION_READINESS_APPROVED. 운영에서 MOCK 시세·개발 키·보안 쿠키 해제·게이트 미승인이면 시작 실패. local/test/prod 분리.
 - **CI:** 포맷·정적 검사 → 프런트 타입 → 도메인 단위 → MySQL 통합 → API 계약 → 프런트 컴포넌트 → 모의 E2E → 빌드 → 의존성·비밀값 검사. 불변조건 테스트 실패 시 빌드 실패. 실제 시세 제공자 네트워크는 CI 의존성 아님.
 - 테스트 수준·대상은 `KHARMINE_TEST.md` 6장.
 - CI에서 테스트를 실행하지 못했으면 `미실행`과 이유를 기록하고 통과로 쓰지 않는다. live sandbox 계약 테스트는 별도 승인 환경.
@@ -153,7 +154,7 @@ kharmine/
 | M | 작업 | 완료 기준 |
 |---|---|---|
 | M0 저장소 | 구조(backend 모듈 + ArchUnit 의존 규칙)·버전 고정·Compose·Flyway·core/worker/web 골격·ADR·진행표·Decimal/시간/오류/인증 경계 | 빈 DB 마이그레이션, 전 서비스 기동, 단위·통합 테스트 각 1개+ 통과, 외부 키 불필요 |
-| M1 인증·소유권 | 가입·확인·로그인·세션·CSRF, 매 요청 상태 확인, 소유권 공통 정책 (권한 모델은 어드민 A1과 함께) | AT-01~05, 09. 가짜 JWT·프런트 전용 검사 없음, 기본 비밀번호 커밋 없음 |
+| M1 인증·소유권 | 관리자 계정 생성·일회용 비밀번호 설정 링크·로그인·세션·CSRF, 매 요청 상태 확인, 소유권 공통 정책 (권한 모델은 어드민 A1과 함께) | AT-01~05, 09. 가짜 JWT·프런트 전용 검사 없음, 기본 비밀번호 커밋 없음 |
 | M2 원장·시세 | 기록용 계좌·종목 카탈로그·거래 원장·보유 캐시, 정정 리비전, MockMarketDataAdapter, 큐·lease·Batch, 23:59 PRICE_SYNC·INSTRUMENT_SYNC, 장애 시나리오 | 입력한 데이터 UI 조회, AT-11~14, 30~43, 54~56, 63~67. 가격 실패≠0원, 보유=원장 합계 |
 | M3 포트폴리오 | 전량·일부 배정·이동·보관, 초안·불변 버전, 투자 논리 리포트·추가 리포트(편집·미리보기·전용 뷰어·태그·목록 페이지네이션, 본문 S3), 안전 Markdown·점검, 현재·과거 평가, 품질 표시 | AT-15~29, 45, 58, 68~80 + 속성 테스트, fixture 45/25/20/10 · +5/−5/0/0 |
 | M4 커뮤니티 | 글·댓글·신고·차단·숨김, 가명 DTO, 동의·라벨(본인 입력 기준), 만료·철회 억제 | AT-25, 46~51, 금융정보 누출 없음 |
@@ -169,6 +170,8 @@ kharmine/
 ## 10. 보안 구현
 
 - **비밀번호:** Argon2id(64 MiB, 반복 3, 병렬 1). 한 번에 64 MiB를 쓰므로 프로세스당 동시 계산은 2개로 묶고, 5초 안에 차례가 오지 않으면 429 `RATE_LIMITED`. 계산은 DB 트랜잭션 밖에서 한다.
+- **계정 생성·비밀번호 설정 링크(ADR 0036):** 공개 가입 엔드포인트와 메일 발송 코드는 없다. 관리자 앱이 계정을 만들 때 `PENDING_VERIFICATION` 상태로 넣고, 비밀번호 해시에는 아무도 모르는 무작위 값의 해시를 넣는다. 링크는 `<APP_PUBLIC_ORIGIN>/password-reset#token=…`이고 토큰은 URL 조각(#) 뒤에 둬 접근 로그·프록시 로그에 남지 않게 한다. 토큰은 해시만 저장하고 24시간·일회용이며, 새로 발급하면 그 사용자의 안 쓴 토큰을 모두 못 쓰게 한다. 링크를 보여 주는 관리자 화면은 리다이렉트하지 않고 POST 응답에서 바로 그린다(flash에 넣으면 세션 테이블에 평문으로 남는다). `POST /password-resets`가 비밀번호를 바꾸고, 새 계정이면 `ACTIVE`로 바꾸고, 그 사용자의 세션과 AI 연결 키를 지운다.
+- **최초 관리자:** 가입이 없으므로 일회성 명령으로 만든다. 로컬은 `.env`의 `BOOTSTRAP_ADMIN_*`(seed) 또는 `./scripts/dev/bootstrap-dev-user.sh`, 배포된 스택은 `./scripts/ops/deploy.sh bootstrap-admin`(이메일·닉네임을 묻고 일회용 비밀번호 설정 링크를 출력한다). `iam:manage`를 가진 사용자가 한 명도 없을 때만 동작한다.
 - **세션 쿠키:** `HttpOnly`, 운영 `Secure`, `SameSite=Lax`, `Path=/`. 로그인 시 세션 ID 회전. 세션은 Spring Session JDBC.
 - **브라우저 저장:** `localStorage`에 토큰 저장 금지. 금융·세션·개인화 커뮤니티 응답 `Cache-Control: no-store`.
 - **CSRF 유지**(SPA라고 끄지 않음). `GET /api/v1/csrf-token`으로 토큰·헤더명 발급, 로그인·로그아웃 후 재요청.

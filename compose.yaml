@@ -1,19 +1,15 @@
-# 로컬 개발용. 외부 키 없이 전부 뜬다. 실행: ./scripts/dev-init.sh 후 docker compose --profile dev up --build
+# 로컬 개발용. 외부 키 없이 전부 뜬다. 실행: ./scripts/dev/dev-init.sh 후 docker compose --profile dev up --build
 name: kharmine
 
 x-backend-env: &backend-env
   APP_ENV: ${APP_ENV:-local}
-  DB_URL: ${DB_URL:?run scripts/dev-init.sh first}
+  DB_URL: ${DB_URL:?run scripts/dev/dev-init.sh first}
   DB_USERNAME: ${DB_USERNAME:?}
   DB_PASSWORD: ${DB_PASSWORD:?}
   SESSION_IDLE_TIMEOUT: ${SESSION_IDLE_TIMEOUT:-30m}
   SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
   SESSION_ABSOLUTE_TIMEOUT: ${SESSION_ABSOLUTE_TIMEOUT:-12h}
   APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:-http://localhost:8088}
-  # 로컬 메일은 Mailpit으로 간다.
-  MAIL_HOST: mailpit
-  MAIL_PORT: "1025"
-  MAIL_FROM: ${MAIL_FROM:-no-reply@kharmine.invalid}
   # web(nginx)이 붙여 주는 X-Forwarded-For만 믿는다. api·admin 포트는 localhost에만 열려 있다.
   FORWARD_HEADERS_STRATEGY: native
   # 시세 제공자(MOCK 또는 LS_SEC). 키는 worker에만, 비밀 파일로 준다.
@@ -46,7 +42,7 @@ services:
       - --collation-server=utf8mb4_0900_ai_ci
       - --default-time-zone=+00:00
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?run scripts/dev-init.sh first}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?run scripts/dev/dev-init.sh first}
       MYSQL_DATABASE: kharmine
       MYSQL_USER: ${DB_MIGRATION_USERNAME:?}
       MYSQL_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
@@ -212,13 +208,6 @@ services:
         condition: service_healthy
       mcp:
         condition: service_healthy
-
-  mailpit:
-    image: axllent/mailpit:v1.35.1
-    profiles: [dev]
-    ports:
-      - "127.0.0.1:${MAILPIT_UI_HOST_PORT:-8025}:8025"
-      - "127.0.0.1:${MAILPIT_SMTP_HOST_PORT:-1025}:1025"
 
   objectstore:
     # S3 호환 서버 (ADR 0002). 리포트 본문 저장은 M3에서 쓴다.

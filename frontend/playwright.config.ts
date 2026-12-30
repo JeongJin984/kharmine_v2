@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// 떠 있는 로컬 스택(./scripts/run.sh up)을 대상으로 돈다. 스택을 여기서 띄우지 않는다.
+// 떠 있는 로컬 스택(./scripts/dev/run.sh up)을 대상으로 돈다. 스택을 여기서 띄우지 않는다.
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: false,

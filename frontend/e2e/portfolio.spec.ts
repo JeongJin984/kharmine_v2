@@ -1,11 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { buy, signUpAndLogIn } from "./helpers";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, buy, createUserAndLogIn } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 // 거래 입력 → 포트폴리오 생성 → 배정 → 투자 논리 발행 → 리포트 뷰어 → 이탈 확인 → 추가 리포트 발행 (S06~S09, S15~S18).
 // 기준 fixture와 같은 구성: X 4,500,000 / Y 2,500,000 / Z 2,000,000 / 현금 1,000,000, 목표 40/30/20/10.
-test("allocate assets, publish a plan and see drift against targets, then publish a tagged report", async ({ page, request, browser }) => {
+test("allocate assets, publish a plan and see drift against targets, then publish a tagged report", async ({ page, browser }) => {
   test.setTimeout(120_000);
-  const nickname = await signUpAndLogIn(page, request);
+  const nickname = await createUserAndLogIn(page);
 
   await page.getByRole("link", { name: "계좌", exact: true }).click();
   await page.getByLabel("이름 (1~40자)").fill("E2E 계좌");

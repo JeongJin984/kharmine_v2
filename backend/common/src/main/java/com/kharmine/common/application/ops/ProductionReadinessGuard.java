@@ -47,9 +47,12 @@ public class ProductionReadinessGuard implements BeanFactoryPostProcessor, Envir
         }
         List<String> problems = new ArrayList<>();
         if (!"prod".equals(appEnv)) {
-            // 약관 승인(GATE-02·05) 전의 실제 시세는 이 컴퓨터에서만 본다. 공개 주소로는 띄우지 않는다.
+            // 약관 승인(GATE-02·05) 전의 실제 시세는 본인·내부 확인용이다. 공개 주소로는, 그 서버의 계정이 모두
+            // 운영자와 내부 확인자뿐이라고 운영자가 밝힌 경우(스테이징, ADR 0037)에만 띄운다. 가입 화면이 없어 계정은
+            // 운영자가 만든 것뿐이다.
             if (!"MOCK".equals(env.getProperty("MARKET_DATA_PROVIDER", "MOCK"))
-                    && !isLoopback(env.getProperty("APP_PUBLIC_ORIGIN", "http://localhost"))) {
+                    && !isLoopback(env.getProperty("APP_PUBLIC_ORIGIN", "http://localhost"))
+                    && !"true".equals(env.getProperty("LIVE_MARKET_DATA_INTERNAL_ONLY"))) {
                 problems.add("LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN");
             }
             // 사용자의 증권사 키를 받는 화면이다. 법률·약관 검토(GATE-13) 전에는 이 컴퓨터에서만 연다.

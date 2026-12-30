@@ -646,84 +646,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /email-verification-requests:
-    post:
-      operationId: Registration_resend
-      summary: 확인 메일 재발송. 계정 존재 여부와 무관하게 같은 응답
-      x-conditions: 없음
-      security: []
-      parameters:
-      - name: X-CSRF-TOKEN
-        in: header
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EmailRequest'
-      responses:
-        '202':
-          description: 성공
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/Empty'
-                  meta:
-                    $ref: '#/components/schemas/Meta'
-                required:
-                - data
-                - meta
-        default:
-          description: 오류
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /email-verifications:
-    post:
-      operationId: Registration_verify
-      summary: 확인 토큰 제출
-      x-conditions: 없음
-      security: []
-      parameters:
-      - name: X-CSRF-TOKEN
-        in: header
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TokenRequest'
-      responses:
-        '201':
-          description: 성공
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/AccountStatusResponse'
-                  meta:
-                    $ref: '#/components/schemas/Meta'
-                required:
-                - data
-                - meta
-        default:
-          description: 오류
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /instruments:
     get:
       operationId: Account_instruments
@@ -1421,49 +1343,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /password-reset-requests:
-    post:
-      operationId: Password_request
-      summary: 재설정 메일 요청. 항상 같은 응답
-      x-conditions: 없음
-      security: []
-      parameters:
-      - name: X-CSRF-TOKEN
-        in: header
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ResetRequest'
-      responses:
-        '202':
-          description: 성공
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/Empty'
-                  meta:
-                    $ref: '#/components/schemas/Meta'
-                required:
-                - data
-                - meta
-        default:
-          description: 오류
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /password-resets:
     post:
       operationId: Password_reset
-      summary: 일회용 토큰 + 새 비밀번호. 성공 시 전 세션 폐기
+      summary: 관리자가 발급한 일회용 토큰 + 새 비밀번호. 새 계정이면 이때 ACTIVE가 된다. 성공 시 전 세션 폐기·AI 연결 키 삭제
       x-conditions: 없음
       security: []
       parameters:
@@ -3769,45 +3652,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-  /users:
-    post:
-      operationId: Registration_signUp
-      summary: 가입(이메일·비밀번호·닉네임) + 확인 메일 발송
-      x-conditions: 비로그인
-      security: []
-      parameters:
-      - name: X-CSRF-TOKEN
-        in: header
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SignUpRequest'
-      responses:
-        '201':
-          description: 성공
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/AccountStatusResponse'
-                  meta:
-                    $ref: '#/components/schemas/Meta'
-                required:
-                - data
-                - meta
-        default:
-          description: 오류
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     session:
@@ -3909,22 +3753,6 @@ components:
       - kind
       - version
       - createdAt
-    AccountStatusResponse:
-      type: object
-      properties:
-        accountStatus:
-          type:
-          - string
-          - 'null'
-          enum:
-          - PENDING_VERIFICATION
-          - ACTIVE
-          - SUSPENDED
-          - WITHDRAWAL_PENDING
-          - WITHDRAWN
-          - null
-      required:
-      - accountStatus
     AiKeyCreatedResponse:
       type: object
       properties:
@@ -4689,13 +4517,6 @@ components:
       - changeReason
       - aiWritten
       - updatedAt
-    EmailRequest:
-      type: object
-      properties:
-        email:
-          type:
-          - string
-          - 'null'
     Empty:
       type: object
       properties: {}
@@ -6347,13 +6168,6 @@ components:
       required:
       - token
       - newPassword
-    ResetRequest:
-      type: object
-      properties:
-        email:
-          type:
-          - string
-          - 'null'
     ReviewRequest:
       type: object
       properties:
@@ -6773,21 +6587,6 @@ components:
       required:
       - name
       - reportCount
-    SignUpRequest:
-      type: object
-      properties:
-        email:
-          type:
-          - string
-          - 'null'
-        password:
-          type:
-          - string
-          - 'null'
-        nickname:
-          type:
-          - string
-          - 'null'
     SnapshotDetailResponse:
       type: object
       properties:
@@ -7101,13 +6900,6 @@ components:
       - label
       - targetWeightPct
       - tolerancePp
-    TokenRequest:
-      type: object
-      properties:
-        token:
-          type:
-          - string
-          - 'null'
     TransactionRequest:
       type: object
       properties:

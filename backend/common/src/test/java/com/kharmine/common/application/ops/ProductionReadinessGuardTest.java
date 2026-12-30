@@ -82,6 +82,31 @@ class ProductionReadinessGuardTest {
     }
 
     @Test
+    @DisplayName("AT-122 스테이징: 계정이 모두 내부용이라고 밝히면 공개 주소에서도 실제 시세가 뜬다 (ADR 0037)")
+    void liveDataOnAPublicOriginNeedsTheInternalOnlyDeclaration() {
+        MockEnvironment staging = new MockEnvironment()
+                .withProperty("APP_ENV", "local")
+                .withProperty("MARKET_DATA_PROVIDER", "LS_SEC")
+                .withProperty("APP_PUBLIC_ORIGIN", "http://staging.example");
+        assertThat(ProductionReadinessGuard.problems(staging))
+                .containsExactly("LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN");
+        assertThat(ProductionReadinessGuard.problems(staging.withProperty("LIVE_MARKET_DATA_INTERNAL_ONLY", "false")))
+                .containsExactly("LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN");
+        assertThat(ProductionReadinessGuard.problems(staging.withProperty("LIVE_MARKET_DATA_INTERNAL_ONLY", "true")))
+                .isEmpty();
+        // 운영의 조건은 이 값으로 풀리지 않는다.
+        assertThat(ProductionReadinessGuard.problems(production()
+                        .withProperty("LIVE_MARKET_DATA_INTERNAL_ONLY", "true")
+                        .withProperty("PRODUCTION_READINESS_APPROVED", "false")))
+                .contains("RELEASE_GATES_NOT_APPROVED");
+        // 계좌 불러오기는 여전히 이 컴퓨터에서만 켠다.
+        assertThat(ProductionReadinessGuard.problems(staging
+                        .withProperty("LIVE_MARKET_DATA_INTERNAL_ONLY", "true")
+                        .withProperty("ACCOUNT_IMPORT_ENABLED", "true")))
+                .containsExactly("ACCOUNT_IMPORT_NOT_APPROVED");
+    }
+
+    @Test
     @DisplayName("AT-84 계좌 불러오기는 운영과 공개 주소에서 켤 수 없다")
     void accountImportStaysOnThisMachine() {
         assertThat(ProductionReadinessGuard.problems(production().withProperty("ACCOUNT_IMPORT_ENABLED", "true")))

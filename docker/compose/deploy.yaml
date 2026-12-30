@@ -1,0 +1,139 @@
+# 파이프라인 3단계: 배포. 이미 만든 이미지(build.yaml)를 받아 migrate → api·admin·worker·mcp → web 순서로 띄운다.
+# 실행: ./scripts/ops/deploy.sh release (값은 --env-file로 준다. 예시는 deploy.env.example)
+# 여기서는 이미지를 만들지 않는다. 데모 데이터(seed)·개발 계정·로컬 저장소 키도 없다.
+# DB·메일·리포트 저장소(S3)는 밖에 이미 있어야 한다. 없는 곳에서 연습할 때만 infra.yaml을 겹친다.
+# 실제 시세(LS_SEC)를 쓸 때는 deploy.market-data.yaml을, TLS_SITE_ADDRESS가 있으면 deploy.tls.yaml을 겹친다
+# (배포 스크립트가 알아서 한다).
+name: kharmine-deploy
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:?set APP_ENV in the deploy env file (local, test or prod)}
+  APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?}
+  DB_URL: ${DB_URL:?}
+  DB_USERNAME: ${DB_USERNAME:?}
+  DB_PASSWORD: ${DB_PASSWORD:?}
+  SESSION_IDLE_TIMEOUT: ${SESSION_IDLE_TIMEOUT:-30m}
+  SESSION_ABSOLUTE_TIMEOUT: ${SESSION_ABSOLUTE_TIMEOUT:-12h}
+  # 기본은 보안 쿠키. http로 연습할 때만 env 파일에서 false로 바꾼다(운영에서 false면 시작이 막힌다).
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+  # web(nginx)이 붙여 주는 X-Forwarded-For만 믿는다. api·admin·mcp 포트는 호스트에 열지 않는다.
+  FORWARD_HEADERS_STRATEGY: native
+  MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:?MOCK or LS_SEC}
+  BATCH_SCHEDULER_ENABLED: ${BATCH_SCHEDULER_ENABLED:-true}
+  ADMIN_MFA_REQUIRED: ${ADMIN_MFA_REQUIRED:-true}
+  # 스테이징 전용(ADR 0037): 운영이 아닌 환경의 공개 주소에서 실제 시세를 쓰려면, 이 서버의 계정이 모두 운영자와
+  # 내부 확인자뿐일 때만 true로 둔다. 운영(APP_ENV=prod)의 조건은 이 값으로 풀리지 않는다.
+  LIVE_MARKET_DATA_INTERNAL_ONLY: ${LIVE_MARKET_DATA_INTERNAL_ONLY:-false}
+  # 출시 게이트 승인(운영 시작 조건, ARCH 6장). 승인 전에는 운영(APP_ENV=prod)으로 뜨지 않는다.
+  PRODUCTION_READINESS_APPROVED: ${PRODUCTION_READINESS_APPROVED:-false}
+
+# 리포트 본문 저장소. api·worker만 받는다. 자격 증명은 여기서 주지 않는다(운영은 IAM 역할, ARCH 5.1).
+x-report-storage-env: &report-storage-env
+  REPORT_STORAGE_BUCKET: ${REPORT_STORAGE_BUCKET:?}
+  REPORT_STORAGE_REGION: ${REPORT_STORAGE_REGION:?}
+  # local/test 전용. 운영에서 값이 있으면 시작이 막힌다.
+  REPORT_STORAGE_ENDPOINT: ${REPORT_STORAGE_ENDPOINT:-}
+
+# 지표 전용 관리 포트(/actuator/prometheus). Compose 네트워크 안에서만 보인다 (ADR 0015).
+x-metrics-port: &metrics-port "9090"
+
+x-backend-healthcheck: &backend-healthcheck
+  interval: 5s
+  timeout: 5s
+  retries: 40
+  start_period: 20s
+
+services:
+  migrate:
+    # core 이미지를 migrate 프로필로 실행해 Flyway만 적용하고 끝낸다 (ARCH 3장). 마이그레이션 계정을 쓴다.
+    image: ${IMAGE_REGISTRY:-}kharmine-api:${IMAGE_TAG:?set by scripts/ops/deploy.sh}
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: migrate
+      DB_USERNAME: ${DB_MIGRATION_USERNAME:?}
+      DB_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      DB_MIGRATION_USERNAME: ${DB_MIGRATION_USERNAME:?}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      # 마이그레이션 뒤 이 계정에 테이블별 권한을 준다(audit_log는 추가만).
+      DB_RUNTIME_USERNAME: ${DB_USERNAME:?}
+    restart: "no"
+
+  api:
+    image: ${IMAGE_REGISTRY:-}kharmine-api:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      <<: [*backend-env, *report-storage-env]
+      METRICS_PORT: *metrics-port
+      # 계좌 불러오기(ADR 0020). 공개 주소·운영에서 true면 시작이 막힌다.
+      ACCOUNT_IMPORT_ENABLED: ${ACCOUNT_IMPORT_ENABLED:-false}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *backend-healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+
+  admin:
+    image: ${IMAGE_REGISTRY:-}kharmine-admin:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      METRICS_PORT: *metrics-port
+      # 키의 위치만 준다. 값은 환경변수에 넣지 않는다(ARCH 8장).
+      ADMIN_MFA_KEY_REF: file:/run/secrets/admin_mfa_key
+    secrets:
+      - admin_mfa_key
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *backend-healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+
+  mcp:
+    # AI 앱이 붙는 /mcp (ADR 0031). web(nginx)을 거친다. 리포트 저장소·시세 키는 주지 않는다.
+    image: ${IMAGE_REGISTRY:-}kharmine-mcp:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      METRICS_PORT: *metrics-port
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *backend-healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8082 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+
+  worker:
+    # 공개 포트 없음. 작업은 DB 큐로만 받는다 (ARCH 3장). 시세 키는 deploy.market-data.yaml이 붙인다.
+    image: ${IMAGE_REGISTRY:-}kharmine-worker:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      <<: [*backend-env, *report-storage-env]
+      METRICS_PORT: *metrics-port
+      LS_SEC_OVERSEAS_ENABLED: ${LS_SEC_OVERSEAS_ENABLED:-true}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    # 정적 파일 + 같은 출처 리버스 프록시. TLS는 이 앞의 프록시가 끝낸다(deploy.tls.yaml).
+    image: ${IMAGE_REGISTRY:-}kharmine-web:${IMAGE_TAG:?}
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_HOST_PORT:-8088}:80"
+    environment:
+      # 앞단 프록시의 주소(또는 대역). 여기서 온 X-Forwarded-* 만 믿는다. 기본값은 아무도 믿지 않는다.
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1}
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+
+# 배포 대상 호스트에 있는 파일을 admin 컨테이너의 /run/secrets 로만 연결한다. 값은 env 파일에 적지 않는다.
+secrets:
+  admin_mfa_key:
+    file: ${ADMIN_MFA_KEY_FILE:?absolute path of the admin MFA key file on the deploy host}

@@ -7,9 +7,9 @@
 ### 실행한 명령
 
 ```bash
-./scripts/dev-init.sh
+./scripts/dev/dev-init.sh
 docker compose --profile dev up --build -d --wait
-./scripts/verify.sh --compose      # 종료 코드 0
+./scripts/dev/verify.sh --compose      # 종료 코드 0
 ```
 
 `verify.sh`가 실행한 것: `npm ci`, `npm run typecheck`, `./gradlew check`, `npm test`, `npm run build`, `./gradlew assemble`, `npm audit --audit-level=high`, Compose 서비스 확인.
@@ -46,8 +46,8 @@ Compose 확인(9개 모두 ok): web 200, api health 200, web 경유 `/api/v1/me`
 | 직전 스키마 버전에서 업그레이드 | 이전 버전이 없다. M1부터 |
 | OpenAPI 계약 테스트 | 업무 엔드포인트가 없다 |
 | AWS SDK for Java로 S3 호환 서버 호출 | 리포트 저장 코드가 없다. M3 |
-| `scripts/reset-dev-data.sh` | 데이터를 지우는 스크립트라 실행하지 않음(문법 검사만) |
-| `scripts/dev-init.sh`의 CRLF 체크아웃 경로 | LF 파일로만 실행함 |
+| `scripts/dev/reset-dev-data.sh` | 데이터를 지우는 스크립트라 실행하지 않음(문법 검사만) |
+| `scripts/dev/dev-init.sh`의 CRLF 체크아웃 경로 | LF 파일로만 실행함 |
 | 호스팅 CI | CI 플랫폼 미정 |
 | 포맷·정적 검사 단계 | 도구 미정. 컴파일 경고는 `-Xlint:all -Werror`로 실패 처리 |
 
@@ -58,10 +58,10 @@ Compose 확인(9개 모두 ok): web 200, api health 200, web 경유 `/api/v1/me`
 ### 실행한 명령
 
 ```bash
-./scripts/dev-init.sh                         # 기존 .env에 새 항목 3개만 덧붙임
+./scripts/dev/dev-init.sh                         # 기존 .env에 새 항목 3개만 덧붙임
 docker compose --profile dev down --volumes   # DB 계정 권한 방식이 바뀌어 로컬 볼륨을 새로 만듦
-./scripts/run.sh up --build
-./scripts/verify.sh --compose                 # 종료 코드 0
+./scripts/dev/run.sh up --build
+./scripts/dev/verify.sh --compose                 # 종료 코드 0
 ```
 
 ### 통과
@@ -100,8 +100,8 @@ Compose에서 수동 확인(프록시 `localhost:8088` 경유): 가입 201 → �
 |---|---|
 | AT-06의 요청 검증 | 금융 API가 없다. M2 |
 | AT-10의 "새 배치·결과 발행 차단" | 배치 작업이 없다. M2 |
-| `scripts/bootstrap-dev-user.sh`의 대화형 입력 | 터미널 입력이 필요하다. 스크립트가 부르는 컨테이너 명령은 같은 환경변수로 직접 실행해 확인했다 |
-| `scripts/run.bat`의 새 `.env` 항목 덧붙이기 | 구현하지 않았다. 기존 `.env`에 새 항목을 덧붙이는 것은 `dev-init.sh`만 한다 |
+| `scripts/dev/bootstrap-dev-user.sh`의 대화형 입력 | 터미널 입력이 필요하다. 스크립트가 부르는 컨테이너 명령은 같은 환경변수로 직접 실행해 확인했다 |
+| `scripts/dev/run.bat`의 새 `.env` 항목 덧붙이기 | 구현하지 않았다. 기존 `.env`에 새 항목을 덧붙이는 것은 `dev-init.sh`만 한다 |
 | Admin 화면 Playwright E2E | 운영 화면이 없다. M5 |
 | OpenAPI 계약 테스트 | `docs/openapi.yaml`이 아직 없다 |
 | 재인증이 없을 때의 403 `REAUTHENTICATION_REQUIRED` | 재인증을 요구하는 동작이 아직 없다 |
@@ -121,8 +121,8 @@ Compose에서 수동 확인(프록시 `localhost:8088` 경유): 가입 201 → �
 ### 실행한 명령
 
 ```bash
-./scripts/run.sh up --build
-./scripts/verify.sh --compose      # 종료 코드 0 (마지막 실행)
+./scripts/dev/run.sh up --build
+./scripts/dev/verify.sh --compose      # 종료 코드 0 (마지막 실행)
 cd backend && ./gradlew check      # .env를 셸에 export한 상태로도 실행해 통과 확인
 ```
 
@@ -169,7 +169,7 @@ Compose에서 수동 확인: 기존 M1 DB 위에 마이그레이션 46개까지 
 | 워커 프로세스를 실제로 강제 종료하는 테스트 | 임대 만료로 흉내 냄(다른 워커 ID로 claim 후 시각을 돌림). STARTED로 남은 Batch 실행의 `recover` 경로는 실행해 보지 못함 |
 | 성능 측정(ARCH 7장) | M6 |
 | 실제 시세 제공자 | M7 |
-| `scripts/run.bat`의 실패 안내 문구 | 단독 실행 확인이 중단됨 |
+| `scripts/dev/run.bat`의 실패 안내 문구 | 단독 실행 확인이 중단됨 |
 
 ## 2026-12-22 M3
 
@@ -178,8 +178,8 @@ Compose에서 수동 확인: 기존 M1 DB 위에 마이그레이션 46개까지 
 ### 실행한 명령
 
 ```bash
-./scripts/run.sh up --build        # 기존 로컬 DB를 제자리에서 업그레이드(마이그레이션 20개: V0047~V0066)
-./scripts/verify.sh --compose      # 종료 코드 0 (마지막 실행)
+./scripts/dev/run.sh up --build        # 기존 로컬 DB를 제자리에서 업그레이드(마이그레이션 20개: V0047~V0066)
+./scripts/dev/verify.sh --compose      # 종료 코드 0 (마지막 실행)
 cd backend && ./gradlew check
 cd frontend && npx vitest run && npm run build && npx playwright test
 ```
@@ -225,8 +225,8 @@ cd frontend && npx vitest run && npm run build && npx playwright test
 ### 실행한 명령
 
 ```bash
-./scripts/run.sh up --build        # 기존 로컬 DB를 제자리에서 업그레이드(V0067~V0073)
-./scripts/verify.sh --compose      # 종료 코드 0 (마지막 실행)
+./scripts/dev/run.sh up --build        # 기존 로컬 DB를 제자리에서 업그레이드(V0067~V0073)
+./scripts/dev/verify.sh --compose      # 종료 코드 0 (마지막 실행)
 cd backend && ./gradlew check
 cd frontend && npx vitest run && npm run build && npx playwright test
 ```
@@ -299,11 +299,11 @@ cd frontend && npx playwright test e2e/ledger.spec.ts e2e/admin.spec.ts   # 고�
 ```bash
 cd backend && ./gradlew check --parallel --continue
 cd frontend && npm run typecheck && npm test && npm run build && npm audit --audit-level=high
-./scripts/scan.sh
+./scripts/dev/scan.sh
 # 새로 clone한 폴더, 빈 볼륨, 다른 포트의 격리 스택에서 README 순서대로
-./scripts/dev-init.sh && ./scripts/run.sh up --build
+./scripts/dev/dev-init.sh && ./scripts/dev/run.sh up --build
 cd frontend && npx playwright test
-./scripts/perf/run.sh seed ; ./scripts/perf/run.sh explain ; ./scripts/perf/run.sh load
+./scripts/dev/perf/run.sh seed ; ./scripts/dev/perf/run.sh explain ; ./scripts/dev/perf/run.sh load
 ```
 
 `verify.sh`를 한 번에 돌리지는 않았다. 안에 든 단계를 위 명령으로 나눠 돌렸다.
@@ -321,7 +321,7 @@ cd frontend && npx playwright test
 ### 성능 (ARCH 7장)
 
 - **환경:** Windows 11 Docker Desktop, 컨테이너 합계 4 vCPU(mysql 2, api 1.25, worker 0.5, web 0.25), 메모리 상한 합계 약 5.8 GiB. 어드민은 끄고 쟀다. 부하 도구는 같은 컴퓨터의 다른 코어에서 돈다.
-- **데이터:** 사용자 100, 계좌 500, 거래 100만, 종목 2,000 (`scripts/perf/seed.sql`).
+- **데이터:** 사용자 100, 계좌 500, 거래 100만, 종목 2,000 (`scripts/dev/perf/seed.sql`).
 - **부하:** 동시 20명이 쉬지 않고 화면 20여 종을 차례로 연다. 화면을 열 때마다 시세 갱신을 요청한다.
 
 | | 요청 | 오류 | 가장 느린 조회의 p95 | 목표 |
@@ -362,7 +362,7 @@ cd frontend && npx playwright test
 
 ```bash
 cd backend && ./gradlew check --parallel --continue   # 실패 1건 → 고친 뒤 ./gradlew :worker:test
-./scripts/backup/verify-restore.sh                     # 격리 스택, 데모 데이터
+./scripts/dev/backup/verify-restore.sh                     # 격리 스택, 데모 데이터
 cd frontend && npx playwright test                     # 격리 스택, MOCK
 ```
 
@@ -395,7 +395,7 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 
 ### 실제 LS 서버 (2026-12-28, 거래일)
 
-- `./scripts/live-contract.sh`: 처음 4건 중 환율 1건 실패(위안 응답의 고시일이 빈 값). 원화 직접 고시로 바꾼 뒤 4건 통과.
+- `./scripts/dev/live-contract.sh`: 처음 4건 중 환율 1건 실패(위안 응답의 고시일이 빈 값). 원화 직접 고시로 바꾼 뒤 4건 통과.
 - 격리 스택을 `LS_SEC`·나스닥 켬으로 띄워 확인: 종목 동기화 완료, 브라우저에서 국내·나스닥 종목을 입력해 실제 가격과 원화 평가액 표시, 데모 배너 없음, 키가 네 서비스 로그에 0건.
 - 휴장일 문구: 환율 고시일을 DB에서 12월 24일로 바꿔 "최신"과 고시일 문구가 함께 나오는 것을 확인했다.
 - 이 확인 중 찾은 문제: 종목 검색에서 코드가 같은 종목이 뒤로 밀렸고, 소문자로는 코드를 찾지 못했다. 둘 다 고치고 `LedgerRulesIT`에 넣었다.
@@ -438,7 +438,7 @@ cd frontend && npx playwright test                     # 격리 스택, MOCK
 - 리포트 공개, 내 리포트, 프로필 메뉴(2026-12-29, AT-98·99, ADR 0029): `./gradlew check --parallel --continue` 380건(실패·건너뜀 0), Vitest 80건, typecheck 통과. Playwright 11건(격리 `MOCK` 스택): 첫 실행에서 10건 통과, 1건은 테스트의 선택자가 틀려 고쳤고, 배치를 고친 뒤 11건을 모두 다시 돌려 통과. 화면을 캡처로 확인(좁은 화면은 리포트 목록만). **미실행:** 데이터가 있는 DB를 V0085로 올리는 것, 공개 리포트가 많을 때의 검색 속도.
 - 운영자의 공개 리포트 숨김·풀기(2026-12-29, AT-100, ADR 0029): `./gradlew check --parallel --continue` 381건(실패·건너뜀 0), Vitest 81건, typecheck, Playwright 11건(격리 `MOCK` 스택) 통과, 어드민 화면을 캡처로 확인.
 - 커뮤니티 `글쓰기` 버튼을 제목 옆으로, 검색 한 줄 정렬(2026-12-29, S11): typecheck, Vitest 81건, Playwright 11건(격리 `MOCK` 스택) 통과. 좁은 화면(390px)만 캡처로 확인했고, 넓은 화면은 캡처가 이동 전에 찍혀 **미확인**. 백엔드는 바뀐 것이 없어 **미실행**.
-- 커뮤니티 게시판을 태그로, 태그 검색 자동 완성(2026-12-29, AT-101, ADR 0030, V0087): `./gradlew check --parallel --continue` 383건(실패·건너뜀 0), Vitest 84건, typecheck, Playwright 11건(격리 `MOCK` 스택) 통과. 그 뒤 태그 간격 CSS만 고쳐 관련 브라우저 테스트(커뮤니티·포트폴리오)를 다시 통과. 커뮤니티 목록(1280px)·글쓰기·리포트 화면을 캡처로 확인(앞 항목에서 미확인이던 넓은 화면 포함). 성능 스크립트(`scripts/perf`)는 새 스키마에 맞춰 고쳤으나 **미실행**.
+- 커뮤니티 게시판을 태그로, 태그 검색 자동 완성(2026-12-29, AT-101, ADR 0030, V0087): `./gradlew check --parallel --continue` 383건(실패·건너뜀 0), Vitest 84건, typecheck, Playwright 11건(격리 `MOCK` 스택) 통과. 그 뒤 태그 간격 CSS만 고쳐 관련 브라우저 테스트(커뮤니티·포트폴리오)를 다시 통과. 커뮤니티 목록(1280px)·글쓰기·리포트 화면을 캡처로 확인(앞 항목에서 미확인이던 넓은 화면 포함). 성능 스크립트(`scripts/dev/perf`)는 새 스키마에 맞춰 고쳤으나 **미실행**.
 - 시험 계정으로 써 보며 찾은 화면 8가지 수정(2026-12-29: 표시 반올림, 휴대폰 너비 넘침, 계획 합계, 배정 안내·용어, 입금 선택 버튼, 첫 화면 문구, 오타·줄바꿈): typecheck, Vitest 85건, Playwright 11건(격리 `MOCK` 스택) 통과. 백엔드는 바뀐 것이 없어 **미실행**.
 - 배정 화면에서 수량 0인 자산 숨김(2026-12-29, S08): typecheck, Vitest 85건, Playwright 11건(격리 `MOCK` 스택) 통과. 백엔드는 바뀐 것이 없어 **미실행**.
 - 자산 메뉴에서 수량 0인 항목 숨김(2026-12-29, S04): typecheck, Vitest 86건, Playwright 11건(격리 `MOCK` 스택) 통과. 백엔드는 바뀐 것이 없어 **미실행**.

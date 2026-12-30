@@ -69,7 +69,8 @@ public class AuthenticationService {
             case ACTIVE -> {
             }
             case PENDING_VERIFICATION -> throw new DomainException(
-                    ErrorCode.EMAIL_NOT_VERIFIED, "이메일 확인이 필요합니다. 확인 메일의 링크를 눌러 주세요.");
+                    ErrorCode.EMAIL_NOT_VERIFIED,
+                    "비밀번호를 아직 정하지 않은 계정입니다. 관리자에게 설정 링크를 요청해 주세요.");
             case SUSPENDED -> throw new DomainException(ErrorCode.ACCOUNT_SUSPENDED, "이용이 정지된 계정입니다.");
             default -> throw invalidCredentials();
         }

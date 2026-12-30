@@ -1,0 +1,9 @@
+# TLS를 끝내는 앞단 프록시 (deploy.tls.yaml). 인증서는 Caddy가 무료 발급처에서 받아 자동으로 갱신한다.
+# 모든 요청은 web(nginx)으로만 넘긴다. 경로 나누기·보안 헤더·CSP는 web이 그대로 맡는다.
+# Caddy는 접속자가 보낸 X-Forwarded-* 를 버리고 실제 접속 주소·https 여부로 새로 쓴다.
+{$TLS_SITE_ADDRESS} {
+	encode zstd gzip
+	# 한 번 https로 온 브라우저는 다음부터 http를 쓰지 않는다.
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:80
+}

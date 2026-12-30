@@ -1,0 +1,4 @@
+# 최초 관리자를 만들고 비밀번호 설정 링크를 한 번 찍은 뒤 종료한다 (ADR 0036). 관리자가 이미 있으면 실패한다.
+spring:
+  main:
+    web-application-type: none

@@ -1,0 +1,70 @@
+# deploy.yaml 위에 겹친다: 배포 연습용 대상 환경. S3 호환 저장소와 seed를 같은 Compose 안에 띄운다.
+# 실행: ./scripts/ops/deploy.sh release --with-infra (MySQL은 deploy.mysql.yaml이 띄우고, 이 옵션이 함께 겹친다)
+# APP_ENV=local 또는 test에서만 쓴다(seed가 그 밖에서는 실패하고, 배포 스크립트도 prod면 거부한다).
+# 운영 데이터는 여기에 두지 않는다. 운영은 실제 S3를 쓴다.
+
+# 로컬 저장소 접속 키. env 파일의 무작위 값이고 운영에서는 쓰지 않는다(운영은 IAM 역할).
+x-objectstore-keys: &objectstore-keys
+  AWS_ACCESS_KEY_ID: ${OBJECTSTORE_ACCESS_KEY:?}
+  AWS_SECRET_ACCESS_KEY: ${OBJECTSTORE_SECRET_KEY:?}
+
+services:
+  objectstore:
+    # S3 호환 서버 (ADR 0002).
+    image: chrislusf/seaweedfs:4.59
+    environment:
+      <<: *objectstore-keys
+    volumes:
+      - objectstore-data:/data
+
+  seed:
+    # 권한·역할과 리포트 버킷을 준비하고 끝낸다. 여러 번 실행해도 결과가 같다. APP_ENV=local|test가 아니면 실패한다.
+    image: ${IMAGE_REGISTRY:-}kharmine-api:${IMAGE_TAG:?}
+    environment:
+      <<: *objectstore-keys
+      APP_ENV: ${APP_ENV:?}
+      APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?}
+      DB_URL: ${DB_URL:?}
+      DB_USERNAME: ${DB_USERNAME:?}
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:?}
+      LIVE_MARKET_DATA_INTERNAL_ONLY: ${LIVE_MARKET_DATA_INTERNAL_ONLY:-false}
+      REPORT_STORAGE_BUCKET: ${REPORT_STORAGE_BUCKET:?}
+      REPORT_STORAGE_REGION: ${REPORT_STORAGE_REGION:?}
+      REPORT_STORAGE_ENDPOINT: ${REPORT_STORAGE_ENDPOINT:?}
+      SPRING_PROFILES_ACTIVE: seed
+      # 데모 사용자 비밀번호. 비우면 데모 사용자를 만들지 않는다.
+      DEV_SEED_USER_PASSWORD: ${DEV_SEED_USER_PASSWORD:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      objectstore:
+        condition: service_started
+    restart: "no"
+
+  api:
+    environment:
+      <<: *objectstore-keys
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  admin:
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  mcp:
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  worker:
+    environment:
+      <<: *objectstore-keys
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+volumes:
+  objectstore-data:

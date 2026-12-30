@@ -10,7 +10,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
@@ -122,6 +124,56 @@ public class AdminForms {
     }
 
     private record Result(String target, boolean replayed) {
+    }
+
+    /**
+     * 결과에 한 번만 보여 줄 비밀(일회용 링크)이 들어 있는 폼. 성공하면 리다이렉트하지 않고 바로 그린다.
+     * 리다이렉트하면 flash가 세션(DB)에 평문으로 남기 때문이다. 재인증·일회용 제출 토큰·오류 처리는 {@link #submit}과 같다.
+     * 같은 토큰을 다시 내면(새로고침) 다시 실행하지 않고 폼 화면으로 돌려보낸다. 그때 비밀은 다시 볼 수 없다.
+     *
+     * @param action 업무 처리. 돌려준 값을 {@code view}가 모델에 담고 화면 이름을 돌려준다.
+     */
+    public <T> String submitShowingOnce(
+            AuthenticatedUser user,
+            HttpServletRequest request,
+            String submitToken,
+            Submission submission,
+            RedirectAttributes flash,
+            Supplier<T> action,
+            Function<T, String> view) {
+        if (submission.reauthenticationRequired() && !Reauthentication.isRecent(request.getSession(false), clock)) {
+            return toReauthentication(submission.formPage(), flash);
+        }
+        if (submitToken == null || !TOKEN.matcher(submitToken).matches()) {
+            flash.addFlashAttribute("flashError", "폼이 만료되었습니다. 화면을 새로 열어 다시 제출해 주세요.");
+            flash.addFlashAttribute("flashErrorCode", ErrorCode.INVALID_REQUEST.name());
+            return "redirect:" + submission.formPage();
+        }
+        String scope = "admin-form:" + user.userId();
+        String route = request.getRequestURI();
+        try {
+            Optional<T> result = transactions.execute(status -> {
+                if (!tokens.tryInsert(scope, "POST", route, submitToken, "form",
+                        clock.instant().plus(TOKEN_LIFETIME))) {
+                    return Optional.<T>empty();
+                }
+                T value = action.get();
+                tokens.saveResult(scope, "POST", route, submitToken, submission.formPage());
+                return Optional.of(value);
+            });
+            if (result == null || result.isEmpty()) {
+                flash.addFlashAttribute("flashInfo", "이미 처리된 제출입니다. 다시 실행하지 않았습니다.");
+                return "redirect:" + submission.formPage();
+            }
+            return view.apply(result.get());
+        } catch (DomainException e) {
+            if (e.code() == ErrorCode.REAUTHENTICATION_REQUIRED) {
+                return toReauthentication(submission.formPage(), flash);
+            }
+            flash.addFlashAttribute("flashError", e.getMessage());
+            flash.addFlashAttribute("flashErrorCode", e.code().name());
+            return "redirect:" + submission.formPage();
+        }
     }
 
     private static String toReauthentication(String formPage, RedirectAttributes flash) {

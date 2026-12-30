@@ -70,11 +70,12 @@ class LeakScanIT extends ApiIntegrationTest {
     @DisplayName("AT-59 비밀번호·토큰·세션·금융 값·시세 키 참조가 로그와 지표에 없고, 응답에 내부 필드가 없다")
     void at59_noSecretsOrFinancialDataInLogsMetricsOrResponses(CapturedOutput output) throws Exception {
         LedgerFixture.ensureInstruments(jdbc);
-        String email = verifiedUser();
-        String verificationToken = mailbox.verificationToken(email);
+        String email = uniqueEmail();
+        String verificationToken = invite(email, uniqueNickname());
+        seen(browser().post("/password-resets", Map.of("token", verificationToken, "newPassword", PASSWORD)));
         ApiClient client = loggedIn(email);
         String takenNickname = uniqueNickname();
-        browser().post("/users", signUpBody(uniqueEmail(), takenNickname));
+        invite(uniqueEmail(), takenNickname);
 
         String account = LedgerFixture.createAccount(client, "누출검사계좌");
         LedgerFixture.recordOk(client, LedgerFixture.cashIn(account, "918273645"));
@@ -100,8 +101,7 @@ class LeakScanIT extends ApiIntegrationTest {
         seen(client.sendWithoutCsrf("POST", "/accounts", Map.of("name", "누출검사계좌")));
         seen(browser().post("/sessions", Map.of("email", email, "password", "누출검사 틀린 비밀번호")));
         seen(client.send("PATCH", "/me", Map.of("nickname", takenNickname), Map.of("If-Match", client.get("/me").etag())));
-        client.post("/password-reset-requests", Map.of("email", email));
-        String resetToken = mailbox.resetToken(email);
+        String resetToken = passwordLink(email);
         seen(browser().post("/password-resets", Map.of("token", "누출검사토큰", "newPassword", "누출검사 새 비밀번호")));
 
         for (String path : List.of("/me", "/me/sessions", "/accounts", "/accounts/" + account, "/asset-slots", "/assets",

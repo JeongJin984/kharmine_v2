@@ -5,22 +5,33 @@ admin SPEC A9의 절차. 화면 경로는 Admin(`/admin/**`) 기준이고, 모�
 
 ## 1. 최초 관리자
 
-- **로컬:** `.env`의 `BOOTSTRAP_ADMIN_EMAIL`·`BOOTSTRAP_ADMIN_NICKNAME`·`BOOTSTRAP_ADMIN_PASSWORD`를 채우고 `./scripts/run.sh up`(seed 단계가 만든다), 또는 `./scripts/bootstrap-dev-user.sh`(대화형). README "관리자 계정" 참고.
-- **운영:** 첫 사용자가 사용자 앱에서 가입·이메일 확인을 마친 뒤, 운영 DB에서 일회성으로 관리자 그룹에 넣는다. 작업 기록 필수.
+- **로컬:** `.env`의 `BOOTSTRAP_ADMIN_EMAIL`·`BOOTSTRAP_ADMIN_NICKNAME`·`BOOTSTRAP_ADMIN_PASSWORD`를 채우고 `./scripts/dev/run.sh up`(seed 단계가 만든다), 또는 `./scripts/dev/bootstrap-dev-user.sh`(대화형). README "관리자 계정" 참고.
+- **배포된 서버(스테이징·운영):** 가입이 없으므로 일회성 명령으로 만든다(ADR 0036). 스택이 떠 있는 상태에서 실행한다.
 
-  ```sql
-  -- 운영 DB, 마이그레이션 계정. :email은 가입한 운영자 이메일(정규화된 소문자).
-  START TRANSACTION;
-  INSERT INTO user_group_member (group_id, user_id, created_at)
-  SELECT g.id, u.id, UTC_TIMESTAMP(6) FROM user_group g, app_user u
-  WHERE g.code = 'GROUP_OPERATORS' AND u.email_normalized = :email AND u.account_status = 'ACTIVE';
-  UPDATE app_user SET authorization_version = authorization_version + 1 WHERE email_normalized = :email;
-  INSERT INTO audit_log (id, occurred_at, actor_type, action, target_type, target_id, outcome, reason)
-  SELECT UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), 'SYSTEM', 'IAM_BOOTSTRAP_ADMIN', 'USER', BIN_TO_UUID(id), 'SUCCESS',
-         '최초 관리자 지정(작업 기록 번호 기재)'
-  FROM app_user WHERE email_normalized = :email;
-  COMMIT;
+  ```bash
+  ./scripts/ops/deploy.sh bootstrap-admin --env-file .env.deploy
   ```
+
+  1. 이메일과 닉네임을 묻는다. 비밀번호는 묻지 않는다.
+  2. 계정을 만들어 `GROUP_MEMBERS`와 `GROUP_OPERATORS`에 넣고, **일회용 비밀번호 설정 링크**를 터미널에 한 번 출력한다(24시간, 한 번만 쓸 수 있다).
+  3. 그 링크를 브라우저에서 열어 비밀번호를 정한 뒤 `/admin/login`으로 들어간다. 운영(`ADMIN_MFA_REQUIRED=true`)이면 바로 2단계 인증을 등록한다.
+  4. 링크가 터미널 기록에 남으니, 쓴 뒤 화면을 지운다. 쓴 링크는 다시 쓸 수 없다.
+
+  - `iam:manage`를 가진 **활성** 사용자가 한 명도 없을 때만 동작한다. 이미 있으면 거부하고, 그때는 기존 관리자가 `/admin/users/new`에서 계정을 만들고 그룹에 넣는다.
+  - 링크는 24시간 안에 써야 한다. 쓰기 전에 만료됐거나 잃어버렸으면 **같은 이메일로 명령을 다시 실행한다.** 계정은 그대로 두고 링크만 새로 나오며 앞의 링크는 못 쓰게 된다(아직 비밀번호를 정한 관리자가 없으므로 다시 실행할 수 있다).
+  - 실행 사실을 작업 기록에 남긴다. 감사 로그에는 `IAM_BOOTSTRAP_OPERATOR`가 남는다(행위자 없음, 시스템).
+
+### 계정 만들기와 비밀번호 설정 링크 (ADR 0036)
+
+서비스는 메일을 보내지 않는다. 사용자의 계정과 비밀번호 설정 링크는 모두 관리자가 만든다(`iam:manage`, 재인증, 사유 필수).
+
+1. **계정 만들기:** `/admin/users` → **계정 만들기** → 이메일·닉네임·사유를 넣고 제출한다. 다음 화면에 일회용 비밀번호 설정 링크가 **한 번만** 나온다. 복사해 사용자에게 직접 전달한다. 화면을 벗어나면 다시 볼 수 없다.
+2. 사용자가 링크를 열어 비밀번호를 정하면 계정이 "비밀번호 설정 전"에서 "활성"으로 바뀌고 로그인할 수 있다. 관리자는 비밀번호를 알 수 없다.
+3. **링크를 못 받았거나 만료됐거나 비밀번호를 잊었을 때:** `/admin/users/{id}` → **비밀번호 설정 링크 발급**. 새 링크가 한 번 나오고 앞서 발급한 링크는 못 쓰게 된다. 사용자가 새 비밀번호를 정하면 그 사용자의 세션이 모두 끊기고 AI 연결 키가 지워진다.
+4. 정지·탈퇴 계정에는 발급되지 않는다. 정지를 먼저 풀어야 한다.
+5. 링크는 유효한 동안 가진 사람이 비밀번호를 정할 수 있는 값이다. 공개 채널에 올리지 말고, 본인에게만 전달한다. 잘못 보냈으면 바로 새로 발급해 앞의 링크를 죽인다.
+6. 관리자 권한이 필요한 사람은 계정을 만든 뒤 `/admin/groups`에서 운영 그룹에 넣는다.
+
 
 ## 2. 관리자 권한 오부여 회수
 
@@ -80,7 +91,7 @@ COMMIT;
 - **증상:** 현황(`/admin`, `/admin/market-data`)에 **시세 키 인증 실패** 알림, 작업 오류 코드 `PROVIDER_AUTH_FAILED`. 키 인증 실패는 재시도하지 않고 바로 실패한다.
 - **조치:**
   1. 비밀 저장소에서 `MARKET_DATA_APP_KEY_REF`·`MARKET_DATA_APP_SECRET_REF`가 가리키는 값을 새 키로 바꾼다(로컬: `.env`의 `LS_SEC_APP_KEY`·`LS_SEC_APP_SECRET`). 키를 DB·화면·로그·채팅에 붙여 넣지 않는다.
-  2. worker를 다시 만든다(로컬: `./scripts/run.sh up`. `docker compose restart`는 옛 키를 그대로 쓴다. 운영: 배포 도구로 worker 롤링 재시작). api·admin은 키를 쓰지 않는다.
+  2. worker를 다시 만든다(로컬: `./scripts/dev/run.sh up`. `docker compose restart`는 옛 키를 그대로 쓴다. 운영: 배포 도구로 worker 롤링 재시작). api·admin은 키를 쓰지 않는다.
   3. 실패한 시세 작업을 **재시작**한다(5장).
 - P0(MOCK)에는 실제 키가 없다. 로컬에서 증상을 재현하려면 테스트의 `AUTH_EXPIRED` 시나리오를 쓴다(local/test 전용).
 
@@ -158,7 +169,7 @@ COMMIT;
 
 1. **제공자 쪽에서 먼저** 키를 폐기한다. 우리 쪽 교체보다 앞선다.
 2. 새 키를 비밀 저장소에 넣고 worker를 재시작한다(6장).
-3. 어디서 샜는지 찾는다: `./scripts/scan.sh`(git 이력), 로그 저장소, 비밀 저장소 접근 기록.
+3. 어디서 샜는지 찾는다: `./scripts/dev/scan.sh`(git 이력), 로그 저장소, 비밀 저장소 접근 기록.
 4. git 이력에 있었다면 이력을 고쳐도 이미 받아 간 사본은 남는다. 폐기가 유일한 해결이다.
 5. 제공자 계정의 이상 사용과 약관상 통지 의무를 확인한다(GATE-02).
 
@@ -179,4 +190,4 @@ COMMIT;
 4. **S3 본문:** DB가 가리키는 본문이 없으면 버킷 버전 관리에서 되살린다. 리포트 화면이 `SHA-256`을 확인하므로 다른 내용이 조용히 보이지는 않는다.
 5. 매일 정리 작업이 보유 수량을 원장과 맞춰 본다. 바로 확인하려면 다음 04:30 실행 결과를 본다.
 
-**복구 연습:** `./scripts/backup/verify-restore.sh`가 떠 있는 로컬 DB를 백업해 임시 MySQL에 되살리고, 복구본이 백업과 같은지와 업무 규칙을 확인한다. 원본은 읽기만 한다. 데모 데이터로 통과했다(2026-12-28). 운영 크기의 백업, S3 본문, 위 1~4번 절차는 연습하지 않았다. RPO·RTO는 정해지지 않았다(GATE-10).
+**복구 연습:** `./scripts/dev/backup/verify-restore.sh`가 떠 있는 로컬 DB를 백업해 임시 MySQL에 되살리고, 복구본이 백업과 같은지와 업무 규칙을 확인한다. 원본은 읽기만 한다. 데모 데이터로 통과했다(2026-12-28). 운영 크기의 백업, S3 본문, 위 1~4번 절차는 연습하지 않았다. RPO·RTO는 정해지지 않았다(GATE-10).

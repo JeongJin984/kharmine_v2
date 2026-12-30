@@ -10,7 +10,6 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-data-jpa")
     api("org.springframework.boot:spring-boot-starter-flyway")
     api("org.springframework.boot:spring-boot-starter-validation")
-    api("org.springframework.boot:spring-boot-starter-mail")
     api("org.springframework.security:spring-security-crypto")
     api("tools.jackson.core:jackson-databind")
     // 관찰 지표(ARCH 7장, ADR 0015). 버전은 Boot BOM.
@@ -44,7 +43,7 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit-junit5:${rootProject.extra["archunitVersion"]}")
 }
 
-// 실제 제공자를 부르는 계약 테스트는 평소 검사에서 뺀다(TEST 6장). scripts/live-contract.sh로만 돌린다.
+// 실제 제공자를 부르는 계약 테스트는 평소 검사에서 뺀다(TEST 6장). scripts/dev/live-contract.sh로만 돌린다.
 tasks.test {
     useJUnitPlatform { excludeTags("live") }
 }

@@ -26,21 +26,26 @@ class AuthAcceptanceIT extends ApiIntegrationTest {
     IamAdminService iamAdmin;
 
     @Test
-    @DisplayName("AT-01 가입 → 확인 → 로그인")
-    void at01_signUpVerifyLogin() {
+    @DisplayName("AT-01 관리자가 만든 계정 → 링크로 비밀번호 설정 → 로그인. 가입·메일 엔드포인트는 없다")
+    void at01_createdAccountSetsPasswordThenLogsIn() {
         String email = uniqueEmail();
         String nickname = uniqueNickname();
         ApiClient client = browser();
 
-        ApiClient.Response signUp = client.post("/users", signUpBody(email, nickname));
-        assertThat(signUp.status()).isEqualTo(201);
-        assertThat(signUp.data().path("accountStatus").asString()).isEqualTo("PENDING_VERIFICATION");
-        // 가입 응답에 사용자 ID·이메일이 없다.
-        assertThat(signUp.body().toString()).doesNotContain(email).doesNotContain("\"id\"");
+        // 가입 화면이 없다(ADR 0036). 없앤 엔드포인트는 아무것도 만들지 않는다.
+        for (String removed : List.of(
+                "/users", "/email-verifications", "/email-verification-requests", "/password-reset-requests")) {
+            ApiClient.Response gone = client.post(removed, Map.of(
+                    "email", email, "password", PASSWORD, "nickname", nickname, "token", "x"));
+            assertThat(gone.status()).as(removed).isIn(401, 404);
+        }
+        assertThat(client.post("/sessions", Map.of("email", email, "password", PASSWORD)).status()).isEqualTo(401);
 
-        String token = mailbox.verificationToken(email);
-        assertThat(token).isNotBlank();
-        assertThat(client.post("/email-verifications", Map.of("token", token)).status()).isEqualTo(201);
+        String token = invite(email, nickname);
+        ApiClient.Response set = client.post("/password-resets", Map.of("token", token, "newPassword", PASSWORD));
+        assertThat(set.status()).isEqualTo(201);
+        // 응답에 사용자 ID·이메일이 없다.
+        assertThat(set.body().toString()).doesNotContain(email).doesNotContain("\"id\"");
 
         ApiClient.Response login = client.post("/sessions", Map.of("email", email, "password", PASSWORD));
         assertThat(login.status()).isEqualTo(201);
@@ -60,15 +65,16 @@ class AuthAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("AT-02 미확인·잘못된 비밀번호 거부, 실패 문구는 계정 존재 여부와 무관")
-    void at02_unverifiedAndWrongPasswordRejected() {
+    @DisplayName("AT-02 비밀번호 설정 전·잘못된 비밀번호 거부, 실패 문구는 계정 존재 여부와 무관")
+    void at02_passwordNotSetAndWrongPasswordRejected() {
         String email = uniqueEmail();
         ApiClient client = browser();
-        client.post("/users", signUpBody(email, uniqueNickname()));
+        invite(email, uniqueNickname());
 
-        ApiClient.Response unverified = client.post("/sessions", Map.of("email", email, "password", PASSWORD));
-        assertThat(unverified.status()).isEqualTo(403);
-        assertThat(unverified.errorCode()).isEqualTo("EMAIL_NOT_VERIFIED");
+        // 비밀번호를 정하기 전에는 어떤 비밀번호로도 로그인되지 않고, 없는 계정과 구분되지 않는다.
+        ApiClient.Response notSet = client.post("/sessions", Map.of("email", email, "password", PASSWORD));
+        assertThat(notSet.status()).isEqualTo(401);
+        assertThat(notSet.errorCode()).isEqualTo("INVALID_CREDENTIALS");
         assertThat(client.get("/me").status()).isEqualTo(401);
 
         ApiClient.Response wrongPassword =
@@ -79,6 +85,7 @@ class AuthAcceptanceIT extends ApiIntegrationTest {
         assertThat(unknownAccount.status()).isEqualTo(401);
         assertThat(wrongPassword.errorCode()).isEqualTo("INVALID_CREDENTIALS");
         assertThat(unknownAccount.body().path("error")).isEqualTo(wrongPassword.body().path("error"));
+        assertThat(notSet.body().path("error")).isEqualTo(wrongPassword.body().path("error"));
         assertThat(client.get("/me").status()).isEqualTo(401);
     }
 
@@ -127,7 +134,9 @@ class AuthAcceptanceIT extends ApiIntegrationTest {
             assertThat(response.errorCode()).isEqualTo("CSRF_INVALID");
         }
         // 로그인 전 엔드포인트도 마찬가지다.
-        assertThat(browser().sendWithoutCsrf("POST", "/users", signUpBody(uniqueEmail(), uniqueNickname())).status())
+        assertThat(browser()
+                        .sendWithoutCsrf("POST", "/password-resets", Map.of("token", "x", "newPassword", PASSWORD))
+                        .status())
                 .isEqualTo(403);
         // 거부된 요청은 아무것도 바꾸지 않았다.
         assertThat(client.get("/me").status()).isEqualTo(200);
@@ -155,20 +164,22 @@ class AuthAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("AT-09 재설정 토큰 재사용 거부, 성공 시 전 세션 폐기")
-    void at09_resetTokenIsSingleUse() {
+    @DisplayName("AT-09 비밀번호 설정 링크 재사용 거부, 새 링크를 내면 옛 링크 무효, 성공 시 전 세션 폐기")
+    void at09_passwordLinkIsSingleUse() {
         String email = verifiedUser();
         ApiClient firstDevice = loggedIn(email);
         ApiClient secondDevice = loggedIn(email);
         ApiClient anonymous = browser();
 
-        ApiClient.Response known = anonymous.post("/password-reset-requests", Map.of("email", email));
-        ApiClient.Response unknown = anonymous.post("/password-reset-requests", Map.of("email", uniqueEmail()));
-        assertThat(known.status()).isEqualTo(202);
-        assertThat(unknown.status()).isEqualTo(202);
-        assertThat(unknown.data()).isEqualTo(known.data());
+        // 운영자가 링크를 두 번 내면 앞의 것은 못 쓴다.
+        String replaced = passwordLink(email);
+        String token = passwordLink(email);
+        ApiClient.Response old = anonymous.post(
+                "/password-resets", Map.of("token", replaced, "newPassword", "another passphrase 9999"));
+        assertThat(old.status()).isEqualTo(422);
+        assertThat(old.errorCode()).isEqualTo("TOKEN_INVALID");
+        assertThat(firstDevice.get("/me").status()).isEqualTo(200);
 
-        String token = mailbox.resetToken(email);
         String newPassword = "a brand new passphrase 2026";
         assertThat(anonymous.post("/password-resets", Map.of("token", token, "newPassword", newPassword)).status())
                 .isEqualTo(201);
@@ -194,14 +205,17 @@ class AuthAcceptanceIT extends ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("AT-09 만료된 재설정 토큰 거부(30분)")
-    void at09_expiredResetTokenRejected() {
+    @DisplayName("AT-09 만료된 비밀번호 설정 링크 거부(24시간)")
+    void at09_expiredPasswordLinkRejected() {
         String email = verifiedUser();
         ApiClient anonymous = browser();
-        anonymous.post("/password-reset-requests", Map.of("email", email));
-        String token = mailbox.resetToken(email);
+        String stillValid = passwordLink(email);
+        clock.advance(Duration.ofHours(23));
+        assertThat(anonymous.post("/password-resets", Map.of("token", stillValid, "newPassword", PASSWORD)).status())
+                .isEqualTo(201);
 
-        clock.advance(Duration.ofMinutes(31));
+        String token = passwordLink(email);
+        clock.advance(Duration.ofHours(24).plusMinutes(1));
 
         ApiClient.Response expired =
                 anonymous.post("/password-resets", Map.of("token", token, "newPassword", "a brand new passphrase"));

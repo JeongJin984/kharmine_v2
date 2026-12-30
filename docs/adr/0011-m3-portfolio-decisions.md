@@ -22,7 +22,7 @@
   14. **Markdown 렌더러:** `react-markdown`(원시 HTML을 해석하지 않음) + `remark-gfm` + `rehype-sanitize`(허용 목록을 기본보다 줄임: 링크 http/https만, id·class·style·입력 요소 제거). 이미지는 불러오지 않고 대체 글자만 보인다. `dangerouslySetInnerHTML`은 쓰지 않는다.
   15. **초안 미리보기는 편집 화면의 탭**이다. 뷰어와 같은 `ReportLayout`·`SafeMarkdown` 컴포넌트로 그리고 서버에 보내지 않는다.
   16. **목록 cursor:** `N|P` + 정렬 키 + id를 담고, 사용자·범위·필터·정렬·limit의 해시에 묶는다. `prevCursor`는 첫 쪽(cursor 없이 연 쪽)에서 null이다. 태그의 `reportCount`는 삭제되지 않은 리포트만 센다(삭제 때 연결을 지운다).
-  17. **로컬 버킷은 seed가 만든다.** 끝점(`REPORT_STORAGE_ENDPOINT`)이 지정된 경우에만 버킷 생성·버전 관리 켜기를 한다. 실제 AWS 버킷은 앱이 만들지 않는다(`scripts/aws/create-report-bucket.sh`). api·worker·seed만 저장소 설정을 받고 admin은 받지 않는다.
+  17. **로컬 버킷은 seed가 만든다.** 끝점(`REPORT_STORAGE_ENDPOINT`)이 지정된 경우에만 버킷 생성·버전 관리 켜기를 한다. 실제 AWS 버킷은 앱이 만들지 않는다(`scripts/ops/aws/create-report-bucket.sh`). api·worker·seed만 저장소 설정을 받고 admin은 받지 않는다.
   18. **AWS SDK for Java 2.61.5**(BOM), HTTP 클라이언트는 `url-connection-client` 하나만 싣는다. SDK가 자동으로 붙이는 체크섬(청크 전송)은 끄고 SHA-256을 직접 보낸다(S3 호환 서버 호환).
 - **대안:** (2)를 스냅샷 읽기로 → 변경 직후 이전 값이 보이고 UI가 폴링해야 한다. (3)을 한 트랜잭션으로 → `PriceFetcher`를 묶음 커밋으로 바꿔야 하고 제공자 호출 중 트랜잭션이 길어진다.
 - **영향:** 화면은 항상 저장된 최신 입력 기준의 값을 보여 주고, 이력(스냅샷)은 worker가 처리한 시점마다 쌓인다.

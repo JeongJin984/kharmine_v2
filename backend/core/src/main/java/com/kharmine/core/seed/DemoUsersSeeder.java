@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 /**
  * 데모 사용자 A·B (TEST 3장 fixture의 사용자). 이미 있으면 건드리지 않는다.
  *
- * <p>비밀번호는 코드에 없다. {@code scripts/dev-init.sh}가 {@code .env}에 무작위로 만든
+ * <p>비밀번호는 코드에 없다. {@code scripts/dev/dev-init.sh}가 {@code .env}에 무작위로 만든
  * {@code DEV_SEED_USER_PASSWORD}를 쓴다. 값이 없으면 사용자를 만들지 않는다(고정 기본 비밀번호 금지).
  */
 @Component

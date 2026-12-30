@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { buy, signUpAndLogIn } from "./helpers";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, buy, createUserAndLogIn } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 // 한 종목을 두 포트폴리오에 나눠 배정하고, 매도할 때 어느 몫에서 줄일지 고른다 (S08·S14, AT-87·88).
-test("split one holding across two portfolios and choose which share a sale reduces", async ({ page, request }) => {
+test("split one holding across two portfolios and choose which share a sale reduces", async ({ page }) => {
   test.setTimeout(120_000);
-  await signUpAndLogIn(page, request);
+  await createUserAndLogIn(page);
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "계좌", exact: true }).click();
   await page.getByLabel("이름 (1~40자)").fill("나눌 계좌");
   await page.getByRole("button", { name: "계좌 만들기" }).click();

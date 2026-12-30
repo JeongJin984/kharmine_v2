@@ -59,8 +59,8 @@
 | `eclipse-temurin:21.0.13.1_2-jdk` / `-jre` | 백엔드 빌드 / 실행 |
 | `node:24.24.0-alpine` | 프런트 빌드 |
 | `nginx:1.30.9-alpine` | web 정적 파일 + 리버스 프록시 |
+| `caddy:2.11.9-alpine` | 배포용 TLS 프록시(`docker/compose/deploy.tls.yaml`, ADR 0034). 2026-12-29 기준 정식 최신 2.11.9 |
 | `mysql:9.7.4` | DB (테스트와 같은 태그) |
-| `axllent/mailpit:v1.35.1` | 로컬 메일 수신 |
 | `chrislusf/seaweedfs:4.59` | 로컬 S3 호환 저장소, ADR 0002 |
 
 이미지는 태그로 고정했고 다이제스트 고정은 하지 않았다.
@@ -70,7 +70,7 @@
 | 항목 | 버전 | 근거 |
 |---|---|---|
 | Bouncy Castle `bcprov-jdk18on` | 1.87 | Maven Central 최신 정식. Argon2id 구현(spring-security-crypto가 요구), Boot BOM 밖 |
-| `spring-security-crypto`, `spring-boot-starter-mail`, `jackson-databind`(tools.jackson) | Boot BOM 4.2.1 | common에 추가. 버전은 BOM을 따른다 |
+| `spring-security-crypto`, `jackson-databind`(tools.jackson) | Boot BOM 4.2.1 | common에 추가. 버전은 BOM을 따른다. `spring-boot-starter-mail`은 메일 기능을 없애며 뺐다(ADR 0036) |
 | `@playwright/test` | 1.66.1 | npm 레지스트리 최신 정식. 브라우저 E2E |
 
 ## M3에서 추가 (2026-12-22)

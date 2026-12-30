@@ -1,0 +1,43 @@
+# deploy.yaml 위에 겹친다: web 앞에 TLS 프록시(Caddy)를 둔다. 배포 스크립트가 env 파일에 TLS_SITE_ADDRESS가 있으면 겹친다.
+# 호스트에는 프록시의 80·443만 연다. web의 포트는 닫는다(프록시를 거치지 않고는 들어올 수 없다).
+# 인증서를 받으려면 밖에서 이 호스트의 80·443으로 들어올 수 있어야 한다(공유기 포트 포워딩).
+#   TLS_SITE_ADDRESS  인증서를 받을 주소. 포트·https:// 없이 호스트 이름만(예: example.iptime.org).
+#                     APP_PUBLIC_ORIGIN은 https://<이 주소> 여야 한다. localhost면 자체 서명 인증서로 뜬다(연습용).
+services:
+  proxy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    environment:
+      TLS_SITE_ADDRESS: ${TLS_SITE_ADDRESS:?host name to get a certificate for}
+    ports:
+      - "${TLS_BIND_ADDRESS:-0.0.0.0}:${TLS_HTTP_PORT:-80}:80"
+      - "${TLS_BIND_ADDRESS:-0.0.0.0}:${TLS_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # 인증서와 계정 키. 지우면 다시 발급받아야 하고 발급처의 주간 한도에 걸릴 수 있다.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+    depends_on:
+      web:
+        condition: service_started
+
+  web:
+    ports: !reset []
+    environment:
+      # 이 망에는 proxy와 web만 있다. 여기서 온 X-Forwarded-For·X-Forwarded-Proto만 믿는다.
+      TRUSTED_PROXY: ${TLS_EDGE_SUBNET:-172.31.253.0/29}
+    networks:
+      - default
+      - edge
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: ${TLS_EDGE_SUBNET:-172.31.253.0/29}
+
+volumes:
+  caddy-data:
+  caddy-config:

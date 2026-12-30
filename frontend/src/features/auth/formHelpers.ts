@@ -17,7 +17,7 @@ export function errorCode(error: unknown): string | null {
   return error instanceof ApiError ? error.code : null;
 }
 
-/** 메일 링크의 `#token=…`에서 토큰을 꺼낸다. 없으면 null. */
+/** 비밀번호 설정 링크의 `#token=…`에서 토큰을 꺼낸다. 없으면 null. */
 export function tokenFromHash(hash: string): string | null {
   const params = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
   const token = params.get("token");

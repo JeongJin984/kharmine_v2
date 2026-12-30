@@ -14,7 +14,7 @@
 | A06 | 스케줄 | /admin/schedules · /{id} | batch:read / configure | 매일 전체 시세 갱신 23:59, 종목 마스터 07:30, 최대 시도, 화면 시세 캐시 60초(30~600), 갱신 버튼 간격 30초(10~300), 정리 작업 DAILY_REPORT_STORAGE_GC 04:00·DAILY_HOUSEKEEPING 04:30. 캐시·버튼 간격은 DB market_data_setting에 저장. 한 폼에 모음 [추정] |
 | A07 | 신고 처리 | /admin/community-reports · /{id} | community:moderate | 상태 탭, 대상 콘텐츠, 숨김·처리·기각 |
 | A12 | 공개 리포트 | /admin/shared-reports · /{id} | community:moderate | 공개 중·숨김 탭, 제목·닉네임 검색, 제목·요약·작성자(본문은 회원 화면 링크), 숨김·풀기(사유), 작성자 커뮤니티 제한. 배치는 A07과 같음(와이어프레임 없음, jay 2026-12-29) |
-| A08 | 사용자 | /admin/users · /{id} | user:read / suspend | 마스킹 목록(계좌 수·마지막 거래 입력일), 정지, 커뮤니티 제한 |
+| A08 | 사용자 | /admin/users · /new · /{id} | user:read / suspend / iam:manage | 마스킹 목록(계좌 수·마지막 거래 입력일), 계정 만들기(이메일·닉네임·사유 → 일회용 비밀번호 설정 링크를 한 번 보여 줌, ADR 0036), 상세에서 링크 다시 발급, 정지, 커뮤니티 제한. 링크 복사 버튼 [추정] |
 | A09 | 세션 | /admin/sessions | session:*:any | 로그인됨 vs 온라인, 세션 종료 |
 | A10 | 그룹·역할 | /admin/groups · /admin/roles | iam:manage | 그룹 상세(역할·멤버), 역할 권한 체크박스, LAST_IAM_ADMIN_REQUIRED |
 | A11 | 감사 로그 | /admin/audit-logs | audit:read | 필터, keyset. 동작 코드 이름 [추정] |
@@ -23,3 +23,4 @@
 - 시세: 매일 23:59 PRICE_SYNC(A04) → 평가 재계산·라벨 재생성 → 사용자 화면 반영.
 - 장애: A01 실패·지연 확인 → A02 시세 현황 → 매핑 처리 또는 A04 재시작 / A05 수동 갱신(dry-run → 실제 반영).
 - 신고: A07 접수 → 숨김·처리·기각 → 필요 시 A08 커뮤니티 제한.
+- 계정: A08 계정 만들기 → 화면에 한 번 나온 링크를 사용자에게 직접 전달 → 사용자가 코어 S01에서 비밀번호 설정 → 로그인. 비밀번호를 잊으면 A08 상세에서 링크를 다시 발급한다(ADR 0036).

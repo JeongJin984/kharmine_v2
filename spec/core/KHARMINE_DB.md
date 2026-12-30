@@ -29,11 +29,11 @@
 |---|---|---|---|
 | (공통) | | | id·created_at·updated_at·version |
 | email | VARCHAR(255) | NULL | 입력값(앞뒤 공백 제거). 탈퇴 완료 시 NULL |
-| email_normalized | VARCHAR(255) | U, NULL | 비교용 정규화 값. 탈퇴 완료(WITHDRAWN) 시 NULL로 비워 같은 이메일로 재가입 가능 |
-| password_hash | VARCHAR(255) | NULL | Argon2id 해시. 응답·로그 금지. 탈퇴 완료 시 NULL |
+| email_normalized | VARCHAR(255) | U, NULL | 비교용 정규화 값. 탈퇴 완료(WITHDRAWN) 시 NULL로 비워 관리자가 같은 이메일로 새 계정을 만들 수 있다 |
+| password_hash | VARCHAR(255) | NULL | Argon2id 해시. 응답·로그 금지. 탈퇴 완료 시 NULL. 비밀번호를 정하기 전에는 누구도 모르는 무작위 값의 해시가 들어 있다 |
 | | | CK(account_status = 'WITHDRAWN' OR (email IS NOT NULL AND email_normalized IS NOT NULL AND password_hash IS NOT NULL)) | MySQL UNIQUE는 NULL 여러 개를 허용 |
 | nickname_normalized | VARCHAR(255) | U, NN | 비교용 정규화 닉네임 |
-| account_status | VARCHAR(32) | NN, CK | PENDING_VERIFICATION / ACTIVE / SUSPENDED / WITHDRAWAL_PENDING / WITHDRAWN |
+| account_status | VARCHAR(32) | NN, CK | PENDING_VERIFICATION(관리자가 만들었고 비밀번호를 아직 정하지 않음. 이름만 예전 그대로) / ACTIVE / SUSPENDED / WITHDRAWAL_PENDING / WITHDRAWN |
 | community_restricted_until | DATETIME(6) | | 커뮤니티 쓰기 제한 종료 시각 |
 | authorization_version | integer | NN, 기본 0 | 권한 변경 시 증가(어드민 문서 A1) |
 | last_login_at | DATETIME(6) | | |
@@ -51,7 +51,7 @@
 |---|---|---|---|
 | id | BINARY(16) | PK | |
 | user_id | BINARY(16) | NN, FK→app_user | |
-| purpose | VARCHAR(32) | NN, CK | EMAIL_VERIFICATION(24시간) / PASSWORD_RESET(30분) |
+| purpose | VARCHAR(32) | NN, CK | PASSWORD_RESET(24시간). 관리자가 발급하는 비밀번호 설정 링크다. EMAIL_VERIFICATION은 V0090에서 행을 지우고 CK에서 뺐다(ADR 0036) |
 | token_hash | VARCHAR(255) | U, NN | 토큰 원문은 저장하지 않음 |
 | expires_at | DATETIME(6) | NN | |
 | consumed_at | DATETIME(6) | | 일회용 |
@@ -75,7 +75,7 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | 컬럼 | 타입 | 제약 | 설명 |
 |---|---|---|---|
 | id | BINARY(16) | PK | |
-| user_id | BINARY(16) | NN, FK→app_user | 탈퇴·비밀번호 재설정 때 행을 지운다 |
+| user_id | BINARY(16) | NN, FK→app_user | 탈퇴하거나 링크로 비밀번호를 다시 정할 때 행을 지운다 |
 | name | VARCHAR(40) | NN, CK(1~40자) | 사용자가 붙인 이름 |
 | key_hash | CHAR(64) | U, NN | SHA-256. 원문은 저장하지 않는다 |
 | key_hint | VARCHAR(4) | NN | 원문의 끝 4자. 목록에서 구분용 |

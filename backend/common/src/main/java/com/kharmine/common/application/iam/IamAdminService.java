@@ -1,6 +1,7 @@
 package com.kharmine.common.application.iam;
 
 import com.kharmine.common.application.iam.IamStore.GroupRef;
+import com.kharmine.common.application.identity.AccountProvisioningService;
 import com.kharmine.common.application.identity.MfaStore;
 import com.kharmine.common.application.identity.SessionStore;
 import com.kharmine.common.application.identity.SessionStore.SessionActivity;
@@ -32,16 +33,18 @@ public class IamAdminService {
     private final SessionStore sessions;
     private final MfaStore mfa;
     private final AuditLog audit;
+    private final AccountProvisioningService provisioning;
     private final Clock clock;
 
     public IamAdminService(
             IamStore iam, UserAccountStore users, SessionStore sessions, MfaStore mfa, AuditLog audit,
-            Clock clock) {
+            AccountProvisioningService provisioning, Clock clock) {
         this.iam = iam;
         this.users = users;
         this.sessions = sessions;
         this.mfa = mfa;
         this.audit = audit;
+        this.provisioning = provisioning;
         this.clock = clock;
     }
 
@@ -143,6 +146,33 @@ public class IamAdminService {
         sessions.terminateAllOfUser(userId, null);
         audit.success(actorId, "MFA_RESET", "USER", userId.toString(), why, requestId,
                 Map.of("mfaEnrolled", true), Map.of("mfaEnrolled", false));
+    }
+
+    /**
+     * 계정 만들기 (AUTH-01, admin SPEC A3, ADR 0036). 가입 화면이 없으므로 계정은 여기서만 생긴다.
+     * 돌려주는 토큰은 비밀번호 설정 링크에 넣어 한 번만 보여 준다. 감사 로그에는 토큰도 이메일도 남기지 않는다.
+     */
+    @Transactional
+    public AccountProvisioningService.Invited createUser(
+            UUID actorId, String email, String nickname, String reason, String requestId) {
+        String why = requireReason(reason);
+        requirePermission(actorId, Permissions.IAM_MANAGE);
+        AccountProvisioningService.Invited invited = provisioning.createPendingUser(email, nickname);
+        audit.success(actorId, "USER_CREATE", "USER", invited.userId().toString(), why, requestId,
+                null, Map.of("accountStatus", AccountStatus.PENDING_VERIFICATION.name()));
+        return invited;
+    }
+
+    /** 비밀번호 설정 링크를 새로 낸다. 비밀번호를 잊은 사용자도 이 경로다. 앞서 낸 링크는 못 쓰게 된다. */
+    @Transactional
+    public String issuePasswordLink(UUID actorId, UUID userId, String reason, String requestId) {
+        String why = requireReason(reason);
+        requirePermission(actorId, Permissions.IAM_MANAGE);
+        UserAccount user = requireExistingUser(userId);
+        String token = provisioning.issuePasswordLink(userId);
+        audit.success(actorId, "USER_PASSWORD_LINK_ISSUE", "USER", userId.toString(), why, requestId,
+                null, Map.of("accountStatus", user.status().name()));
+        return token;
     }
 
     @Transactional

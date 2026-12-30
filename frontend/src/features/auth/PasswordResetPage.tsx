@@ -1,57 +1,30 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link } from "react-router";
-import { requestPasswordReset, resetPassword } from "../../api/auth";
+import { Link, useNavigate } from "react-router";
+import { resetPassword } from "../../api/auth";
 import { PASSWORD_MAX, PASSWORD_MIN, errorMessage } from "./formHelpers";
+import { ME_QUERY_KEY } from "./useMe";
 import { useTokenFromAddress } from "./useTokenFromAddress";
 
 /**
- * S01 비밀번호 재설정. 1단계: 메일 요청(항상 같은 안내). 2단계: 메일 링크(`#token=…`, 30분)로 들어와 새 비밀번호 입력.
+ * S01 비밀번호 설정. 관리자가 준 일회용 링크(`#token=…`, 24시간)로 들어와 비밀번호를 정한다.
+ * 새 계정의 첫 비밀번호와 잊어버린 비밀번호를 같은 화면에서 다룬다. 링크 없이 열면 안내만 보여 준다.
  */
 export function PasswordResetPage() {
   const token = useTokenFromAddress();
 
   // key: 다른 링크를 다시 열면 입력 상태를 새로 시작한다.
-  return token === null ? <RequestStep /> : <ConfirmStep key={token} token={token} />;
+  return token === null ? <NoLinkNotice /> : <SetPasswordForm key={token} token={token} />;
 }
 
-function RequestStep() {
-  const [email, setEmail] = useState("");
-  const mutation = useMutation({ mutationFn: () => requestPasswordReset(email) });
-
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    mutation.mutate();
-  }
-
+function NoLinkNotice() {
   return (
     <main className="auth">
-      <h1>비밀번호 재설정</h1>
-      {mutation.isSuccess ? (
-        <p role="status">
-          가입된 주소라면 재설정 메일을 보냈습니다. 30분 안에 메일의 링크를 눌러 주세요.
-        </p>
-      ) : (
-        <form onSubmit={onSubmit} noValidate>
-          <label htmlFor="reset-email">이메일</label>
-          <input
-            id="reset-email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          {mutation.isError && (
-            <p className="form-error" role="alert">
-              {errorMessage(mutation.error)}
-            </p>
-          )}
-          <button type="submit" disabled={mutation.isPending || email === ""}>
-            {mutation.isPending ? "보내는 중…" : "재설정 메일 보내기"}
-          </button>
-        </form>
-      )}
+      <h1>비밀번호 설정</h1>
+      <p role="status">
+        이 화면은 관리자가 준 비밀번호 설정 링크로 열어야 합니다. 링크가 없거나 만료됐다면 관리자에게 새 링크를
+        요청하세요.
+      </p>
       <p className="auth-links">
         <Link to="/login">로그인으로</Link>
       </p>
@@ -59,11 +32,20 @@ function RequestStep() {
   );
 }
 
-function ConfirmStep({ token }: { token: string }) {
+function SetPasswordForm({ token }: { token: string }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [password, setPassword] = useState("");
   const [passwordAgain, setPasswordAgain] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
-  const mutation = useMutation({ mutationFn: () => resetPassword(token, password) });
+  const mutation = useMutation({
+    mutationFn: () => resetPassword(token, password),
+    onSuccess: async () => {
+      // 비밀번호를 정하면 그 계정의 세션이 모두 끊긴다. 이 브라우저의 로그인 상태도 다시 확인한다.
+      await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+      await navigate("/login?password-set", { replace: true });
+    },
+  });
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -80,23 +62,11 @@ function ConfirmStep({ token }: { token: string }) {
     mutation.mutate();
   }
 
-  if (mutation.isSuccess) {
-    return (
-      <main className="auth">
-        <h1>비밀번호 재설정</h1>
-        <p role="status">비밀번호를 바꿨습니다. 모든 기기에서 로그아웃되었으니 새 비밀번호로 로그인해 주세요.</p>
-        <p className="auth-links">
-          <Link to="/login">로그인으로</Link>
-        </p>
-      </main>
-    );
-  }
-
   const shownError = localError ?? (mutation.isError ? errorMessage(mutation.error) : null);
 
   return (
     <main className="auth">
-      <h1>새 비밀번호 정하기</h1>
+      <h1>비밀번호 설정</h1>
       <form onSubmit={onSubmit} noValidate>
         <label htmlFor="reset-password">새 비밀번호</label>
         <input
@@ -109,7 +79,7 @@ function ConfirmStep({ token }: { token: string }) {
           onChange={(event) => setPassword(event.target.value)}
         />
         <p id="reset-password-hint" className="hint">
-          {PASSWORD_MIN}~{PASSWORD_MAX}자
+          {PASSWORD_MIN}~{PASSWORD_MAX}자. 설정하면 모든 기기에서 로그아웃됩니다.
         </p>
         <label htmlFor="reset-password-again">새 비밀번호 확인</label>
         <input
@@ -126,13 +96,11 @@ function ConfirmStep({ token }: { token: string }) {
           </p>
         )}
         <button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "변경 중…" : "변경하고 모든 기기에서 로그아웃"}
+          {mutation.isPending ? "설정 중…" : "비밀번호 설정하기"}
         </button>
       </form>
       <p className="auth-links">
-        <Link to="/password-reset" reloadDocument>
-          재설정 메일 다시 요청하기
-        </Link>
+        <Link to="/login">로그인으로</Link>
       </p>
     </main>
   );

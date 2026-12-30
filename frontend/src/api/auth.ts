@@ -32,18 +32,6 @@ export async function fetchMe(): Promise<Me | null> {
   }
 }
 
-export function signUp(email: string, password: string, nickname: string): Promise<unknown> {
-  return apiSend("POST", "/users", { email, password, nickname });
-}
-
-export function verifyEmail(token: string): Promise<unknown> {
-  return apiSend("POST", "/email-verifications", { token });
-}
-
-export function resendVerification(email: string): Promise<unknown> {
-  return apiSend("POST", "/email-verification-requests", { email });
-}
-
 export async function login(email: string, password: string): Promise<void> {
   try {
     await apiSend("POST", "/sessions", { email, password });
@@ -61,10 +49,7 @@ export async function logout(): Promise<void> {
   }
 }
 
-export function requestPasswordReset(email: string): Promise<unknown> {
-  return apiSend("POST", "/password-reset-requests", { email });
-}
-
+/** 관리자가 준 일회용 링크의 토큰으로 비밀번호를 정한다(새 계정의 첫 비밀번호, 잊어버린 비밀번호 모두). */
 export function resetPassword(token: string, newPassword: string): Promise<unknown> {
   return apiSend("POST", "/password-resets", { token, newPassword });
 }

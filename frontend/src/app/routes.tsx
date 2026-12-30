@@ -1,8 +1,6 @@
 import type { RouteObject } from "react-router";
 import { LoginPage } from "../features/auth/LoginPage";
 import { PasswordResetPage } from "../features/auth/PasswordResetPage";
-import { SignupPage } from "../features/auth/SignupPage";
-import { VerifyEmailPage } from "../features/auth/VerifyEmailPage";
 import { AccountDetailPage } from "../features/accounts/AccountDetailPage";
 import { AccountsPage } from "../features/accounts/AccountsPage";
 import { AssetsPage } from "../features/assets/AssetsPage";
@@ -33,13 +31,12 @@ import { NotFoundPage } from "./NotFoundPage";
 
 // 화면은 마일스톤마다 features/ 아래에 추가한다 (ui/core/KHARMINE_SCREENS.md).
 export const routes: RouteObject[] = [
-  // 로그인 전 화면 (S01). 상단 메뉴가 없다.
+  // 로그인 전 화면 (S01). 상단 메뉴가 없다. 가입 화면은 없다(계정은 관리자가 만든다).
   {
     element: <AuthLayout />,
     children: [
       { path: "/login", element: <LoginPage /> },
-      { path: "/signup", element: <SignupPage /> },
-      { path: "/verify-email", element: <VerifyEmailPage /> },
+      // 관리자가 준 일회용 링크(#token=…)로 비밀번호를 정한다.
       { path: "/password-reset", element: <PasswordResetPage /> },
     ],
   },

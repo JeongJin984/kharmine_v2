@@ -5,7 +5,7 @@
 - **선택:**
   1. **admin 앱 골격을 M0에 포함.** ARCH 9장 M0 행은 core/worker/web 골격만 적지만 완료 기준 "전 서비스 기동"과 Compose 구성에 admin이 있다. 화면·로그인 없이 `/admin/**` 전부 거부만 한다.
   2. **M0 마이그레이션은 Spring Session·`BATCH_*`만.** `job_*`와 업무 테이블은 해당 마일스톤(M1·M2)에서 만든다.
-  3. **호스팅 CI 설정 파일 없음.** CI 플랫폼이 정해지지 않아 `scripts/verify.sh`를 단일 진입점으로 둔다.
+  3. **호스팅 CI 설정 파일 없음.** CI 플랫폼이 정해지지 않아 `scripts/dev/verify.sh`를 단일 진입점으로 둔다.
   4. **Playwright는 M1부터.** M0에는 E2E로 볼 화면이 없다.
   5. **작업 브랜치.** 문서 최초 커밋은 `main`, M0 작업은 `m0-repository` 브랜치.
   6. **패키지 이름** `com.kharmine.{common,core,admin,worker}`. `MarketDataAdapter` 인터페이스와 값 타입은 순수 Java라 `common.domain.marketdata`에 둔다(구현은 `integrations`).

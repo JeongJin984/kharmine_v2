@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { signUpAndLogIn } from "./helpers";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, createUserAndLogIn } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 // 이름을 다시 입력해야 포트폴리오를 지울 수 있고, 계좌의 자산은 남는다 (S07, AT-117).
-test("delete a portfolio by retyping its name", async ({ page, request }) => {
-  await signUpAndLogIn(page, request);
+test("delete a portfolio by retyping its name", async ({ page }) => {
+  await createUserAndLogIn(page);
   await page.goto("/accounts");
   await page.getByLabel("이름 (1~40자)").fill("남을 계좌");
   await page.getByRole("button", { name: "계좌 만들기" }).click();

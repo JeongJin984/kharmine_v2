@@ -74,6 +74,10 @@ public class AdminSecurityConfiguration {
                         .requestMatchers("/admin/groups/**", "/admin/roles/**")
                         .access(admin(mfa, Permissions.IAM_MANAGE))
 
+                        // 계정 만들기와 비밀번호 설정 링크 (ADR 0036). 목록·상세 규칙보다 앞에 둔다.
+                        .requestMatchers("/admin/users/new").access(admin(mfa, Permissions.IAM_MANAGE))
+                        .requestMatchers(HttpMethod.POST, "/admin/users", "/admin/users/*/password-link")
+                        .access(admin(mfa, Permissions.IAM_MANAGE))
                         .requestMatchers(HttpMethod.POST, "/admin/users/*/suspend", "/admin/users/*/unsuspend")
                         .access(admin(mfa, Permissions.USER_SUSPEND))
                         .requestMatchers(HttpMethod.POST, "/admin/users/*/mfa-reset")

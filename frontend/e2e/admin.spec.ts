@@ -1,36 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { type Page, expect, test } from "@playwright/test";
-import { buy, signUpAndLogIn } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, adminLogin, buy, createUserAndLogIn, reauthenticateIfAsked } from "./helpers";
 
 // Admin 주요 흐름 (admin TEST 2장): 정지(재인증·확인 대화상자), 그룹 멤버 변경, 수동 실행 → worker 처리.
 // 떠 있는 로컬 스택의 운영자 계정이 필요하다: E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD (.env의 BOOTSTRAP_ADMIN_*와 같은 값).
 // 재시작의 정확한 동작(AT-44)은 worker 통합 테스트가 맡는다. 여기서는 화면 흐름만 본다.
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL;
-const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD;
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
-test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, "E2E_ADMIN_EMAIL·E2E_ADMIN_PASSWORD가 없어 Admin E2E를 건너뜁니다.");
-
-async function adminLogin(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("이메일").fill(ADMIN_EMAIL ?? "");
-  await page.getByLabel("비밀번호").fill(ADMIN_PASSWORD ?? "");
-  await page.getByRole("button", { name: "로그인" }).click();
-  await expect(page.getByRole("heading", { name: "운영 현황" })).toBeVisible();
-}
-
-/** 재인증 화면이면 비밀번호를 다시 넣고 원래 화면으로 돌아간다. */
-async function reauthenticateIfAsked(page: Page) {
-  if (page.url().includes("/admin/reauthenticate")) {
-    await page.getByLabel("비밀번호").fill(ADMIN_PASSWORD ?? "");
-    await page.getByRole("button", { name: "확인" }).click();
-  }
-}
-
-test("운영자가 사용자를 정지·해제하고, 그룹 멤버를 바꾸고, 수동 시세 갱신을 실행한다", async ({ page, request, browser }) => {
-  // 일반 사용자 한 명을 만든다(사용자 앱에서 가입).
+test("운영자가 사용자를 정지·해제하고, 그룹 멤버를 바꾸고, 수동 시세 갱신을 실행한다", async ({ page, browser }) => {
+  // 일반 사용자 한 명을 만든다(운영자가 계정을 만들고 사용자가 링크로 비밀번호를 정한다).
   const memberContext = await browser.newContext();
   const memberPage = await memberContext.newPage();
-  const nickname = await signUpAndLogIn(memberPage, request);
+  const nickname = await createUserAndLogIn(memberPage);
   // 시세 갱신은 누군가 보유한 종목이 있어야 실행된다. 빈 DB에서도 돌도록 직접 만든다.
   await memberPage.getByRole("link", { name: "계좌", exact: true }).click();
   await memberPage.getByLabel("이름 (1~40자)").fill("E2E 계좌");

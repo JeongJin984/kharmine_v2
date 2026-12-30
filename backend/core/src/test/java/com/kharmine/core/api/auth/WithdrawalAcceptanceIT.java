@@ -1,6 +1,7 @@
 package com.kharmine.core.api.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kharmine.common.application.community.BadgeService;
 import com.kharmine.common.application.identity.WithdrawalService;
@@ -10,6 +11,8 @@ import com.kharmine.common.application.portfolio.PortfolioEvaluator;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.support.Ids;
 import com.kharmine.common.domain.id.UuidV7;
+import com.kharmine.common.domain.error.DomainException;
+import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.core.support.ApiClient;
 import com.kharmine.core.support.ApiIntegrationTest;
 import com.kharmine.core.support.LedgerFixture;
@@ -185,12 +188,12 @@ class WithdrawalAcceptanceIT extends ApiIntegrationTest {
         // 처리 중: 로그인할 수 없고, 같은 이메일로 새 계정이 생기지 않는다.
         ApiClient.Response login = browser().post("/sessions", Map.of("email", email, "password", PASSWORD));
         assertThat(login.errorCode()).isEqualTo("INVALID_CREDENTIALS");
-        browser().post("/users", signUpBody(email, uniqueNickname()));
+        assertThatThrownBy(() -> invite(email, uniqueNickname())).isInstanceOf(DomainException.class);
         assertThat(userId(email)).isEqualTo(user);
     }
 
     @Test
-    @DisplayName("AT-60·78·80 삭제 처리: 금융 기록은 사라지고 뼈대만 남으며, 같은 이메일로 재가입할 수 있다")
+    @DisplayName("AT-60·78·80 삭제 처리: 금융 기록은 사라지고 뼈대만 남으며, 운영자가 같은 이메일로 새 계정을 만들 수 있다")
     void at60_erasureLeavesOnlyTheSkeleton() {
         String bystanderEmail = verifiedUser();
         ApiClient bystander = loggedIn(bystanderEmail);
@@ -277,11 +280,12 @@ class WithdrawalAcceptanceIT extends ApiIntegrationTest {
         assertThat(bystander.get("/accounts").data().path("items").size()).isEqualTo(2);
         assertThat(count("SELECT COUNT(*) FROM ledger_entry WHERE owner_user_id = ?", other)).isEqualTo(5);
 
-        // 재가입: 새 계정이고 이전 데이터와 이어지지 않는다. 이전 닉네임은 쓸 수 없다.
-        assertThat(browser().post("/users", signUpBody(email, nickname)).errorCode()).isEqualTo("NICKNAME_CONFLICT");
-        ApiClient again = browser();
-        assertThat(again.post("/users", signUpBody(email, uniqueNickname())).status()).isEqualTo(201);
-        ok(again.post("/email-verifications", Map.of("token", mailbox.verificationToken(email))));
+        // 다시 쓰기: 운영자가 같은 이메일로 새 계정을 만든다. 이전 데이터와 이어지지 않고, 이전 닉네임은 쓸 수 없다.
+        assertThatThrownBy(() -> invite(email, nickname))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.NICKNAME_CONFLICT));
+        String link = invite(email, uniqueNickname());
+        ok(browser().post("/password-resets", Map.of("token", link, "newPassword", PASSWORD)));
         ApiClient fresh = loggedIn(email);
         assertThat(userId(email)).isNotEqualTo(user);
         assertThat(fresh.get("/accounts").data().path("items").size()).isZero();

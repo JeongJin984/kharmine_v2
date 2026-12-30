@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { signUpAndLogIn } from "./helpers";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, createUserAndLogIn } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 // 계좌 만들기 → 거래 입력 → 시세 갱신 → 평가 확인 → 거래 삭제 (S02·S03·S04·S05·S14, 모의 시세).
-test("record trades in an account and see them valued with demo prices", async ({ page, request }) => {
-  await signUpAndLogIn(page, request);
+test("record trades in an account and see them valued with demo prices", async ({ page }) => {
+  await createUserAndLogIn(page);
 
   // 모의 시세 환경에서는 배너가 항상 보인다.
   await expect(page.getByText("데모 시세 — 실제 가격이 아닙니다")).toBeVisible();

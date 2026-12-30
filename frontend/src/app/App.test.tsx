@@ -228,95 +228,83 @@ describe("login", () => {
   });
 });
 
-describe("sign-up", () => {
-  it("explains a password mismatch without calling the server", async () => {
-    const api = stubApi(() => undefined);
-    renderAt("/signup");
+describe("login without sign-up", () => {
+  it("tells the visitor that an administrator creates accounts and offers no sign-up or mail link", async () => {
+    stubApi(notSignedIn);
+    renderAt("/login");
 
-    fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "new@example.com" } });
-    fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: "correct horse battery" } });
-    fireEvent.change(screen.getByLabelText("비밀번호 확인"), { target: { value: "correct horse batteri" } });
-    fireEvent.change(screen.getByLabelText("닉네임"), { target: { value: "새회원" } });
-    fireEvent.click(screen.getByRole("button", { name: "가입하고 확인 메일 받기" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("비밀번호 확인이 일치하지 않습니다.");
-    expect(api.calls).toHaveLength(0);
+    expect(await screen.findByText(/계정은 관리자가 만듭니다/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "회원가입" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "비밀번호 찾기" })).not.toBeInTheDocument();
   });
 
-  it("submits and moves on to the email confirmation notice", async () => {
-    const api = stubApi((call) =>
-      call.method === "POST" && call.path === "/users" ? ok({ accountStatus: "PENDING_VERIFICATION" }, 201) : undefined,
-    );
-    const router = renderAt("/signup");
-
-    fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "new@example.com" } });
-    fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: "correct horse battery" } });
-    fireEvent.change(screen.getByLabelText("비밀번호 확인"), { target: { value: "correct horse battery" } });
-    fireEvent.change(screen.getByLabelText("닉네임"), { target: { value: "새회원" } });
-    fireEvent.click(screen.getByRole("button", { name: "가입하고 확인 메일 받기" }));
-
-    expect(await screen.findByText(/확인 메일을 보냈습니다/)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/verify-email");
-    expect(api.calls.find((call) => call.path === "/users")?.body).toEqual({
-      email: "new@example.com",
-      password: "correct horse battery",
-      nickname: "새회원",
-    });
+  it("has no sign-up or email confirmation screens", async () => {
+    stubApi(notSignedIn);
+    renderAt("/signup");
+    expect(await screen.findByRole("heading", { name: "페이지를 찾을 수 없습니다" })).toBeInTheDocument();
   });
 });
 
-describe("email link", () => {
-  it("verifies with the token from the address and removes it from the address at once", async () => {
-    window.history.replaceState(null, "", "/verify-email#token=abc123");
-    const api = stubApi((call) =>
-      call.method === "POST" && call.path === "/email-verifications" ? ok({ accountStatus: "ACTIVE" }, 201) : undefined,
-    );
-    renderAt("/verify-email");
-
-    expect(await screen.findByText("이메일 확인이 끝났습니다. 이제 로그인할 수 있습니다.")).toBeInTheDocument();
-    expect(window.location.hash).toBe("");
-    const verification = api.calls.filter((call) => call.path === "/email-verifications");
-    // 한 번만 보낸다(토큰은 일회용이다).
-    expect(verification).toHaveLength(1);
-    expect(verification[0]?.body).toEqual({ token: "abc123" });
-  });
-
-  it("offers to resend when the link has expired", async () => {
-    window.history.replaceState(null, "", "/verify-email#token=expired");
-    stubApi((call) => {
-      if (call.path === "/email-verifications") {
-        return apiError(422, "TOKEN_INVALID", "링크가 만료되었거나 이미 사용되었습니다. 새 메일을 요청해 주세요.");
-      }
-      if (call.path === "/email-verification-requests") {
-        return ok({}, 202);
-      }
-      return undefined;
-    });
-    renderAt("/verify-email");
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("링크가 만료되었거나 이미 사용되었습니다.");
-    fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "new@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "확인 메일 다시 보내기" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("메일을 다시 보냈습니다"));
-  });
-
-  it("asks for a new password when opened from a reset link and keeps the token out of the address", async () => {
+describe("password link", () => {
+  it("sets the password with the token from the address, removes it at once and goes to the login page", async () => {
     window.history.replaceState(null, "", "/password-reset#token=reset-token");
-    const api = stubApi((call) =>
-      call.method === "POST" && call.path === "/password-resets" ? ok({}, 201) : undefined,
-    );
-    renderAt("/password-reset");
+    const api = stubApi((call) => {
+      if (call.method === "POST" && call.path === "/password-resets") {
+        return ok({}, 201);
+      }
+      return notSignedIn(call);
+    });
+    const router = renderAt("/password-reset");
 
-    expect(await screen.findByRole("heading", { name: "새 비밀번호 정하기" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "비밀번호 설정" })).toBeInTheDocument();
     expect(window.location.hash).toBe("");
     fireEvent.change(screen.getByLabelText("새 비밀번호"), { target: { value: "a brand new passphrase" } });
     fireEvent.change(screen.getByLabelText("새 비밀번호 확인"), { target: { value: "a brand new passphrase" } });
-    fireEvent.click(screen.getByRole("button", { name: "변경하고 모든 기기에서 로그아웃" }));
+    fireEvent.click(screen.getByRole("button", { name: "비밀번호 설정하기" }));
 
-    expect(await screen.findByText(/모든 기기에서 로그아웃되었으니/)).toBeInTheDocument();
+    expect(await screen.findByText(/비밀번호를 설정했습니다/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
     expect(api.calls.find((call) => call.path === "/password-resets")?.body).toEqual({
       token: "reset-token",
       newPassword: "a brand new passphrase",
     });
+  });
+
+  it("explains a password mismatch without calling the server", async () => {
+    window.history.replaceState(null, "", "/password-reset#token=reset-token");
+    const api = stubApi(() => undefined);
+    renderAt("/password-reset");
+
+    fireEvent.change(await screen.findByLabelText("새 비밀번호"), { target: { value: "a brand new passphrase" } });
+    fireEvent.change(screen.getByLabelText("새 비밀번호 확인"), { target: { value: "a brand new passphrasf" } });
+    fireEvent.click(screen.getByRole("button", { name: "비밀번호 설정하기" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("비밀번호 확인이 일치하지 않습니다.");
+    expect(api.calls.filter((call) => call.path === "/password-resets")).toHaveLength(0);
+  });
+
+  it("shows the server's message when the link has expired or was already used", async () => {
+    window.history.replaceState(null, "", "/password-reset#token=expired");
+    stubApi((call) =>
+      call.path === "/password-resets"
+        ? apiError(422, "TOKEN_INVALID", "링크가 만료되었거나 이미 사용되었습니다. 관리자에게 새 링크를 요청해 주세요.")
+        : undefined,
+    );
+    renderAt("/password-reset");
+
+    fireEvent.change(await screen.findByLabelText("새 비밀번호"), { target: { value: "a brand new passphrase" } });
+    fireEvent.change(screen.getByLabelText("새 비밀번호 확인"), { target: { value: "a brand new passphrase" } });
+    fireEvent.click(screen.getByRole("button", { name: "비밀번호 설정하기" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("관리자에게 새 링크를 요청해 주세요.");
+  });
+
+  it("asks for the administrator's link when opened without one", async () => {
+    const api = stubApi(() => undefined);
+    renderAt("/password-reset");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("관리자가 준 비밀번호 설정 링크로 열어야 합니다");
+    expect(screen.queryByLabelText("이메일")).not.toBeInTheDocument();
+    expect(api.calls.filter((call) => call.method === "POST")).toHaveLength(0);
   });
 });

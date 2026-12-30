@@ -99,7 +99,7 @@
 ### 1.10 보안
 
 - 모든 요청에서 서버가 권한과 소유권을 검사한다. 소유 조건은 쿼리에 포함(`findByIdAndOwnerUserId`). 대량 요청은 모든 대상을 검사한다.
-- 이메일·비밀번호·토큰은 쿼리 문자열이 아니라 body로만 받는다. 이메일 확인·재설정 링크의 URL 토큰은 처리 즉시 주소에서 제거한다.
+- 이메일·비밀번호·토큰은 쿼리 문자열이 아니라 body로만 받는다. 비밀번호 설정 링크의 토큰은 URL 조각(#) 뒤에 두고 처리 즉시 주소에서 제거한다.
 - 비동기 작업이 나중에 실패해도 최초 HTTP 응답 코드는 바뀌지 않는다. 실패는 작업 리소스의 `errorCode`로 확인한다.
 
 ---
@@ -113,14 +113,10 @@
 | 메서드 | 경로 | 권한·조건 | 성공 | 설명 |
 |---|---|---|---|---|
 | GET | `/csrf-token` | 없음 | 200 | 현재 세션 CSRF 토큰과 헤더 이름. 캐시 금지 |
-| POST | `/users` | 비로그인 | 201 | 가입(이메일·비밀번호·닉네임) + 확인 메일 발송 |
-| POST | `/email-verifications` | 없음 | 201 | 확인 토큰 제출 |
-| POST | `/email-verification-requests` | 없음 | 202 | 확인 메일 재발송. 계정 존재 여부와 무관하게 같은 응답 |
 | POST | `/sessions` | 없음 | 201 | 로그인. 세션 ID 회전, 이후 CSRF 토큰 재요청 |
 | DELETE | `/sessions/current` | 로그인 | 204 | 로그아웃 |
 | POST | `/reauthentications` | 로그인 | 201 | 민감 작업 전 비밀번호 재확인(5분 유효) |
-| POST | `/password-reset-requests` | 없음 | 202 | 재설정 메일 요청. 항상 같은 응답 |
-| POST | `/password-resets` | 없음 | 201 | 일회용 토큰 + 새 비밀번호. 성공 시 전 세션 폐기 |
+| POST | `/password-resets` | 없음 | 201 | 관리자가 발급한 일회용 토큰 + 새 비밀번호. 새 계정이면 이때 ACTIVE가 된다. 성공 시 전 세션 폐기·AI 연결 키 삭제 |
 | PUT | `/me/password` | 로그인 | 204 | 현재 비밀번호 확인 후 변경 |
 | GET | `/me` | 로그인 | 200 | 본인 프로필·상태·권한·라벨 설정 |
 | PATCH | `/me` | 로그인, M | 200 | 닉네임 수정 |
@@ -303,11 +299,11 @@ REST 규격에 맞추며 바뀐 경로다. 나머지 경로는 원본과 같다.
 | 원본 | REST_API |
 |---|---|
 | `GET /auth/csrf` | `GET /csrf-token` |
-| `POST /auth/register` | `POST /users` |
-| `POST /auth/verify-email` · `/auth/resend-verification` | `POST /email-verifications` · `POST /email-verification-requests` |
+| `POST /auth/register` | 없앰. 계정은 관리자가 만든다(어드민 WEB 2.3, ADR 0036) |
+| `POST /auth/verify-email` · `/auth/resend-verification` | 없앰(메일을 보내지 않는다, ADR 0036) |
 | `POST /auth/login` · `/auth/logout` | `POST /sessions` · `DELETE /sessions/current` |
 | `POST /auth/reauthenticate` | `POST /reauthentications` |
-| `POST /auth/password-reset/request` · `/confirm` | `POST /password-reset-requests` · `POST /password-resets` |
+| `POST /auth/password-reset/request` · `/confirm` | 요청은 없앰(관리자가 링크를 발급한다) · `POST /password-resets` |
 | `POST /auth/change-password` | `PUT /me/password` |
 | `PATCH /me/profile` | `PATCH /me` |
 | `POST /me/sessions/revoke-others` | `DELETE /me/sessions?scope=others` |

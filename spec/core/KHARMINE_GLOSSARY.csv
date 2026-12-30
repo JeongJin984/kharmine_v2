@@ -52,7 +52,8 @@ ETag / If-Match,낙관적 잠금,API,"자원 버전 기반 충돌 검사. 누락
 Public Profile,공개 프로필,커뮤니티,로그인 ID와 분리된 커뮤니티용 가명 식별자,CORE 10
 Post Tag,글 태그,커뮤니티,글에 붙이는 이름 0~10개. 게시판을 대신한다(ADR 0030),CORE 10
 Badge,라벨,커뮤니티,커뮤니티에 표시하는 보유 라벨. 본인 입력 기준. 공개 동의 기본 OFF,CORE 10
-Account Status,계정 상태,상태값,PENDING_VERIFICATION / ACTIVE / SUSPENDED / WITHDRAWAL_PENDING / WITHDRAWN,CORE 5
+Account Status,계정 상태,상태값,"PENDING_VERIFICATION(관리자가 만들었고 비밀번호를 아직 정하지 않음. 이름만 예전 그대로다) / ACTIVE / SUSPENDED / WITHDRAWAL_PENDING / WITHDRAWN",CORE 5
+Password Setup Link,비밀번호 설정 링크,인증,"관리자 화면에 한 번만 보이는 일회용 링크. 관리자가 사용자에게 직접 전달하고 사용자가 비밀번호를 정한다. 24시간, 해시 저장. 새 계정과 잊은 비밀번호에 같이 쓴다(ADR 0036)","CORE 5, ADMIN A3"
 Community Restriction,커뮤니티 제한,운영,읽기·자산 기능은 유지하고 글·댓글 쓰기만 막는 제재. communityRestrictedUntil,"CORE 5, ADMIN A3"
 Mock Adapter,모의 시세 어댑터,연동,실제 제공자 대신 fixture로 결정적 가격·환율을 주는 어댑터. 장애 시나리오 재현,"CORE 13, ARCH 8"
 MarketDataAdapter,시세 어댑터,연동,가격·환율을 제공하는 인터페이스. 환율 방향은 1 quoteCurrency = rate KRW,CORE 13

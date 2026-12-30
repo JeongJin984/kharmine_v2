@@ -9,7 +9,7 @@
 ## 1. 공통
 
 - 모든 경로는 `/admin` 아래, `admin:access` + 표의 권한. 권한이 없으면 403 오류 화면, 로그인 안 했으면 `/admin/login`으로. Admin은 별도 실행 앱(어드민 아키텍처 2장).
-- 변경은 모두 **폼 POST**이고 처리 후 리다이렉트(PRG) + 결과 flash 메시지. 모든 폼에 CSRF 숨김 필드와 일회용 제출 토큰.
+- 변경은 모두 **폼 POST**이고 처리 후 리다이렉트(PRG) + 결과 flash 메시지. 모든 폼에 CSRF 숨김 필드와 일회용 제출 토큰. 한 번만 보여 주는 비밀(MFA 복구 코드, 비밀번호 설정 링크)은 예외로 POST 응답에서 바로 그린다. 리다이렉트하면 세션 저장소에 평문으로 남기 때문이다. 그 화면은 캐시하지 않고, 새로 고치면 다시 나오지 않는다.
 - 표의 표시: `R` = 최근 5분 재인증 필요(없으면 재인증 화면으로 보낸 뒤 복귀), `V` = `version` 숨김 필드로 충돌 검사, 사유 = `reason` 입력 필수.
 - 타인 금융정보를 보여 주는 화면은 없다. 세션 비밀값·비밀번호 해시는 화면에 나오지 않는다.
 
@@ -59,7 +59,10 @@
 | 메서드 | 경로 | 권한·조건 | 설명 |
 |---|---|---|---|
 | GET | `/admin/users` | user:read | 마스킹 목록. 필터 상태·그룹·검색어, 서버 페이지네이션 |
+| GET | `/admin/users/new` | iam:manage | 계정 생성 폼(이메일·닉네임·사유). 비밀번호 입력란은 없다 |
+| POST | `/admin/users` | iam:manage, R, 사유 | 계정을 만들고 일회용 비밀번호 설정 링크를 한 번 보여 준다(PRG 예외, ADR 0036). 이메일·닉네임이 이미 있으면 오류 |
 | GET | `/admin/users/{userId}` | user:read | 기본 정보·그룹·세션 요약(금융정보 없음) |
+| POST | `/admin/users/{userId}/password-link` | iam:manage, R, 사유 | 새 비밀번호 설정 링크를 한 번 보여 준다(PRG 예외). 앞서 발급한 링크는 못 쓴다. 비밀번호 설정 전·활성 계정만 |
 | POST | `/admin/users/{userId}/suspend` | user:suspend, R, 사유 | 정지(확인 대화상자). 본인·마지막 관리자는 오류 |
 | POST | `/admin/users/{userId}/unsuspend` | user:suspend, R, 사유 | 정지 해제 |
 | POST | `/admin/users/{userId}/community-restriction` | community:moderate, 사유 | 커뮤니티 제한 설정(종료 일시) |

@@ -40,7 +40,7 @@ public final class ErrorMessages {
             case FORBIDDEN -> "이 기능을 사용할 권한이 없습니다.";
             case CSRF_INVALID -> "요청을 확인하지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.";
             case REAUTHENTICATION_REQUIRED -> "비밀번호를 다시 확인해 주세요.";
-            case EMAIL_NOT_VERIFIED -> "이메일 확인이 필요합니다. 확인 메일의 링크를 눌러 주세요.";
+            case EMAIL_NOT_VERIFIED -> "비밀번호를 아직 정하지 않은 계정입니다. 관리자에게 설정 링크를 요청해 주세요.";
             case ACCOUNT_SUSPENDED -> "이용이 정지된 계정입니다.";
             case RESOURCE_NOT_FOUND -> "요청한 항목을 찾을 수 없습니다.";
             case LAST_IAM_ADMIN_REQUIRED -> "권한을 관리할 수 있는 관리자가 한 명은 남아 있어야 합니다.";
@@ -72,7 +72,7 @@ public final class ErrorMessages {
             case REPORT_STORAGE_UNAVAILABLE -> "리포트 저장소에 연결할 수 없습니다. 잠시 후 다시 시도하세요.";
             case VERSION_CONFLICT -> "다른 곳에서 먼저 바뀌었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.";
             case PRECONDITION_REQUIRED -> "변경하려는 버전을 함께 보내야 합니다.";
-            case TOKEN_INVALID -> "링크가 만료되었거나 이미 사용되었습니다. 새 메일을 요청해 주세요.";
+            case TOKEN_INVALID -> "링크가 만료되었거나 이미 사용되었습니다. 관리자에게 새 링크를 요청해 주세요.";
             case RATE_LIMITED -> "시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.";
             case PROVIDER_NOT_IMPLEMENTED -> "이 시세 제공자는 아직 연동되지 않았습니다.";
             case INVALID_REQUEST -> "요청 형식이 올바르지 않습니다.";

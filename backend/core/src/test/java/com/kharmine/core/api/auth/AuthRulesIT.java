@@ -1,8 +1,11 @@
 package com.kharmine.core.api.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kharmine.common.application.identity.UserAccountStore;
+import com.kharmine.common.domain.error.DomainException;
+import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.identity.AccountStatus;
 import com.kharmine.core.support.ApiClient;
 import com.kharmine.core.support.ApiIntegrationTest;
@@ -23,20 +26,18 @@ class AuthRulesIT extends ApiIntegrationTest {
     JdbcClient jdbc;
 
     @Test
-    void signUpWithAnExistingEmailLooksTheSameAndSendsNothing() {
+    void creatingAnAccountWithAnExistingEmailIsRefusedAndCreatesNothing() {
         String email = uniqueEmail();
-        ApiClient client = browser();
-        ApiClient.Response first = client.post("/users", signUpBody(email, uniqueNickname()));
-        String firstToken = mailbox.verificationToken(email);
-        int sentAfterFirst = mailbox.sentCount();
+        String firstToken = invite(email, uniqueNickname());
 
-        ApiClient.Response second = client.post("/users", signUpBody(email.toUpperCase(), uniqueNickname()));
+        // 이메일은 대소문자를 가리지 않고 하나뿐이다.
+        assertThatThrownBy(() -> invite(email.toUpperCase(), uniqueNickname()))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID_REQUEST));
 
-        assertThat(second.status()).isEqualTo(first.status()).isEqualTo(201);
-        assertThat(second.data()).isEqualTo(first.data());
-        assertThat(mailbox.sentCount()).isEqualTo(sentAfterFirst);
-        // 먼저 가입한 사람의 토큰은 여전히 유효하다(남이 같은 이메일로 가입을 시도해도 방해받지 않는다).
-        assertThat(client.post("/email-verifications", Map.of("token", firstToken)).status()).isEqualTo(201);
+        // 먼저 낸 링크는 여전히 유효하다.
+        assertThat(browser().post("/password-resets", Map.of("token", firstToken, "newPassword", PASSWORD)).status())
+                .isEqualTo(201);
         assertThat(jdbc.sql("SELECT COUNT(*) FROM app_user WHERE email_normalized = ?")
                         .param(email)
                         .query(Integer.class)
@@ -47,71 +48,65 @@ class AuthRulesIT extends ApiIntegrationTest {
     @Test
     void nicknameIsUniqueAfterNormalization() {
         String nickname = uniqueNickname();
-        ApiClient client = browser();
-        assertThat(client.post("/users", signUpBody(uniqueEmail(), nickname)).status()).isEqualTo(201);
+        invite(uniqueEmail(), nickname);
 
-        ApiClient.Response conflict = client.post("/users", signUpBody(uniqueEmail(), nickname.toUpperCase()));
-
-        assertThat(conflict.status()).isEqualTo(409);
-        assertThat(conflict.errorCode()).isEqualTo("NICKNAME_CONFLICT");
+        assertThatThrownBy(() -> invite(uniqueEmail(), nickname.toUpperCase()))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.NICKNAME_CONFLICT));
     }
 
     @Test
-    void signUpInputIsValidated() {
+    void accountInputAndTheFirstPasswordAreValidated() {
+        for (String[] input : new String[][] {
+            {"not-an-email", "ab"}, {uniqueEmail(), "a"}, {uniqueEmail(), "ab\u0000c"}, {"", uniqueNickname()}
+        }) {
+            assertThatThrownBy(() -> invite(input[0], input[1]))
+                    .as(input[0] + " / " + input[1])
+                    .isInstanceOfSatisfying(DomainException.class,
+                            e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID_REQUEST));
+        }
+
         ApiClient client = browser();
         String email = uniqueEmail();
-        assertThat(client.post("/users", Map.of("email", email, "password", "short", "nickname", uniqueNickname()))
-                        .status())
+        String token = invite(email, uniqueNickname());
+        // 짧은 비밀번호는 거부되고, 거부된 시도는 링크를 쓰지 않는다.
+        assertThat(client.post("/password-resets", Map.of("token", token, "newPassword", "short")).status())
                 .isEqualTo(400);
-        assertThat(client.post("/users", Map.of("email", "not-an-email", "password", PASSWORD, "nickname", "ab"))
-                        .status())
-                .isEqualTo(400);
-        assertThat(client.post("/users", Map.of("email", email, "password", PASSWORD, "nickname", "a")).status())
-                .isEqualTo(400);
-        assertThat(client.post("/users", Map.of("email", email, "password", PASSWORD, "nickname", "ab\u0000c"))
-                        .status())
-                .isEqualTo(400);
-        assertThat(client.post("/users", Map.of("email", email)).errorCode()).isEqualTo("INVALID_REQUEST");
+        assertThat(client.post("/password-resets", Map.of("token", token)).errorCode()).isEqualTo("INVALID_REQUEST");
         // 비밀번호는 앞뒤 공백을 떼지 않는다: 공백을 포함해 12자면 통과한다.
-        assertThat(client.post("/users", Map.of("email", email, "password", "  spaces ok  ", "nickname",
-                                uniqueNickname()))
-                        .status())
+        assertThat(client.post("/password-resets", Map.of("token", token, "newPassword", "  spaces ok  ")).status())
                 .isEqualTo(201);
-        assertThat(mailbox.verificationToken(email)).isNotNull();
+        assertThat(client.post("/sessions", Map.of("email", email, "password", "  spaces ok  ")).status())
+                .isEqualTo(201);
     }
 
     @Test
-    void verificationTokenExpiresAfter24HoursAndResendIssuesANewOne() {
+    void aNewAccountCannotLogInUntilItsPasswordIsSet() {
         String email = uniqueEmail();
-        ApiClient client = browser();
-        client.post("/users", signUpBody(email, uniqueNickname()));
-        String firstToken = mailbox.verificationToken(email);
+        String token = invite(email, uniqueNickname());
+        assertThat(users.findByEmailNormalized(email).orElseThrow().status())
+                .isEqualTo(AccountStatus.PENDING_VERIFICATION);
 
-        clock.advance(Duration.ofHours(24).plusMinutes(1));
-        ApiClient.Response expired = client.post("/email-verifications", Map.of("token", firstToken));
-        assertThat(expired.status()).isEqualTo(422);
-        assertThat(expired.errorCode()).isEqualTo("TOKEN_INVALID");
+        assertThat(browser().post("/password-resets", Map.of("token", token, "newPassword", PASSWORD)).status())
+                .isEqualTo(201);
 
-        // 재발송 응답은 계정이 있든 없든 같다.
-        ApiClient.Response resend = client.post("/email-verification-requests", Map.of("email", email));
-        ApiClient.Response resendUnknown =
-                client.post("/email-verification-requests", Map.of("email", uniqueEmail()));
-        assertThat(resend.status()).isEqualTo(202);
-        assertThat(resendUnknown.status()).isEqualTo(202);
-        assertThat(resendUnknown.data()).isEqualTo(resend.data());
-
-        String secondToken = mailbox.verificationToken(email);
-        assertThat(secondToken).isNotEqualTo(firstToken);
-        assertThat(client.post("/email-verifications", Map.of("token", secondToken)).status()).isEqualTo(201);
-        // 확인 토큰도 일회용이다.
-        assertThat(client.post("/email-verifications", Map.of("token", secondToken)).status()).isEqualTo(422);
+        assertThat(users.findByEmailNormalized(email).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
+        // 링크는 일회용이다.
+        assertThat(browser().post("/password-resets", Map.of("token", token, "newPassword", PASSWORD)).status())
+                .isEqualTo(422);
     }
 
     @Test
     void tokensAreStoredOnlyAsHashes() {
         String email = uniqueEmail();
-        browser().post("/users", signUpBody(email, uniqueNickname()));
-        String token = mailbox.verificationToken(email);
+        String token = invite(email, uniqueNickname());
+        // 비밀번호를 정하기 전의 해시는 아무도 모르는 무작위 값의 것이다.
+        assertThat(jdbc.sql("SELECT password_hash FROM app_user WHERE email_normalized = ?")
+                        .param(email)
+                        .query(String.class)
+                        .single())
+                .startsWith("$argon2id$");
+        browser().post("/password-resets", Map.of("token", token, "newPassword", PASSWORD));
 
         assertThat(jdbc.sql("SELECT COUNT(*) FROM verification_token WHERE token_hash = ?")
                         .param(token)

@@ -4,8 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kharmine.common.application.ailink.AiAccessKeyService;
 import com.kharmine.common.application.community.BadgeService;
-import com.kharmine.common.application.identity.AccountMailer;
-import com.kharmine.common.application.identity.RegistrationService;
+import com.kharmine.common.application.identity.AccountProvisioningService;
 import com.kharmine.common.application.jobs.JobQueue;
 import com.kharmine.common.application.jobs.LightweightTaskRunner;
 import com.kharmine.common.application.marketdata.MarketDataStore;
@@ -31,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,21 +73,6 @@ abstract class McpTestSupport {
         }
     }
 
-    static final class Mailbox implements AccountMailer {
-
-        final Map<String, String> tokens = new ConcurrentHashMap<>();
-
-        @Override
-        public void sendEmailVerification(String email, String token) {
-            tokens.put(email, token);
-        }
-
-        @Override
-        public void sendPasswordReset(String email, String token) {
-            tokens.put(email, token);
-        }
-    }
-
     @TestConfiguration(proxyBeanMethods = false)
     static class Support {
 
@@ -97,12 +80,6 @@ abstract class McpTestSupport {
         @Primary
         MovableClock testClock() {
             return new MovableClock();
-        }
-
-        @Bean
-        @Primary
-        Mailbox testMailbox() {
-            return new Mailbox();
         }
     }
 
@@ -139,10 +116,7 @@ abstract class McpTestSupport {
     MovableClock clock;
 
     @Autowired
-    Mailbox mailbox;
-
-    @Autowired
-    RegistrationService registration;
+    AccountProvisioningService provisioning;
 
     @Autowired
     AiAccessKeyService keys;
@@ -236,10 +210,7 @@ abstract class McpTestSupport {
     User user() {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 15);
         String email = "mcp-" + suffix + "@example.com";
-        registration.register(email, "correct horse battery staple", "m" + suffix);
-        registration.verifyEmail(mailbox.tokens.get(email));
-        UUID id = UuidV7.fromBytes(jdbc.sql("SELECT id FROM app_user WHERE email_normalized = ?")
-                .param(email).query(byte[].class).single());
+        UUID id = provisioning.ensureActiveUser(email, "m" + suffix, "correct horse battery staple", false).userId();
         return new User(id, keys.create(id, "테스트").key());
     }
 

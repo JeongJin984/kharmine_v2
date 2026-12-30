@@ -87,7 +87,7 @@ subprojects {
     tasks.named("check") { dependsOn(rootProject.tasks.named("verifyModuleDependencies")) }
 }
 
-// 취약점 검사(scripts/scan.sh)의 입력. 앱이 싣는 런타임 의존성 전체(전이 포함)를 gradle.lockfile 형식으로 쓴다.
+// 취약점 검사(scripts/dev/scan.sh)의 입력. 앱이 싣는 런타임 의존성 전체(전이 포함)를 gradle.lockfile 형식으로 쓴다.
 subprojects {
     val runtimeModules = configurations.named("runtimeClasspath").flatMap { classpath ->
         classpath.incoming.resolutionResult.rootComponent.map { root ->

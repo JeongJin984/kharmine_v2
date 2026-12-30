@@ -1,0 +1,39 @@
+# 파이프라인 2단계: 이미지 빌드. api·admin·worker·mcp·web 이미지를 리비전 태그로 만든다.
+# 실행: ./scripts/ops/deploy.sh build (IMAGE_REGISTRY가 있으면 이어서 push)
+# 여기에는 실행 설정이 없다. 비밀값·환경값은 이미지에 넣지 않고 배포 때(deploy.yaml) 준다.
+#   IMAGE_REGISTRY  이미지 이름 앞에 붙일 레지스트리 주소. 끝에 / 를 붙인다(예: registry.example.com/kharmine/). 비우면 이 Docker에만 둔다.
+#   IMAGE_TAG       배포 스크립트가 git 리비전으로 채운다. latest 같은 움직이는 태그는 쓰지 않는다.
+name: kharmine-build
+
+x-backend-build: &backend-build
+  context: ../../backend
+
+services:
+  api:
+    image: ${IMAGE_REGISTRY:-}kharmine-api:${IMAGE_TAG:?set by scripts/ops/deploy.sh}
+    build:
+      <<: *backend-build
+      target: api
+
+  admin:
+    image: ${IMAGE_REGISTRY:-}kharmine-admin:${IMAGE_TAG:?}
+    build:
+      <<: *backend-build
+      target: admin
+
+  worker:
+    image: ${IMAGE_REGISTRY:-}kharmine-worker:${IMAGE_TAG:?}
+    build:
+      <<: *backend-build
+      target: worker
+
+  mcp:
+    image: ${IMAGE_REGISTRY:-}kharmine-mcp:${IMAGE_TAG:?}
+    build:
+      <<: *backend-build
+      target: mcp
+
+  web:
+    image: ${IMAGE_REGISTRY:-}kharmine-web:${IMAGE_TAG:?}
+    build:
+      context: ../../frontend

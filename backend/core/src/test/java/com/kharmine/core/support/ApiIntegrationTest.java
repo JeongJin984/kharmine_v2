@@ -2,10 +2,12 @@ package com.kharmine.core.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kharmine.common.application.identity.AccountProvisioningService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
+import com.kharmine.common.application.identity.UserAccountStore;
 import com.kharmine.common.testsupport.KharmineMySql;
 import com.kharmine.core.support.TestSupportConfiguration.MutableClock;
-import com.kharmine.core.support.TestSupportConfiguration.TestMailbox;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +40,10 @@ public abstract class ApiIntegrationTest {
     protected int port;
 
     @Autowired
-    protected TestMailbox mailbox;
+    protected AccountProvisioningService provisioning;
+
+    @Autowired
+    protected UserAccountStore userAccounts;
 
     @Autowired
     protected MutableClock clock;
@@ -64,17 +69,27 @@ public abstract class ApiIntegrationTest {
         return "n" + UUID.randomUUID().toString().replace("-", "").substring(0, 15);
     }
 
-    protected static Map<String, String> signUpBody(String email, String nickname) {
-        return Map.of("email", email, "password", PASSWORD, "nickname", nickname);
+    /**
+     * 운영자가 계정을 만든 것과 같다(ADR 0036). 돌려주는 값은 비밀번호 설정 링크에 들어가는 일회용 토큰이다.
+     * 권한·사유·감사를 거치는 어드민 화면은 admin 모듈의 테스트가 본다.
+     */
+    protected String invite(String email, String nickname) {
+        return provisioning.createPendingUser(email, nickname).token();
     }
 
-    /** 가입 → 이메일 확인까지 마친 계정의 이메일. */
+    /** 운영자가 그 계정의 비밀번호 설정 링크를 새로 낸 것과 같다. */
+    protected String passwordLink(String email) {
+        UUID userId = userAccounts.findByEmailNormalized(email.toLowerCase(Locale.ROOT))
+                .orElseThrow()
+                .id();
+        return provisioning.issuePasswordLink(userId);
+    }
+
+    /** 운영자가 만들고 링크로 비밀번호({@link #PASSWORD})까지 정한 활성 계정의 이메일. */
     protected String verifiedUser() {
         String email = uniqueEmail();
-        ApiClient anonymous = browser();
-        assertThat(anonymous.post("/users", signUpBody(email, uniqueNickname())).status()).isEqualTo(201);
-        assertThat(anonymous.post("/email-verifications", Map.of("token", mailbox.verificationToken(email)))
-                        .status())
+        String token = invite(email, uniqueNickname());
+        assertThat(browser().post("/password-resets", Map.of("token", token, "newPassword", PASSWORD)).status())
                 .isEqualTo(201);
         return email;
     }

@@ -1,0 +1,120 @@
+# 파이프라인 1단계: 검증(CI). ARCH 6장의 CI 순서를 한 번 실행하고 끝나는 서비스로 나눈 것이다.
+# 실행: ./scripts/ops/deploy.sh verify (아래 순서대로 하나씩 돌리고, 하나라도 실패하면 멈춘다)
+#   checkout → frontend-types → backend-check → frontend-test → frontend-build → backend-build
+#   → dependency-scan → secrets-scan
+# 소스는 읽기 전용으로 붙여 work 볼륨에 복사한 뒤 그 안에서만 빌드한다. 호스트의 build·node_modules를 건드리지 않는다.
+# .env는 복사하지 않는다. 외부 키 없이 돈다(실제 시세 제공자 네트워크는 CI 의존성이 아니다).
+# 브라우저 E2E는 떠 있는 스택이 필요하므로 여기에 없다. ./scripts/dev/verify.sh --compose 로 돌린다.
+name: kharmine-ci
+
+x-node-image: &node-image node:24.24.0-alpine
+x-jdk-image: &jdk-image eclipse-temurin:21.0.13.1_2-jdk
+
+x-frontend: &frontend
+  image: *node-image
+  working_dir: /work/frontend
+  volumes:
+    - work:/work
+    - npm-cache:/root/.npm
+
+x-backend: &backend
+  image: *jdk-image
+  working_dir: /work/backend
+  environment:
+    # Testcontainers가 띄운 MySQL·S3 호환 서버는 호스트 포트로 열린다. 이 컨테이너에서는 호스트 이름으로 찾아간다.
+    TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+    GRADLE_OPTS: -Dorg.gradle.daemon=false
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - work:/work
+    - gradle-cache:/root/.gradle
+    # 통합 테스트(Testcontainers MySQL, H2 금지)가 형제 컨테이너를 띄우는 데 쓴다.
+    # 이 소켓을 받은 컨테이너는 호스트의 Docker를 다룰 수 있으므로 backend 단계에만 준다.
+    - /var/run/docker.sock:/var/run/docker.sock
+
+services:
+  checkout:
+    # 작업 트리를 work 볼륨으로 새로 복사한다. 비밀값(.env)·이전 빌드 결과·git 이력은 넣지 않는다.
+    image: *node-image
+    network_mode: none
+    volumes:
+      - ../..:/src:ro
+      - work:/work
+    command:
+      - sh
+      - -ec
+      - |
+        find /work -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+        tar -C /src \
+          --exclude=./.git --exclude=./.idea --exclude=./.vscode \
+          --exclude=./.env --exclude='./.env.*' \
+          --exclude=./frontend/node_modules --exclude=./frontend/dist --exclude=./frontend/coverage \
+          --exclude=./frontend/test-results --exclude=./frontend/playwright-report \
+          --exclude=./backend/.gradle --exclude=./backend/.kotlin --exclude=./backend/build \
+          --exclude='./backend/*/build' \
+          -cf - . | tar -C /work -xf -
+        echo "checkout: $$(find /work -type f | wc -l) files"
+
+  frontend-types:
+    # 의존성 설치(lockfile 그대로) + 타입 검사.
+    <<: *frontend
+    command: ["sh", "-ec", "npm ci && npm run typecheck"]
+
+  backend-check:
+    # 모듈 의존 규칙(ArchUnit)·도메인 단위·MySQL 통합·API 계약 테스트. 불변조건 테스트가 실패하면 여기서 멈춘다.
+    <<: *backend
+    command: ["sh", "./gradlew", "check"]
+
+  frontend-test:
+    # 컴포넌트·단위 테스트.
+    <<: *frontend
+    command: ["npm", "test"]
+
+  frontend-build:
+    # 정적 파일 빌드 + 의존성 취약점 점검(high 이상이면 실패).
+    <<: *frontend
+    command: ["sh", "-ec", "npm run build && npm audit --audit-level=high"]
+
+  backend-build:
+    # 실행 JAR 빌드 + 취약점 검사에 쓸 런타임 의존성 목록.
+    <<: *backend
+    command: ["sh", "./gradlew", "assemble", "writeRuntimeDependencies"]
+
+  dependency-scan:
+    # 공개 취약점 DB를 내려받아 이 컴퓨터에서 비교한다. 의존성 이름을 밖으로 보내지 않는다(scripts/dev/scan.sh와 같은 이미지).
+    image: ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde
+    volumes:
+      - work:/repo:ro
+      - osv-db:/root/.cache
+    command:
+      - scan
+      - source
+      - --offline-vulnerabilities
+      - --download-offline-databases
+      - -L
+      - gradle.lockfile:/repo/backend/core/build/dependency-scan/gradle.lockfile
+      - -L
+      - gradle.lockfile:/repo/backend/admin/build/dependency-scan/gradle.lockfile
+      - -L
+      - gradle.lockfile:/repo/backend/worker/build/dependency-scan/gradle.lockfile
+      - -L
+      - gradle.lockfile:/repo/backend/mcp/build/dependency-scan/gradle.lockfile
+      - -L
+      - /repo/frontend/package-lock.json
+
+  secrets-scan:
+    # git 이력 전체의 비밀값 검사. 네트워크 없이 돈다. 커밋하지 않은 변경은 ./scripts/dev/scan.sh 가 본다.
+    image: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    network_mode: none
+    volumes:
+      - ../..:/repo:ro
+    command: ["git", "/repo", "--no-banner", "--redact", "--no-color", "-v"]
+
+volumes:
+  work:
+  npm-cache:
+  gradle-cache:
+  osv-db:
+    # scripts/dev/scan.sh 와 같은 볼륨을 쓴다(취약점 DB를 두 번 받지 않게).
+    name: kharmine-osv-db

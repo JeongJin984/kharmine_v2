@@ -9,7 +9,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 /**
  * 로컬·테스트의 S3 호환 서버에 리포트 버킷을 만들고 버전 관리를 켠다 (DB 6.1).
  * 끝점이 따로 지정된 경우에만 빈이 생긴다. 실제 AWS 버킷은 여기서 만들지 않는다
- * (정책·암호화·퍼블릭 차단을 함께 다뤄야 하므로 scripts/aws/create-report-bucket.sh와 운영 절차로 만든다).
+ * (정책·암호화·퍼블릭 차단을 함께 다뤄야 하므로 scripts/ops/aws/create-report-bucket.sh와 운영 절차로 만든다).
  */
 public class LocalReportBucket {
 

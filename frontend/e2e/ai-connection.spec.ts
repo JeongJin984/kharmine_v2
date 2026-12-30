@@ -1,6 +1,9 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { linkFromMail } from "./helpers";
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, createUser, logIn } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 async function callTool(request: APIRequestContext, key: string, name: string, args: unknown) {
   const response = await request.post("/mcp", {
@@ -15,22 +18,10 @@ async function callTool(request: APIRequestContext, key: string, name: string, a
 }
 
 // AT-110: 키 만들기 → AI가 계좌·포트폴리오·초안·리포트 작성, 조회, 삭제 → 사용자가 확인·저장 → 키 지우기 (S24, S09, S15).
-test("an AI app writes a draft with a key and the user reviews it", async ({ page, request, playwright, baseURL }) => {
+test("an AI app writes a draft with a key and the user reviews it", async ({ page, browser, playwright, baseURL }) => {
   const id = randomBytes(4).toString("hex");
-  const email = `e2e-${id}@example.com`;
-  const password = `browser flow ${randomBytes(6).toString("hex")}`;
-  await page.goto("/signup");
-  await page.getByLabel("이메일").fill(email);
-  await page.getByLabel("비밀번호", { exact: true }).fill(password);
-  await page.getByLabel("비밀번호 확인").fill(password);
-  await page.getByLabel("닉네임").fill(`연결${id}`);
-  await page.getByRole("button", { name: "가입하고 확인 메일 받기" }).click();
-  await page.goto(await linkFromMail(request, email, "/verify-email"));
-  await expect(page.getByText("이메일 확인이 끝났습니다")).toBeVisible();
-  await page.getByRole("link", { name: "로그인으로" }).click();
-  await page.getByLabel("이메일").fill(email);
-  await page.getByLabel("비밀번호").fill(password);
-  await page.getByRole("button", { name: "로그인" }).click();
+  const { email, password } = await createUser(browser, "연결");
+  await logIn(page, email, password);
   await expect(page.getByRole("heading", { name: /환영합니다/ })).toBeVisible();
 
   await page.goto("/settings/ai");

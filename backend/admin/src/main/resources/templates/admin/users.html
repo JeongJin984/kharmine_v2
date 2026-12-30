@@ -10,6 +10,7 @@
 <main>
     <h1>사용자</h1>
     <p class="lead">마스킹한 목록입니다. 잔액·종목·거래 내용은 운영 화면 어디에도 없습니다.</p>
+    <p th:if="${permissions.contains('iam:manage')}"><a th:href="@{/admin/users/new}">계정 만들기</a></p>
     <div th:replace="~{admin/layout :: flash}"></div>
 
     <form class="filters" method="get" th:action="@{/admin/users}">
@@ -29,7 +30,7 @@
         <table>
             <caption class="visually-hidden">사용자 목록</caption>
             <thead><tr>
-                <th>이메일</th><th>닉네임</th><th>가입</th><th>상태</th><th>그룹</th><th>역할</th>
+                <th>이메일</th><th>닉네임</th><th>만든 날</th><th>상태</th><th>그룹</th><th>역할</th>
                 <th>마지막 로그인</th><th class="r">계좌 수</th><th>마지막 거래 입력</th>
             </tr></thead>
             <tbody>

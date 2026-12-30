@@ -51,11 +51,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, API + "/csrf-token").permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
-                                API + "/users",
-                                API + "/email-verifications",
-                                API + "/email-verification-requests",
                                 API + "/sessions",
-                                API + "/password-reset-requests",
                                 API + "/password-resets")
                         .permitAll()
                         // 권한은 매 요청 DB에서 읽은 값으로 판정한다. 소유권은 각 유스케이스의 쿼리가 따로 검사한다.

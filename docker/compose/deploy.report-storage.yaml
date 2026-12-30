@@ -1,0 +1,25 @@
+# deploy.yaml 위에 겹친다: AWS 밖의 서버에서 실제 S3를 쓸 때 자격 증명 파일을 api·worker에만 연결한다 (ADR 0035).
+# 배포 스크립트가 env 파일에 REPORT_STORAGE_CREDENTIALS_FILE이 있으면 겹친다. AWS 안(IAM 역할)에서는 쓰지 않는다.
+# 키 값은 env 파일·환경변수·이미지 어디에도 두지 않는다. 배포 대상 호스트의 파일 위치만 받는다.
+# 파일은 AWS 자격 증명 파일 모양이다([default] 아래 aws_access_key_id, aws_secret_access_key).
+# 그 키는 리포트 버킷의 reports/v1/* 만 다룰 수 있는 전용 IAM 사용자의 것이어야 한다. admin·mcp는 받지 않는다.
+x-report-storage-credentials: &report-storage-credentials
+  # AWS SDK가 이 위치의 파일에서 자격 증명을 읽는다.
+  AWS_SHARED_CREDENTIALS_FILE: /run/secrets/report_storage_credentials
+
+services:
+  api:
+    environment:
+      <<: *report-storage-credentials
+    secrets:
+      - report_storage_credentials
+
+  worker:
+    environment:
+      <<: *report-storage-credentials
+    secrets:
+      - report_storage_credentials
+
+secrets:
+  report_storage_credentials:
+    file: ${REPORT_STORAGE_CREDENTIALS_FILE:?absolute path of the AWS credentials file on the deploy host}

@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { type Page, expect, test } from "@playwright/test";
-import { linkFromMail } from "./helpers";
+import { ADMIN_MISSING, ADMIN_MISSING_MESSAGE, createUser } from "./helpers";
+
+// 계정은 운영자가 만든다. 운영자 계정이 없으면 사용자를 만들 수 없다.
+test.skip(ADMIN_MISSING, ADMIN_MISSING_MESSAGE);
 
 async function logIn(page: Page, email: string, password: string) {
   await page.getByLabel("이메일").fill(email);
@@ -9,19 +12,10 @@ async function logIn(page: Page, email: string, password: string) {
 }
 
 // 거래 정정 → 닉네임 변경 → 계좌 삭제 → 탈퇴 → 다시 로그인 불가 (S05·S13·S14, AUTH-07).
-test("correct a trade, rename, delete an account and withdraw", async ({ page, request }) => {
+test("correct a trade, rename, delete an account and withdraw", async ({ page, browser }) => {
   const id = randomBytes(4).toString("hex");
-  const email = `e2e-${id}@example.com`;
-  const password = `browser flow ${randomBytes(6).toString("hex")}`;
-  await page.goto("/signup");
-  await page.getByLabel("이메일").fill(email);
-  await page.getByLabel("비밀번호", { exact: true }).fill(password);
-  await page.getByLabel("비밀번호 확인").fill(password);
-  await page.getByLabel("닉네임").fill(`탈퇴${id}`);
-  await page.getByRole("button", { name: "가입하고 확인 메일 받기" }).click();
-  await page.goto(await linkFromMail(request, email, "/verify-email"));
-  await expect(page.getByText("이메일 확인이 끝났습니다")).toBeVisible();
-  await page.getByRole("link", { name: "로그인으로" }).click();
+  const { email, password } = await createUser(browser, "탈퇴");
+  await page.goto("/login");
   await logIn(page, email, password);
   await expect(page.getByRole("heading", { name: /환영합니다/ })).toBeVisible();
 

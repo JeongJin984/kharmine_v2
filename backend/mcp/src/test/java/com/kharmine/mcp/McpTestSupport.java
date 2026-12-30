@@ -210,7 +210,7 @@ abstract class McpTestSupport {
     User user() {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 15);
         String email = "mcp-" + suffix + "@example.com";
-        UUID id = provisioning.ensureActiveUser(email, "m" + suffix, "correct horse battery staple", false).userId();
+        UUID id = provisioning.ensureActiveUser(email, "m" + suffix, "correct horse battery staple").userId();
         return new User(id, keys.create(id, "테스트").key());
     }
 

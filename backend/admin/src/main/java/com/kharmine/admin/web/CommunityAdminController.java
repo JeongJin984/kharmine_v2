@@ -7,7 +7,7 @@ import com.kharmine.admin.web.support.ReturnPaths;
 import com.kharmine.common.application.admin.AdminDirectory;
 import com.kharmine.common.application.community.CommunityModerationService;
 import com.kharmine.common.application.community.CommunityModerationService.Decision;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -52,7 +52,7 @@ class CommunityAdminController {
 
     @PostMapping("/admin/community-reports/{reportId}/resolve")
     String resolve(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String reportId,
             @RequestParam(required = false) String reason,
             @RequestParam(name = AdminForms.TOKEN_FIELD, required = false) String token,
@@ -63,7 +63,7 @@ class CommunityAdminController {
 
     @PostMapping("/admin/community-reports/{reportId}/dismiss")
     String dismiss(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String reportId,
             @RequestParam(required = false) String reason,
             @RequestParam(name = AdminForms.TOKEN_FIELD, required = false) String token,
@@ -73,19 +73,19 @@ class CommunityAdminController {
     }
 
     private String close(
-            AuthenticatedUser user, String reportId, Decision decision, String reason, String token,
+            AuthenticatedOperator user, String reportId, Decision decision, String reason, String token,
             HttpServletRequest request, RedirectAttributes flash, String message) {
         UUID id = AdminIds.parse(reportId);
         String page = "/admin/community-reports/" + id;
         return forms.submit(user, request, token, Submission.of(page, message), flash, () -> {
-            moderation.closeReport(user.userId(), id, decision, reason, AdminForms.requestId(request));
+            moderation.closeReport(user.operatorId(), id, decision, reason, AdminForms.requestId(request));
             return page;
         });
     }
 
     @PostMapping("/admin/posts/{postId}/{operation:hide|restore}")
     String post(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String postId,
             @PathVariable String operation,
             @RequestParam(required = false) String reason,
@@ -99,9 +99,9 @@ class CommunityAdminController {
         return forms.submit(user, request, token, Submission.of(page, hide ? "글을 숨겼습니다." : "글을 다시 공개했습니다."),
                 flash, () -> {
                     if (hide) {
-                        moderation.hidePost(user.userId(), id, reason, AdminForms.requestId(request));
+                        moderation.hidePost(user.operatorId(), id, reason, AdminForms.requestId(request));
                     } else {
-                        moderation.restorePost(user.userId(), id, reason, AdminForms.requestId(request));
+                        moderation.restorePost(user.operatorId(), id, reason, AdminForms.requestId(request));
                     }
                     return page;
                 });
@@ -109,7 +109,7 @@ class CommunityAdminController {
 
     @PostMapping("/admin/comments/{commentId}/{operation:hide|restore}")
     String comment(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String commentId,
             @PathVariable String operation,
             @RequestParam(required = false) String reason,
@@ -123,9 +123,9 @@ class CommunityAdminController {
         return forms.submit(user, request, token,
                 Submission.of(page, hide ? "댓글을 숨겼습니다." : "댓글을 다시 공개했습니다."), flash, () -> {
                     if (hide) {
-                        moderation.hideComment(user.userId(), id, reason, AdminForms.requestId(request));
+                        moderation.hideComment(user.operatorId(), id, reason, AdminForms.requestId(request));
                     } else {
-                        moderation.restoreComment(user.userId(), id, reason, AdminForms.requestId(request));
+                        moderation.restoreComment(user.operatorId(), id, reason, AdminForms.requestId(request));
                     }
                     return page;
                 });
@@ -152,7 +152,7 @@ class CommunityAdminController {
 
     @PostMapping("/admin/shared-reports/{reportId}/{operation:hide|restore}")
     String changeSharedReport(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String reportId,
             @PathVariable String operation,
             @RequestParam(required = false) String reason,
@@ -165,9 +165,9 @@ class CommunityAdminController {
         return forms.submit(user, request, token,
                 Submission.of(page, hide ? "리포트를 숨겼습니다." : "리포트 숨김을 풀었습니다."), flash, () -> {
                     if (hide) {
-                        moderation.hideSharedReport(user.userId(), id, reason, AdminForms.requestId(request));
+                        moderation.hideSharedReport(user.operatorId(), id, reason, AdminForms.requestId(request));
                     } else {
-                        moderation.restoreSharedReport(user.userId(), id, reason, AdminForms.requestId(request));
+                        moderation.restoreSharedReport(user.operatorId(), id, reason, AdminForms.requestId(request));
                     }
                     return page;
                 });

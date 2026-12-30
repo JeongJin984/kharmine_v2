@@ -16,7 +16,7 @@ import com.kharmine.common.application.jobs.JobQueue.JobType;
 import com.kharmine.common.application.jobs.JobQueue.TriggerSource;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -82,7 +82,7 @@ class JobsController {
 
     @PostMapping("/admin/jobs")
     String create(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String scope,
             @RequestParam(required = false) String targets,
@@ -112,7 +112,7 @@ class JobsController {
                     if (jobType == JobType.PRICE_SYNC && run.allInstruments()) {
                         run = new ManualRun(jobType, true, List.of(), run.basis(), run.at(), dry);
                     }
-                    return "/admin/jobs/" + jobs.requestManual(user.userId(), run, reason, AdminForms.requestId(request));
+                    return "/admin/jobs/" + jobs.requestManual(user.operatorId(), run, reason, AdminForms.requestId(request));
                 });
     }
 
@@ -139,7 +139,7 @@ class JobsController {
 
     @PostMapping("/admin/jobs/{jobRequestId}/{operation:restart|stop|cancel}")
     String operate(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String jobRequestId,
             @PathVariable String operation,
             @RequestParam(required = false) String reason,
@@ -156,9 +156,9 @@ class JobsController {
         return forms.submit(user, request, token, Submission.of(page, message), flash, () -> {
             String requestId = AdminForms.requestId(request);
             switch (operation) {
-                case "restart" -> jobs.restart(user.userId(), id, reason, requestId);
-                case "stop" -> jobs.stop(user.userId(), id, reason, requestId);
-                default -> jobs.cancel(user.userId(), id, reason, requestId);
+                case "restart" -> jobs.restart(user.operatorId(), id, reason, requestId);
+                case "stop" -> jobs.stop(user.operatorId(), id, reason, requestId);
+                default -> jobs.cancel(user.operatorId(), id, reason, requestId);
             }
             return page;
         });

@@ -7,6 +7,7 @@ import com.kharmine.admin.support.TestAccounts;
 import com.kharmine.admin.support.TestAccounts.Account;
 import com.kharmine.common.application.iam.IamStore;
 import com.kharmine.common.application.identity.AccountProvisioningService;
+import com.kharmine.common.application.operator.OperatorProvisioningService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
 import com.kharmine.common.domain.iam.Permissions;
 import com.kharmine.common.domain.id.UuidV7;
@@ -44,6 +45,9 @@ class AdminIamIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     LoginRateLimiter loginRateLimiter;
 
     @Autowired
@@ -57,7 +61,7 @@ class AdminIamIT {
     @BeforeEach
     void setUp() {
         loginRateLimiter.reset();
-        accounts = new TestAccounts(provisioning, jdbc, port);
+        accounts = new TestAccounts(provisioning, operatorProvisioning, jdbc, port);
     }
 
     @Test
@@ -65,7 +69,8 @@ class AdminIamIT {
     void createGroupAndRoleThenGrant() {
         AdminBrowser admin = accounts.signedIn(accounts.account(true));
         TestAccounts.reauthenticate(admin);
-        Account member = accounts.account(false);
+        // 아직 어떤 그룹에도 없는 운영자. 운영 그룹의 멤버는 운영자 계정뿐이다(ADR 0039).
+        Account member = accounts.operatorWithoutGroups();
         AdminBrowser memberBrowser = accounts.signedIn(member);
         assertThat(memberBrowser.get("/admin").status()).isEqualTo(403);
 
@@ -86,9 +91,9 @@ class AdminIamIT {
         assertThat(admin.get(rolePage).body()).contains("역할 권한을 바꿨습니다.");
         submitWithVersion(admin, groupPage, groupPage + "/roles", Map.of("roleId", roleId.toString(), "reason", "역할 연결"));
         submitWithVersion(admin, groupPage, groupPage + "/members",
-                Map.of("additions", member.nickname(), "reason", "멤버 추가"));
+                Map.of("additions", member.email(), "reason", "멤버 추가"));
 
-        assertThat(iam.permissionsOf(member.id())).contains(Permissions.ADMIN_ACCESS, Permissions.AUDIT_READ);
+        assertThat(iam.permissionsOfOperator(member.id())).contains(Permissions.ADMIN_ACCESS, Permissions.AUDIT_READ);
         assertThat(memberBrowser.get("/admin").status()).isEqualTo(200);
         assertThat(memberBrowser.get("/admin/audit-logs").status()).isEqualTo(200);
         assertThat(memberBrowser.get("/admin/users").status()).isEqualTo(403);
@@ -113,12 +118,10 @@ class AdminIamIT {
     @DisplayName("AT-53 화면에서도 본인에게 없는 권한은 줄 수 없다")
     void at53_cannotGrantPermissionsTheActorLacks() {
         // iam:manage는 있지만 batch:configure는 없는 운영자.
-        Account limited = accounts.account(false);
+        Account limited = accounts.operatorWithoutGroups();
         UUID roleId = role("IAM_ONLY_" + suffix(), Permissions.ADMIN_ACCESS, Permissions.IAM_MANAGE);
         UUID groupId = group("IAM_TEAM_" + suffix(), roleId);
-        jdbc.sql("INSERT INTO user_group_member (group_id, user_id, created_at) VALUES (?, ?, UTC_TIMESTAMP(6))")
-                .params(UuidV7.toBytes(groupId), UuidV7.toBytes(limited.id()))
-                .update();
+        accounts.addToGroup(limited, groupId);
         AdminBrowser browser = accounts.signedIn(limited);
         TestAccounts.reauthenticate(browser);
 
@@ -131,18 +134,18 @@ class AdminIamIT {
 
         // 관리자 그룹(ADMIN 역할: batch:configure 포함)에 사람을 넣는 것도 거부된다.
         UUID operators = iam.findGroupByCode(Permissions.GROUP_OPERATORS).orElseThrow().id();
-        Account someone = accounts.account(false);
+        Account someone = accounts.operatorWithoutGroups();
         String operatorsPage = "/admin/groups/" + operators;
         AdminBrowser.Page page = browser.get(operatorsPage);
         assertThat(page.status()).isEqualTo(200);
         // 멤버 목록 전체를 남기고 한 명만 더한다.
         Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("additions", someone.nickname());
+        fields.put("additions", someone.email());
         fields.put("reason", "추가");
         submitKeepingMembers(browser, operatorsPage, operatorsPage + "/members", fields);
         assertThat(browser.get(operatorsPage).body()).contains("본인에게 없는 권한은 줄 수 없습니다.");
-        assertThat(iam.groupCodesOf(someone.id())).doesNotContain(Permissions.GROUP_OPERATORS);
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_log WHERE outcome = 'DENIED' AND actor_user_id = ?")
+        assertThat(iam.groupCodesOfOperator(someone.id())).doesNotContain(Permissions.GROUP_OPERATORS);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_log WHERE outcome = 'DENIED' AND actor_type = 'OPERATOR' AND actor_operator_id = ?")
                 .param(UuidV7.toBytes(limited.id())).query(Integer.class).single()).isEqualTo(2);
     }
 
@@ -178,10 +181,15 @@ class AdminIamIT {
         String after = admin.get(groupPage).body();
         assertThat(after).contains("다른 사람이 먼저 바꿨습니다.", "VERSION_CONFLICT", "첫 이름").doesNotContain("value=\"늦은 이름\"");
 
-        // 찾을 수 없는 사용자가 섞이면 아무것도 바꾸지 않는다.
+        // 찾을 수 없는 운영자가 섞이면 아무것도 바꾸지 않는다. 회원 계정은 운영자가 아니므로 찾지 못한다(ADR 0039).
         submitWithVersion(admin, groupPage, groupPage + "/members",
                 Map.of("additions", "nobody-" + UUID.randomUUID() + "@example.com", "reason", "x"));
-        assertThat(admin.get(groupPage).body()).contains("찾을 수 없는 사용자가 있습니다");
+        assertThat(admin.get(groupPage).body()).contains("찾을 수 없는 운영자가 있습니다");
+        Account memberAccount = accounts.account(false);
+        submitWithVersion(admin, groupPage, groupPage + "/members",
+                Map.of("additions", memberAccount.email(), "reason", "x"));
+        assertThat(admin.get(groupPage).body()).contains("찾을 수 없는 운영자가 있습니다");
+        assertThat(iam.groupCodesOf(memberAccount.id())).containsExactly(Permissions.GROUP_MEMBERS);
     }
 
     // --- 도우미 ---

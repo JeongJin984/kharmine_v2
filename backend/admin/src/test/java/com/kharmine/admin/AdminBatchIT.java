@@ -6,6 +6,7 @@ import com.kharmine.admin.support.AdminBrowser;
 import com.kharmine.admin.support.TestAccounts;
 import com.kharmine.admin.support.TestAccounts.Account;
 import com.kharmine.common.application.identity.AccountProvisioningService;
+import com.kharmine.common.application.operator.OperatorProvisioningService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
 import com.kharmine.common.domain.id.UuidV7;
 import com.kharmine.common.testsupport.KharmineMySql;
@@ -48,6 +49,9 @@ class AdminBatchIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     LoginRateLimiter loginRateLimiter;
 
     @Autowired
@@ -58,7 +62,7 @@ class AdminBatchIT {
     @BeforeEach
     void setUp() {
         loginRateLimiter.reset();
-        accounts = new TestAccounts(provisioning, jdbc, port);
+        accounts = new TestAccounts(provisioning, operatorProvisioning, jdbc, port);
         // 다른 테스트가 남긴 대기 중 작업이 "이미 진행 중" 판정에 섞이지 않게 한다.
         jdbc.sql("UPDATE job_task SET status = 'CANCELLED' WHERE status IN ('QUEUED', 'RUNNING')").update();
         jdbc.sql("""
@@ -88,7 +92,8 @@ class AdminBatchIT {
         assertThat(detail).contains("작업을 접수했습니다.", "종목 마스터 갱신", "QUEUED", "마스터 갱신", "SPRING_BATCH");
         assertThat(jdbc.sql("""
                         SELECT COUNT(*) FROM job_request
-                        WHERE id = ? AND trigger_source = 'ADMIN' AND actor_user_id = ? AND dry_run = FALSE
+                        WHERE id = ? AND trigger_source = 'ADMIN' AND actor_type = 'OPERATOR' AND actor_operator_id = ?
+                          AND actor_user_id IS NULL AND dry_run = FALSE
                         """)
                 .params(UuidV7.toBytes(requestId), UuidV7.toBytes(batch.id())).query(Integer.class).single()).isEqualTo(1);
         assertThat(accounts.auditCount("JOB_MANUAL_RUN", requestId)).isEqualTo(1);

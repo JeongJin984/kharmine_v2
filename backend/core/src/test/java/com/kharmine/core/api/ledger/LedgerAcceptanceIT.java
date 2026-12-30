@@ -383,12 +383,16 @@ class LedgerAcceptanceIT extends ApiIntegrationTest {
         String missing = UUID.randomUUID().toString();
 
         ApiClient bob = loggedIn(verifiedUser());
+        // 관리자는 운영자 계정이라 서비스에 로그인조차 할 수 없다(ADR 0039). 금융 API에 닿는 길이 없다.
         String adminEmail = uniqueEmail();
-        provisioning.ensureActiveUser(adminEmail, uniqueNickname(), PASSWORD, true);
-        ApiClient admin = loggedIn(adminEmail);
-        assertThat(admin.get("/me").data().path("permissions").toString()).contains("iam:manage");
+        operatorProvisioning.ensureActiveOperator(adminEmail, uniqueNickname(), PASSWORD);
+        ApiClient admin = browser();
+        ApiClient.Response adminLogin = admin.post("/sessions", Map.of("email", adminEmail, "password", PASSWORD));
+        assertThat(adminLogin.status()).isEqualTo(401);
+        assertThat(adminLogin.errorCode()).isEqualTo("INVALID_CREDENTIALS");
+        assertThat(admin.get("/accounts/" + account).status()).isEqualTo(401);
 
-        for (ApiClient intruder : List.of(bob, admin)) {
+        for (ApiClient intruder : List.of(bob)) {
             ApiClient.Response read = intruder.get("/accounts/" + account);
             assertThat(read.status()).isEqualTo(404);
             // 남의 것과 없는 것을 구분할 수 없다.

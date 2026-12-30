@@ -205,7 +205,7 @@ public class JobAdminService {
                 new NewRequest(id, run.type(), TriggerSource.ADMIN, ExecutionMode.SPRING_BATCH, actorId, null,
                         JobQueue.PRIORITY_BACKGROUND, frozenJson, why, run.dryRun()),
                 tasks, clock.instant());
-        audit.success(actorId, run.dryRun() ? "JOB_MANUAL_DRY_RUN" : "JOB_MANUAL_RUN", "JOB_REQUEST", id.toString(), why,
+        audit.operatorSuccess(actorId, run.dryRun() ? "JOB_MANUAL_DRY_RUN" : "JOB_MANUAL_RUN", "JOB_REQUEST", id.toString(), why,
                 requestId, null, Map.of("jobType", run.type().name(), "dryRun", run.dryRun(), "taskCount", tasks.size()));
         return id;
     }
@@ -232,7 +232,7 @@ public class JobAdminService {
         if (requeued == 0) {
             throw invalidState("다시 실행할 실패·중단 대상이 없습니다. 일부 종목만 실패했다면 그 종목으로 새 수동 갱신을 요청하세요.");
         }
-        audit.success(actorId, "JOB_RESTART", "JOB_REQUEST", requestId.toString(), why, auditRequestId,
+        audit.operatorSuccess(actorId, "JOB_RESTART", "JOB_REQUEST", requestId.toString(), why, auditRequestId,
                 Map.of("status", request.status().name()), Map.of("status", "QUEUED", "requeuedTasks", requeued));
     }
 
@@ -249,7 +249,7 @@ public class JobAdminService {
         Instant now = clock.instant();
         store.insertOperation(ids.next(), requestId, "STOP", actorId, why, now);
         store.requestStop(requestId, now);
-        audit.success(actorId, "JOB_STOP", "JOB_REQUEST", requestId.toString(), why, auditRequestId,
+        audit.operatorSuccess(actorId, "JOB_STOP", "JOB_REQUEST", requestId.toString(), why, auditRequestId,
                 Map.of("status", request.status().name()), Map.of("status", "STOP_REQUESTED"));
     }
 
@@ -265,7 +265,7 @@ public class JobAdminService {
         Instant now = clock.instant();
         store.insertOperation(ids.next(), requestId, "CANCEL", actorId, why, now);
         store.cancel(requestId, now);
-        audit.success(actorId, "JOB_CANCEL", "JOB_REQUEST", requestId.toString(), why, auditRequestId,
+        audit.operatorSuccess(actorId, "JOB_CANCEL", "JOB_REQUEST", requestId.toString(), why, auditRequestId,
                 Map.of("status", request.status().name()), Map.of("status", "CANCELLED"));
     }
 

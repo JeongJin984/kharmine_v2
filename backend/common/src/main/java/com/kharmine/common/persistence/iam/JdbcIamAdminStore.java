@@ -26,7 +26,8 @@ class JdbcIamAdminStore implements IamAdminStore {
             SELECT g.id, g.code, g.name, g.description, g.built_in, g.version,
                    (SELECT GROUP_CONCAT(r.code ORDER BY r.code SEPARATOR ',')
                       FROM group_role gr JOIN iam_role r ON r.id = gr.role_id WHERE gr.group_id = g.id) AS role_codes,
-                   (SELECT COUNT(*) FROM user_group_member m WHERE m.group_id = g.id) AS member_count
+                   (SELECT COUNT(*) FROM user_group_member m WHERE m.group_id = g.id)
+                     + (SELECT COUNT(*) FROM operator_group_member om WHERE om.group_id = g.id) AS member_count
             FROM user_group g
             """;
 
@@ -79,26 +80,34 @@ class JdbcIamAdminStore implements IamAdminStore {
     @Override
     public List<Member> members(UUID groupId, int limit) {
         return jdbc.sql("""
-                        SELECT u.id, p.nickname, u.email, u.account_status
-                        FROM user_group_member m
-                        JOIN app_user u ON u.id = m.user_id
-                        JOIN public_profile p ON p.user_id = u.id
-                        WHERE m.group_id = ?
-                        ORDER BY p.nickname, u.id
+                        SELECT x.id, x.nickname, x.email, x.account_status, x.is_operator FROM (
+                            SELECT u.id, p.nickname, u.email, u.account_status, FALSE AS is_operator
+                            FROM user_group_member m
+                            JOIN app_user u ON u.id = m.user_id
+                            JOIN public_profile p ON p.user_id = u.id
+                            WHERE m.group_id = ?
+                            UNION ALL
+                            SELECT o.id, o.name, o.email, o.account_status, TRUE
+                            FROM operator_group_member om
+                            JOIN operator_account o ON o.id = om.operator_id
+                            WHERE om.group_id = ?
+                        ) AS x
+                        ORDER BY x.nickname, x.id
                         LIMIT ?
                         """)
-                .params(bytes(groupId), limit)
+                .params(bytes(groupId), bytes(groupId), limit)
                 .query((rs, n) -> new Member(
-                        uuid(rs, "id"), rs.getString("nickname"), EmailMasking.mask(rs.getString("email")),
+                        uuid(rs, "id"), rs.getString("nickname"),
+                        rs.getBoolean("is_operator") ? rs.getString("email") : EmailMasking.mask(rs.getString("email")),
                         rs.getString("account_status")))
                 .list();
     }
 
     @Override
     public Set<UUID> memberIds(UUID groupId) {
-        return new HashSet<>(jdbc.sql("SELECT user_id FROM user_group_member WHERE group_id = ?")
+        return new HashSet<>(jdbc.sql("SELECT operator_id FROM operator_group_member WHERE group_id = ?")
                 .param(bytes(groupId))
-                .query((rs, n) -> uuid(rs, "user_id"))
+                .query((rs, n) -> uuid(rs, "operator_id"))
                 .list());
     }
 
@@ -144,15 +153,9 @@ class JdbcIamAdminStore implements IamAdminStore {
     }
 
     @Override
-    public Optional<UUID> userIdByEmailNormalized(String emailNormalized) {
-        return jdbc.sql("SELECT id FROM app_user WHERE email_normalized = ?")
+    public Optional<UUID> operatorIdByEmailNormalized(String emailNormalized) {
+        return jdbc.sql("SELECT id FROM operator_account WHERE email_normalized = ?")
                 .param(emailNormalized).query((rs, n) -> uuid(rs, "id")).optional();
-    }
-
-    @Override
-    public Optional<UUID> userIdByNicknameNormalized(String nicknameNormalized) {
-        return jdbc.sql("SELECT id FROM app_user WHERE nickname_normalized = ?")
-                .param(nicknameNormalized).query((rs, n) -> uuid(rs, "id")).optional();
     }
 
     @Override
@@ -255,6 +258,12 @@ class JdbcIamAdminStore implements IamAdminStore {
                         """)
                 .param(bytes(groupId))
                 .update();
+        jdbc.sql("""
+                        UPDATE operator_account SET authorization_version = authorization_version + 1
+                        WHERE id IN (SELECT operator_id FROM operator_group_member WHERE group_id = ?)
+                        """)
+                .param(bytes(groupId))
+                .update();
     }
 
     @Override
@@ -262,6 +271,13 @@ class JdbcIamAdminStore implements IamAdminStore {
         jdbc.sql("""
                         UPDATE app_user SET authorization_version = authorization_version + 1
                         WHERE id IN (SELECT m.user_id FROM user_group_member m
+                                     JOIN group_role gr ON gr.group_id = m.group_id WHERE gr.role_id = ?)
+                        """)
+                .param(bytes(roleId))
+                .update();
+        jdbc.sql("""
+                        UPDATE operator_account SET authorization_version = authorization_version + 1
+                        WHERE id IN (SELECT m.operator_id FROM operator_group_member m
                                      JOIN group_role gr ON gr.group_id = m.group_id WHERE gr.role_id = ?)
                         """)
                 .param(bytes(roleId))

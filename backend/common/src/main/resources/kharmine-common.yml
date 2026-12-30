@@ -42,8 +42,9 @@ server:
     session:
       cookie:
         # api와 admin이 같은 세션 쿠키를 쓴다. 한 곳에만 두어 두 앱의 설정이 어긋날 수 없게 한다 (admin ARCH 2장).
-        name: KHARMINE_SESSION
-        path: /
+        # 서비스(api)의 기본값. 관리자 앱은 운영자 세션 쿠키를 따로 쓴다(ADR 0039, admin application.yml).
+        name: ${kharmine.session.cookie-name:KHARMINE_SESSION}
+        path: ${kharmine.session.cookie-path:/}
         http-only: true
         same-site: lax
         secure: ${SESSION_COOKIE_SECURE:true}

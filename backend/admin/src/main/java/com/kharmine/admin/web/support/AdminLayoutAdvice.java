@@ -1,9 +1,9 @@
 package com.kharmine.admin.web.support;
 
 import com.kharmine.admin.security.AdminMfaPolicy;
-import com.kharmine.common.application.identity.AccountService;
+import com.kharmine.common.application.operator.OperatorService;
 import com.kharmine.common.domain.iam.Permissions;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import com.kharmine.common.security.Reauthentication;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
 /**
- * 모든 Admin 화면에 공통으로 넣는 값: 작업자, 그룹별 좌측 메뉴, 재인증 남은 시간, 새 제출 토큰.
+ * 모든 Admin 화면에 공통으로 넣는 값: 작업자, 그룹별 상단 메뉴, 재인증 남은 시간, 새 제출 토큰.
  * 메뉴는 보유 권한으로 서버에서 고른다. 기준 권한은 접근 규칙({@code AdminSecurityConfiguration})과 같다(admin SPEC A7).
  */
 @ControllerAdvice(basePackages = "com.kharmine.admin.web")
@@ -56,18 +56,19 @@ public class AdminLayoutAdvice {
                 new MenuItem("사용자", "/admin/users", "/admin/users", Permissions.USER_READ),
                 new MenuItem("세션", "/admin/sessions", "/admin/sessions", Permissions.SESSION_READ_ANY)));
         menu.put("권한", List.of(
+                new MenuItem("운영자", "/admin/operators", "/admin/operators", Permissions.IAM_MANAGE),
                 new MenuItem("그룹", "/admin/groups", "/admin/groups", Permissions.IAM_MANAGE),
                 new MenuItem("역할", "/admin/roles", "/admin/roles", Permissions.IAM_MANAGE)));
         menu.put("감사", List.of(new MenuItem("감사 로그", "/admin/audit-logs", "/admin/audit-logs", Permissions.AUDIT_READ)));
         return menu;
     }
 
-    private final AccountService accounts;
+    private final OperatorService operators;
     private final AdminMfaPolicy mfa;
     private final Clock clock;
 
-    AdminLayoutAdvice(AccountService accounts, AdminMfaPolicy mfa, Clock clock) {
-        this.accounts = accounts;
+    AdminLayoutAdvice(OperatorService operators, AdminMfaPolicy mfa, Clock clock) {
+        this.operators = operators;
         this.mfa = mfa;
         this.clock = clock;
     }
@@ -77,7 +78,7 @@ public class AdminLayoutAdvice {
         model.addAttribute(AdminForms.TOKEN_FIELD, AdminForms.newToken());
         model.addAttribute("currentPath", request.getRequestURI());
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof AuthenticatedUser user)) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof AuthenticatedOperator user)) {
             model.addAttribute("menu", List.of());
             return;
         }
@@ -87,9 +88,9 @@ public class AdminLayoutAdvice {
         model.addAttribute("menu", visibleMenu(permissions, request.getRequestURI()));
         model.addAttribute("permissions", permissions);
         model.addAttribute("mfaRequired", mfa.required());
-        var profile = accounts.profile(user.userId());
+        String name = operators.current(user.operatorId()).map(OperatorService.CurrentOperator::name).orElse("");
         model.addAttribute("operator", new Operator(
-                profile.account().nickname(), roleSummary(permissions), reauthenticationSecondsLeft(request)));
+                name, roleSummary(permissions), reauthenticationSecondsLeft(request)));
     }
 
     /** 메뉴 그룹과 항목. 권한이 없는 항목은 빼고, 빈 그룹도 뺀다. */

@@ -7,6 +7,7 @@ import com.kharmine.admin.support.AdminBrowser;
 import com.kharmine.admin.support.TestAccounts;
 import com.kharmine.admin.support.TestAccounts.Account;
 import com.kharmine.common.application.identity.AccountProvisioningService;
+import com.kharmine.common.application.operator.OperatorProvisioningService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
 import com.kharmine.common.application.identity.PasswordResetService;
 import com.kharmine.common.domain.error.DomainException;
@@ -54,7 +55,13 @@ class AdminAccountCreationIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     PasswordResetService passwords;
+
+    @Autowired
+    com.kharmine.common.application.identity.AuthenticationService authentication;
 
     @Autowired
     LoginRateLimiter loginRateLimiter;
@@ -67,7 +74,7 @@ class AdminAccountCreationIT {
     @BeforeEach
     void setUp() {
         loginRateLimiter.reset();
-        accounts = new TestAccounts(provisioning, jdbc, port);
+        accounts = new TestAccounts(provisioning, operatorProvisioning, jdbc, port);
     }
 
     @Test
@@ -97,10 +104,9 @@ class AdminAccountCreationIT {
 
         passwords.reset(token, NEW_PASSWORD);
         assertThat(accounts.accountStatus(userId)).isEqualTo("ACTIVE");
-        // 운영자가 아니므로 어드민에는 들어오지 못하지만 로그인 자체는 된다.
-        AdminBrowser user = new AdminBrowser(port);
-        assertThat(user.login(email, NEW_PASSWORD).status()).isEqualTo(302);
-        assertThat(user.get("/admin").status()).isEqualTo(403);
+        // 서비스에는 로그인되지만, 회원 계정이라 관리자 페이지에는 로그인할 수 없다(ADR 0039).
+        assertThat(authentication.login(email, NEW_PASSWORD, "127.0.0.1").id()).isEqualTo(userId);
+        assertThat(new AdminBrowser(port).login(email, NEW_PASSWORD).status()).isEqualTo(401);
 
         // 링크는 한 번만 쓸 수 있다.
         assertThatThrownBy(() -> passwords.reset(token, "another passphrase 1"))
@@ -168,9 +174,8 @@ class AdminAccountCreationIT {
     @Test
     @DisplayName("AT-120 비밀번호를 잊었으면 운영자가 새 링크를 낸다. 앞서 낸 링크는 못 쓰고, 새 비밀번호를 정하면 세션이 끊긴다")
     void aNewLinkReplacesTheOldOneAndEndsSessions() {
-        Account target = accounts.account(true);
-        AdminBrowser targetSession = accounts.signedIn(target);
-        assertThat(targetSession.get("/admin").status()).isEqualTo(200);
+        Account target = accounts.account(false);
+        String targetSession = accounts.memberSession(target);
         AdminBrowser admin = accounts.signedIn(accounts.account(true));
         TestAccounts.reauthenticate(admin);
         String detail = "/admin/users/" + target.id();
@@ -187,9 +192,13 @@ class AdminAccountCreationIT {
         passwords.reset(second, NEW_PASSWORD);
 
         // 기존 세션은 끊기고, 옛 비밀번호로는 로그인되지 않는다.
-        assertThat(targetSession.get("/admin").location()).contains("/admin/login");
-        assertThat(new AdminBrowser(port).login(target.email(), TestAccounts.PASSWORD).status()).isEqualTo(401);
-        assertThat(new AdminBrowser(port).login(target.email(), NEW_PASSWORD).status()).isEqualTo(302);
+        assertThat(accounts.sessionExists(targetSession)).isFalse();
+        assertThatThrownBy(() -> authentication.login(target.email(), TestAccounts.PASSWORD, "127.0.0.1"))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
+        assertThat(authentication.login(target.email(), NEW_PASSWORD, "127.0.0.1").id()).isEqualTo(target.id());
+        // 회원 계정으로는 관리자 페이지에 로그인할 수 없다(ADR 0039).
+        assertThat(new AdminBrowser(port).login(target.email(), NEW_PASSWORD).status()).isEqualTo(401);
     }
 
     @Test
@@ -216,7 +225,7 @@ class AdminAccountCreationIT {
     void theFirstOperatorCanOnlyBeInvitedWhileThereIsNoAdministrator() {
         accounts.account(true);
 
-        assertThatThrownBy(() -> provisioning.inviteFirstOperator(newEmail(), newNickname()))
+        assertThatThrownBy(() -> operatorProvisioning.inviteFirstOperator(newEmail(), newNickname()))
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
     }

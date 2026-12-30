@@ -3,7 +3,7 @@ import { type Browser, type Page, expect } from "@playwright/test";
 
 // 가입 화면과 메일이 없다. 계정은 운영자가 Admin 화면에서 만들고, 사용자는 일회용 링크로 비밀번호를 정한다.
 // 그래서 사용자가 필요한 테스트는 떠 있는 스택의 운영자 계정이 있어야 한다:
-// E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD (.env의 BOOTSTRAP_ADMIN_*와 같은 값).
+// E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD (.env의 BOOTSTRAP_ADMIN_*와 같은 값). 운영자 계정이고 관리자 페이지에만 로그인한다(ADR 0039).
 export const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL;
 export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD;
 export const ADMIN_MISSING = !ADMIN_EMAIL || !ADMIN_PASSWORD;

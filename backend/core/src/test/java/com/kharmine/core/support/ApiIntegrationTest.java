@@ -43,6 +43,9 @@ public abstract class ApiIntegrationTest {
     protected AccountProvisioningService provisioning;
 
     @Autowired
+    protected com.kharmine.common.application.operator.OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     protected UserAccountStore userAccounts;
 
     @Autowired

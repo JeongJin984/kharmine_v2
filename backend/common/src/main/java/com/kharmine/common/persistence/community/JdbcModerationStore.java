@@ -51,7 +51,7 @@ class JdbcModerationStore implements ModerationStore {
     @Override
     public boolean closeReport(UUID reportId, String status, UUID resolverUserId, String reason) {
         return jdbc.sql("""
-                        UPDATE community_report SET status = ?, resolved_by = ?, resolution_reason = ?
+                        UPDATE community_report SET status = ?, resolved_by_operator_id = ?, resolution_reason = ?
                         WHERE id = ? AND status = 'OPEN'
                         """)
                 .params(status, bytes(resolverUserId), reason, bytes(reportId))

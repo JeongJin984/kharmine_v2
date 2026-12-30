@@ -19,9 +19,11 @@
 
 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|
-| GET | `/admin/login` | 없음 | 운영자 로그인 폼(코어와 같은 인증·실패 문구·요청 제한) |
-| POST | `/admin/login` | 없음 | 로그인 후 `/admin`으로. 세션은 코어 앱과 공유 |
-| POST | `/admin/logout` | 로그인 | 로그아웃(공유 세션이라 사용자 앱에서도 로그아웃) |
+| GET | `/admin/login` | 없음 | 운영자 로그인 폼. 운영자 계정으로만 로그인한다(회원 계정은 안 된다, ADR 0039). 실패 문구·요청 제한은 코어와 같은 규칙 |
+| POST | `/admin/login` | 없음 | 로그인 후 `/admin`으로. 세션 쿠키는 `KHARMINE_ADMIN_SESSION`(경로 `/admin`)이고 서비스 세션과 따로다 |
+| POST | `/admin/logout` | 로그인 | 로그아웃(운영자 세션만 끝난다. 서비스 로그인과 무관) |
+| GET | `/admin/password` | 없음 | 운영자 비밀번호 설정 폼. 일회용 링크(`/admin/password#token=…`)로 연다. 스크립트가 토큰을 숨김 필드로 옮긴다(스크립트 필요) |
+| POST | `/admin/password` | 없음 | 토큰·새 비밀번호·확인을 받아 비밀번호를 정하고 `/admin/login`으로. 토큰이 만료·사용됐으면 `TOKEN_INVALID`, 비밀번호 규칙 위반·불일치는 폼을 다시 보여 준다(422) |
 | GET | `/admin` | admin:access | 운영 현황(보유 권한별 카드만) |
 | GET | `/admin/reauthenticate?returnTo=…` | admin:access | 비밀번호 재확인 폼(`returnTo`는 `/admin/` 아래 상대 경로만) |
 | POST | `/admin/reauthenticate` | admin:access | 재인증 후 `returnTo`로 리다이렉트(5분 유효) |
@@ -29,7 +31,7 @@
 | POST | `/admin/mfa` | admin:access | 6자리 코드 또는 복구 코드 확인 |
 | GET | `/admin/mfa/setup` | admin:access, R | 등록 폼(QR 코드·직접 입력 키). 등록된 사용자는 코드를 확인한 세션만 |
 | POST | `/admin/mfa/setup` | admin:access, R | 등록하고 복구 코드를 한 번 보여 준다(PRG 예외, ADR 0018) |
-| POST | `/admin/users/{userId}/mfa-reset` | iam:manage, R, 사유 | 다른 운영자의 MFA 초기화, 세션 종료 |
+| POST | `/admin/operators/{operatorId}/mfa-reset` | iam:manage, R, 사유 | 다른 운영자의 MFA 초기화, 그 운영자의 세션 종료(본인 것은 불가) |
 
 ### 2.2 그룹·역할·권한
 
@@ -41,7 +43,7 @@
 | GET | `/admin/groups/{groupId}` | iam:manage | 그룹 상세·수정 폼(역할·멤버 포함) |
 | POST | `/admin/groups/{groupId}` | iam:manage, R, V, 사유 | 이름·설명 변경 |
 | POST | `/admin/groups/{groupId}/roles` | iam:manage, R, V, 사유 | 그룹 역할 일괄 교체 |
-| POST | `/admin/groups/{groupId}/members` | iam:manage, R, V, 사유 | 그룹 멤버 일괄 교체 |
+| POST | `/admin/groups/{groupId}/members` | iam:manage, R, V, 사유 | 그룹 멤버(운영자) 일괄 교체. 더할 운영자는 이메일 전체로 적는다. 회원 그룹(`GROUP_MEMBERS`)은 바꿀 수 없다 |
 | POST | `/admin/groups/{groupId}/delete` | iam:manage, R, V, 사유 | 삭제(연결된 사용자·기본 그룹이면 오류) |
 | GET | `/admin/roles` | iam:manage | 역할 목록 |
 | GET | `/admin/roles/new` | iam:manage | 사용자 정의 역할 생성 폼 |
@@ -52,22 +54,36 @@
 | POST | `/admin/roles/{roleId}/delete` | iam:manage, R, V, 사유 | 삭제(참조 중이면 오류) |
 
 - 권한 목록은 역할 화면 안의 읽기 전용 체크박스로만 보여 준다(별도 편집 화면 없음).
-- 마지막 활성 `iam:manage` 사용자를 없애는 변경은 `LAST_IAM_ADMIN_REQUIRED` 오류로 거부.
+- 마지막 활성 `iam:manage` 운영자를 없애는 변경은 `LAST_IAM_ADMIN_REQUIRED` 오류로 거부.
+
+**운영자 계정 (ADR 0039)**
+
+| 메서드 | 경로 | 권한·조건 | 설명 |
+|---|---|---|---|
+| GET | `/admin/operators` | iam:manage | 운영자 목록(이름·이메일·상태·그룹·MFA 등록 여부·마지막 로그인) |
+| GET | `/admin/operators/new` | iam:manage | 운영자 계정 생성 폼(이메일·이름·사유). 비밀번호 입력란은 없다 |
+| POST | `/admin/operators` | iam:manage, R, 사유 | 운영자 계정을 만들고 일회용 비밀번호 설정 링크를 한 번 보여 준다(PRG 예외). 그룹에는 넣지 않는다. 이메일이 이미 운영자로 있으면 오류 |
+| GET | `/admin/operators/{operatorId}` | iam:manage | 기본 정보·그룹·권한·MFA 등록 여부 |
+| POST | `/admin/operators/{operatorId}/password-link` | iam:manage, R, 사유 | 새 비밀번호 설정 링크를 한 번 보여 준다(PRG 예외). 비밀번호 설정 전·활성 계정만 |
+| POST | `/admin/operators/{operatorId}/suspend` | iam:manage, R, 사유 | 정지(확인 대화상자), 세션 종료. 본인·마지막 관리자는 오류 |
+| POST | `/admin/operators/{operatorId}/unsuspend` | iam:manage, R, 사유 | 정지 해제 |
+
+- 메뉴: 권한 ▾ 아래에 운영자 · 그룹 · 역할.
 
 ### 2.3 유저·세션
 
 | 메서드 | 경로 | 권한·조건 | 설명 |
 |---|---|---|---|
-| GET | `/admin/users` | user:read | 마스킹 목록. 필터 상태·그룹·검색어, 서버 페이지네이션 |
+| GET | `/admin/users` | user:read | 회원 계정의 마스킹 목록. 필터 상태·그룹·검색어, 서버 페이지네이션 |
 | GET | `/admin/users/new` | iam:manage | 계정 생성 폼(이메일·닉네임·사유). 비밀번호 입력란은 없다 |
 | POST | `/admin/users` | iam:manage, R, 사유 | 계정을 만들고 일회용 비밀번호 설정 링크를 한 번 보여 준다(PRG 예외, ADR 0036). 이메일·닉네임이 이미 있으면 오류 |
 | GET | `/admin/users/{userId}` | user:read | 기본 정보·그룹·세션 요약(금융정보 없음) |
 | POST | `/admin/users/{userId}/password-link` | iam:manage, R, 사유 | 새 비밀번호 설정 링크를 한 번 보여 준다(PRG 예외). 앞서 발급한 링크는 못 쓴다. 비밀번호 설정 전·활성 계정만 |
-| POST | `/admin/users/{userId}/suspend` | user:suspend, R, 사유 | 정지(확인 대화상자). 본인·마지막 관리자는 오류 |
+| POST | `/admin/users/{userId}/suspend` | user:suspend, R, 사유 | 회원 정지(확인 대화상자) |
 | POST | `/admin/users/{userId}/unsuspend` | user:suspend, R, 사유 | 정지 해제 |
 | POST | `/admin/users/{userId}/community-restriction` | community:moderate, 사유 | 커뮤니티 제한 설정(종료 일시) |
 | POST | `/admin/users/{userId}/community-restriction/clear` | community:moderate, 사유 | 커뮤니티 제한 해제 |
-| GET | `/admin/sessions` | session:read:any | 활성 세션(`?online=true`는 최근 5분 활동) |
+| GET | `/admin/sessions` | session:read:any | 회원의 활성 세션(운영자 세션은 나오지 않는다. `?online=true`는 최근 5분 활동) |
 | POST | `/admin/sessions/{sessionManagementId}/revoke` | session:revoke:any, 사유 | 세션 종료 |
 
 ### 2.4 커뮤니티 운영

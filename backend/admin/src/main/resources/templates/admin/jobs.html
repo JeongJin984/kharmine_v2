@@ -2,9 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/layout :: head('작업')}"></head>
 <body>
-<header th:replace="~{admin/layout :: header(true)}"></header>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
 <div class="shell">
-<nav th:replace="~{admin/layout :: nav}"></nav>
 <div class="content" th:attr="data-auto-refresh=${autoRefresh} ? '15' : null">
 <div th:replace="~{admin/layout :: breadcrumb('배치', '작업')}"></div>
 <main>

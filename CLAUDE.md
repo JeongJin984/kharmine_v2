@@ -37,7 +37,7 @@ ui/           HTML 와이어프레임 = 화면 배치 기준 (Figma 없음)
 ## 핵심 결정 (바꾸지 말 것)
 
 - **모듈:** backend는 서비스별 Gradle 모듈 5개만 둔다(jay 2026-12-21, `mcp`는 2026-12-29): `common`(도메인·JPA·Flyway·시세·S3 공용 라이브러리), `core`(사용자 REST API 실행 앱), `admin`(Thymeleaf 어드민 실행 앱, 별도 프로세스), `worker`(Spring Batch 실행 앱), `mcp`(AI 앱이 붙는 `/mcp` 실행 앱). 첫 버전은 api·admin·worker·mcp를 하나씩 띄운다. 모듈을 더 쪼개지 않는다. core는 admin 없이 동작해야 한다.
-- **어드민:** Thymeleaf 서버 렌더링, 별도 admin 앱이 `/admin/**`를 서빙(세션은 core 앱과 Spring Session JDBC로 공유). React·JSON Admin API 없음. PRG, 1회용 제출 토큰, hidden version 필드.
+- **어드민:** Thymeleaf 서버 렌더링, 별도 admin 앱이 `/admin/**`를 서빙. **운영자 계정은 서비스 회원 계정과 테이블·로그인·세션 쿠키가 따로다**(jay 2026-12-30, ADR 0039). 한쪽 계정·세션으로 다른 쪽에 들어갈 수 없다. React·JSON Admin API 없음. PRG, 1회용 제출 토큰, hidden version 필드.
 - **사용자 앱:** React 19 + TypeScript + Vite, TanStack Query. 서버 계산값만 표시한다.
 - **백엔드:** Java 21, Spring Boot 4.x 정식(Boot BOM 버전 고정), Spring Security + Spring Session JDBC, JPA, Gradle KTS.
 - **DB:** MySQL 9.7 LTS(안 되면 8.4 LTS로 내리고 ADR 기록), Flyway, `ddl-auto=validate`. 테스트는 Testcontainers MySQL, H2 금지.

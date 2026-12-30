@@ -166,10 +166,12 @@ class JdbcAdminQueries implements AdminQueries {
 
     private static final String REPORT_COLUMNS = """
             SELECT r.id, r.target_type, r.target_id, r.reason_code, r.description, r.status, r.created_at,
-                   r.resolution_reason, rp.nickname AS reporter_nickname, vp.nickname AS resolver_nickname
+                   r.resolution_reason, rp.nickname AS reporter_nickname,
+                   COALESCE(vo.name, vp.nickname) AS resolver_nickname
             FROM community_report r
             JOIN public_profile rp ON rp.user_id = r.reporter_user_id
             LEFT JOIN public_profile vp ON vp.user_id = r.resolved_by
+            LEFT JOIN operator_account vo ON vo.id = r.resolved_by_operator_id
             """;
 
     @Override
@@ -320,7 +322,9 @@ class JdbcAdminQueries implements AdminQueries {
             params.add(filter.action());
         }
         if (filter.actorUserId() != null) {
-            where.append(" AND l.actor_user_id = ?");
+            // 작업자는 운영자이거나 회원이다(ADR 0039).
+            where.append(" AND (l.actor_operator_id = ? OR l.actor_user_id = ?)");
+            params.add(bytes(filter.actorUserId()));
             params.add(bytes(filter.actorUserId()));
         }
         if (filter.targetType() != null) {
@@ -347,11 +351,15 @@ class JdbcAdminQueries implements AdminQueries {
         }
         params.add(clamp(limit));
         return jdbc.sql("""
-                        SELECT l.id, l.occurred_at, l.actor_type, l.actor_user_id, p.nickname AS actor_nickname, l.action,
+                        SELECT l.id, l.occurred_at, l.actor_type,
+                               COALESCE(l.actor_operator_id, l.actor_user_id) AS actor_user_id,
+                               COALESCE(op.name, p.nickname) AS actor_nickname, l.action,
                                l.target_type, l.target_id, l.outcome, l.reason, l.request_id,
                                CAST(l.sanitized_before AS CHAR) AS before_json,
                                CAST(l.sanitized_after AS CHAR) AS after_json
-                        FROM audit_log l LEFT JOIN public_profile p ON p.user_id = l.actor_user_id
+                        FROM audit_log l
+                        LEFT JOIN public_profile p ON p.user_id = l.actor_user_id
+                        LEFT JOIN operator_account op ON op.id = l.actor_operator_id
                         """ + where + " ORDER BY l.occurred_at DESC, l.id DESC LIMIT ?")
                 .params(params)
                 .query((rs, n) -> new AuditRow(

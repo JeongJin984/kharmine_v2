@@ -7,6 +7,7 @@ import com.kharmine.admin.support.AdminBrowser.Page;
 import com.kharmine.admin.support.TestAccounts;
 import com.kharmine.admin.support.TestAccounts.Account;
 import com.kharmine.common.application.identity.AccountProvisioningService;
+import com.kharmine.common.application.operator.OperatorProvisioningService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
 import com.kharmine.common.domain.id.UuidV7;
 import com.kharmine.common.domain.identity.Totp;
@@ -55,6 +56,9 @@ class AdminMfaIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     LoginRateLimiter loginRateLimiter;
 
     @Autowired
@@ -68,7 +72,7 @@ class AdminMfaIT {
     @BeforeEach
     void setUp() {
         loginRateLimiter.reset();
-        accounts = new TestAccounts(provisioning, jdbc, port);
+        accounts = new TestAccounts(provisioning, operatorProvisioning, jdbc, port);
     }
 
     @Test
@@ -90,9 +94,9 @@ class AdminMfaIT {
     }
 
     @Test
-    @DisplayName("운영 권한이 없는 사용자에게는 등록 화면을 주지 않는다")
-    void ordinaryMembersAreRefused() {
-        AdminBrowser member = accounts.signedIn(accounts.account(false));
+    @DisplayName("운영 권한이 없는 운영자에게는 등록 화면을 주지 않는다")
+    void operatorsWithoutAdminAccessAreRefused() {
+        AdminBrowser member = accounts.signedIn(accounts.operatorWithoutGroups());
         assertThat(member.get("/admin").status()).isEqualTo(403);
         assertThat(member.get("/admin/mfa").status()).isEqualTo(403);
         assertThat(member.get("/admin/mfa/setup").status()).isEqualTo(403);
@@ -118,11 +122,11 @@ class AdminMfaIT {
         assertThat(browser.get("/admin/mfa").body()).contains("10개").doesNotContain(enrolled.recoveryCodes().get(0));
         assertThat(accounts.auditCount("MFA_ENROLL", operator.id())).isEqualTo(1);
 
-        byte[] stored = jdbc.sql("SELECT secret_ciphertext FROM user_mfa WHERE user_id = ?")
+        byte[] stored = jdbc.sql("SELECT secret_ciphertext FROM operator_mfa WHERE operator_id = ?")
                 .param(UuidV7.toBytes(operator.id())).query(byte[].class).single();
         assertThat(java.util.HexFormat.of().formatHex(stored))
                 .doesNotContain(java.util.HexFormat.of().formatHex(enrolled.secret()));
-        assertThat(jdbc.sql("SELECT code_hash FROM user_mfa_recovery_code WHERE user_id = ?")
+        assertThat(jdbc.sql("SELECT code_hash FROM operator_mfa_recovery_code WHERE operator_id = ?")
                 .param(UuidV7.toBytes(operator.id())).query(String.class).list())
                 .hasSize(10).allMatch(hash -> hash.matches("[0-9a-f]{64}"));
     }
@@ -192,7 +196,7 @@ class AdminMfaIT {
         AdminBrowser admin = reauthenticated(helper);
         enroll(admin);
 
-        String page = "/admin/users/" + locked.id();
+        String page = "/admin/operators/" + locked.id();
         assertThat(admin.get(page).body()).contains("2단계 인증 초기화");
         admin.submit(page, page + "/mfa-reset", Map.of("reason", "휴대폰 분실, 본인 확인함"));
         assertThat(accounts.auditCount("MFA_RESET", locked.id())).isEqualTo(1);
@@ -200,7 +204,7 @@ class AdminMfaIT {
         assertRedirect(lost.browser().get("/admin"), "/admin/login");
         assertRedirect(accounts.signedIn(locked).get("/admin/mfa"), "/admin/mfa/setup");
 
-        String self = "/admin/users/" + helper.id();
+        String self = "/admin/operators/" + helper.id();
         admin.submit(self, self + "/mfa-reset", Map.of("reason", "본인"));
         assertThat(accounts.auditCount("MFA_RESET", helper.id())).isZero();
     }
@@ -227,7 +231,7 @@ class AdminMfaIT {
 
     /** 등록에 쓴 시간 칸을 기다리지 않고 지금 코드를 쓰게 한다. */
     private void allowAnyStep(Account account) {
-        jdbc.sql("UPDATE user_mfa SET last_used_step = 0 WHERE user_id = ?")
+        jdbc.sql("UPDATE operator_mfa SET last_used_step = 0 WHERE operator_id = ?")
                 .param(UuidV7.toBytes(account.id())).update();
     }
 

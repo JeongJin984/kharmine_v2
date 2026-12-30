@@ -3,7 +3,7 @@ package com.kharmine.admin.web.support;
 import com.kharmine.common.application.support.Idempotency;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import com.kharmine.common.security.Reauthentication;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URLEncoder;
@@ -77,7 +77,7 @@ public class AdminForms {
      * @return 리다이렉트 view 이름
      */
     public String submit(
-            AuthenticatedUser user,
+            AuthenticatedOperator user,
             HttpServletRequest request,
             String submitToken,
             Submission submission,
@@ -91,7 +91,7 @@ public class AdminForms {
             flash.addFlashAttribute("flashErrorCode", ErrorCode.INVALID_REQUEST.name());
             return "redirect:" + submission.formPage();
         }
-        String scope = "admin-form:" + user.userId();
+        String scope = "admin-form:" + user.operatorId();
         String route = request.getRequestURI();
         try {
             Result result = transactions.execute(status -> {
@@ -134,7 +134,7 @@ public class AdminForms {
      * @param action 업무 처리. 돌려준 값을 {@code view}가 모델에 담고 화면 이름을 돌려준다.
      */
     public <T> String submitShowingOnce(
-            AuthenticatedUser user,
+            AuthenticatedOperator user,
             HttpServletRequest request,
             String submitToken,
             Submission submission,
@@ -149,7 +149,7 @@ public class AdminForms {
             flash.addFlashAttribute("flashErrorCode", ErrorCode.INVALID_REQUEST.name());
             return "redirect:" + submission.formPage();
         }
-        String scope = "admin-form:" + user.userId();
+        String scope = "admin-form:" + user.operatorId();
         String route = request.getRequestURI();
         try {
             Optional<T> result = transactions.execute(status -> {

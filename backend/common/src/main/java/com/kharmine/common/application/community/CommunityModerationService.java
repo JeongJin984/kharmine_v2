@@ -66,7 +66,7 @@ public class CommunityModerationService {
         }
         Instant before = store.communityRestrictedUntil(userId).orElse(null);
         store.setCommunityRestriction(userId, until, now);
-        audit.success(actorId, "USER_COMMUNITY_RESTRICT", "USER", userId.toString(), why, requestId,
+        audit.operatorSuccess(actorId, "USER_COMMUNITY_RESTRICT", "USER", userId.toString(), why, requestId,
                 restriction(before), restriction(until));
     }
 
@@ -80,7 +80,7 @@ public class CommunityModerationService {
             throw new DomainException(ErrorCode.INVALID_REQUEST, "커뮤니티 제한 중인 사용자가 아닙니다.");
         }
         store.setCommunityRestriction(userId, null, clock.instant());
-        audit.success(actorId, "USER_COMMUNITY_RESTRICTION_CLEAR", "USER", userId.toString(), why, requestId,
+        audit.operatorSuccess(actorId, "USER_COMMUNITY_RESTRICTION_CLEAR", "USER", userId.toString(), why, requestId,
                 restriction(before), restriction(null));
     }
 
@@ -94,7 +94,7 @@ public class CommunityModerationService {
             throw new DomainException(ErrorCode.INVALID_REQUEST, "이미 처리된 신고입니다.");
         }
         String action = decision == Decision.RESOLVED ? "COMMUNITY_REPORT_RESOLVE" : "COMMUNITY_REPORT_DISMISS";
-        audit.success(actorId, action, "COMMUNITY_REPORT", reportId.toString(), why, requestId,
+        audit.operatorSuccess(actorId, action, "COMMUNITY_REPORT", reportId.toString(), why, requestId,
                 Map.of("status", report.status()),
                 Map.of("status", decision.name(), "targetType", report.targetType(),
                         "targetId", report.targetId().toString()));
@@ -151,7 +151,7 @@ public class CommunityModerationService {
             throw OperatorGuard.notFound();
         }
         store.setSharedReportHidden(reportId, hide);
-        audit.success(actorId, action, "SHARED_REPORT", reportId.toString(), why, requestId,
+        audit.operatorSuccess(actorId, action, "SHARED_REPORT", reportId.toString(), why, requestId,
                 Map.of("hidden", !hide), Map.of("hidden", hide));
     }
 
@@ -163,7 +163,7 @@ public class CommunityModerationService {
         PostRow post = community.findPost(postId).orElseThrow(OperatorGuard::notFound);
         requireTransition(post.status(), from);
         community.setPostStatus(postId, to, clock.instant());
-        audit.success(actorId, action, "COMMUNITY_POST", postId.toString(), why, requestId,
+        audit.operatorSuccess(actorId, action, "COMMUNITY_POST", postId.toString(), why, requestId,
                 Map.of("status", from.name()), Map.of("status", to.name()));
     }
 
@@ -175,7 +175,7 @@ public class CommunityModerationService {
         CommentRow comment = community.findComment(commentId).orElseThrow(OperatorGuard::notFound);
         requireTransition(comment.status(), from);
         community.setCommentStatus(commentId, to, clock.instant());
-        audit.success(actorId, action, "COMMUNITY_COMMENT", commentId.toString(), why, requestId,
+        audit.operatorSuccess(actorId, action, "COMMUNITY_COMMENT", commentId.toString(), why, requestId,
                 Map.of("status", from.name()), Map.of("status", to.name()));
     }
 

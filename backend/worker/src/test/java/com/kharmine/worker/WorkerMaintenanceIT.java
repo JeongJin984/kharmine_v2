@@ -71,6 +71,9 @@ class WorkerMaintenanceIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    com.kharmine.common.application.operator.OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     AssetAccountService accounts;
 
     @Autowired
@@ -105,8 +108,12 @@ class WorkerMaintenanceIT {
 
     private UUID user(boolean isOperator) {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        return provisioning.ensureActiveUser("m-" + suffix + "@example.com", "m" + suffix,
-                "maintenance test passphrase", isOperator).userId();
+        // 운영자는 운영자 계정, 그 밖은 서비스 회원 계정이다(ADR 0039).
+        return isOperator
+                ? operatorProvisioning.ensureActiveOperator("m-" + suffix + "@example.com", "m" + suffix,
+                        "maintenance test passphrase").operatorId()
+                : provisioning.ensureActiveUser("m-" + suffix + "@example.com", "m" + suffix,
+                        "maintenance test passphrase").userId();
     }
 
     private UUID accountWithCash(UUID owner, String amount) {

@@ -140,7 +140,7 @@ public class MarketDataAdminService {
         }
         Map<String, Object> previous = new HashMap<>();
         previous.put("providerInstrumentId", before.orElse(null));
-        audit.success(actorId, "MARKET_DATA_MAPPING_" + action.name(), "INSTRUMENT", instrumentId.toString(), why,
+        audit.operatorSuccess(actorId, "MARKET_DATA_MAPPING_" + action.name(), "INSTRUMENT", instrumentId.toString(), why,
                 requestId, previous, after);
     }
 

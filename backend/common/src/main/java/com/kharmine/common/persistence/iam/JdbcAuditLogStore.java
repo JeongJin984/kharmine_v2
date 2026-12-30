@@ -24,15 +24,17 @@ class JdbcAuditLogStore implements AuditLogStore {
     @Override
     public void append(AuditEntry entry) {
         jdbc.sql("""
-                        INSERT INTO audit_log (id, occurred_at, actor_type, actor_user_id, action, target_type,
+                        INSERT INTO audit_log (id, occurred_at, actor_type, actor_user_id, actor_operator_id, action,
+                            target_type,
                             target_id, outcome, reason, request_id, sanitized_before, sanitized_after)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(
                         UuidV7.toBytes(entry.id()),
                         LocalDateTime.ofInstant(entry.occurredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS), ZoneOffset.UTC),
-                        entry.actorUserId() == null ? "SYSTEM" : "USER",
+                        entry.actorOperatorId() != null ? "OPERATOR" : entry.actorUserId() != null ? "USER" : "SYSTEM",
                         entry.actorUserId() == null ? null : UuidV7.toBytes(entry.actorUserId()),
+                        entry.actorOperatorId() == null ? null : UuidV7.toBytes(entry.actorOperatorId()),
                         entry.action(),
                         entry.targetType(),
                         entry.targetId(),

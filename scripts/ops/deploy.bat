@@ -263,7 +263,7 @@ rem The deployed stack must be running (DB). Refused when an active administrato
 set "FIRST_OPERATOR_EMAIL="
 set "FIRST_OPERATOR_NICKNAME="
 set /p "FIRST_OPERATOR_EMAIL=Administrator email: "
-set /p "FIRST_OPERATOR_NICKNAME=Nickname (2-20 chars): "
+set /p "FIRST_OPERATOR_NICKNAME=Name (1-60 chars): "
 set "PASSWORD_LINK="
 rem Values are passed as -e NAME so they do not appear on the command line. Only the link line is shown.
 for /f "usebackq tokens=1,* delims= " %%A in (`%RELEASE% run --rm --no-deps -T -e SPRING_PROFILES_ACTIVE^=first-operator -e FIRST_OPERATOR_EMAIL -e FIRST_OPERATOR_NICKNAME api 2^>^&1`) do (
@@ -277,7 +277,7 @@ if not defined PASSWORD_LINK (
     goto fail
 )
 echo.
-echo Administrator account created. Set the password with the link below, then sign in at %PUBLIC_ORIGIN%/admin/login
+echo Administrator (operator) account created. It signs in to the admin pages only. Set the password with the link below, then sign in at %PUBLIC_ORIGIN%/admin/login
 echo The link works once within 24 hours and is shown only now. If it is lost, run this command again with the same email.
 echo.
 echo   %PASSWORD_LINK%

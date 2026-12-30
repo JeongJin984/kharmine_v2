@@ -97,8 +97,6 @@ public class WithdrawalService {
     /** 재인증은 호출자(컨트롤러)가 먼저 확인한다. */
     @Transactional
     public RequestRow request(UUID userId, String idempotencyKey, String auditRequestId) {
-        // IAM에 영향을 주는 트랜잭션은 항상 guard를 맨 먼저 잠근다(INV-18, 두 관리자의 동시 탈퇴 포함).
-        iam.lockGuard();
         UUID id = idempotency.once(
                         userId, "POST", ROUTE, idempotencyKey, OneTimeTokens.sha256Hex(POLICY_VERSION),
                         () -> create(userId, auditRequestId))
@@ -111,13 +109,8 @@ public class WithdrawalService {
         if (account.status() != AccountStatus.ACTIVE) {
             throw new DomainException(ErrorCode.INVALID_REQUEST, "활성 상태인 계정만 탈퇴할 수 있습니다.");
         }
-        boolean iamManager = iam.permissionsOf(userId).contains(Permissions.IAM_MANAGE);
         users.changeStatus(userId, AccountStatus.WITHDRAWAL_PENDING);
-        // 관리자가 아닌 사람의 탈퇴는 관리자 수와 무관하다(관리자가 아직 없는 환경에서도 탈퇴할 수 있어야 한다).
-        if (iamManager && iam.countActiveIamManagers() == 0) {
-            throw new DomainException(
-                    ErrorCode.LAST_IAM_ADMIN_REQUIRED, "권한을 관리할 수 있는 관리자가 한 명은 남아 있어야 합니다.");
-        }
+        // 회원 계정은 운영 권한을 갖지 않으므로(ADR 0039) 탈퇴가 관리자 수에 영향을 주지 않는다.
         sessions.terminateAllOfUser(userId, null);
         // 응답 시점 검사(계정 상태)로도 숨겨지지만, 계산해 둔 결과도 바로 지운다.
         badges.deleteSnapshots(userId);

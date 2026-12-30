@@ -38,15 +38,21 @@ class JdbcJobQueue implements JobQueue {
     @Override
     @Transactional
     public void enqueue(NewRequest request, List<NewTask> tasks, Instant now) {
+        // 운영자의 수동 실행(ADMIN)은 작업자를 운영자 계정으로 남긴다(ADR 0039). 그 밖의 작업자는 회원이다.
+        boolean byOperator = request.trigger() == TriggerSource.ADMIN && request.actorUserId() != null;
         jdbc.sql("""
                         INSERT INTO job_request (id, created_at, updated_at, version, job_type, trigger_source,
-                            execution_mode, actor_type, actor_user_id, user_visible_owner_id, status, priority,
+                            execution_mode, actor_type, actor_user_id, actor_operator_id, user_visible_owner_id, status,
+                            priority,
                             frozen_parameters, reason, dry_run, source_request_id)
-                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?, NULL)
+                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?, NULL)
                         """)
                 .params(bytes(request.id()), utc(now), utc(now), request.type().name(), request.trigger().name(),
-                        request.mode().name(), request.actorUserId() == null ? "SYSTEM" : "USER",
-                        bytes(request.actorUserId()), bytes(request.ownerUserId()), request.priority(),
+                        request.mode().name(),
+                        byOperator ? "OPERATOR" : request.actorUserId() == null ? "SYSTEM" : "USER",
+                        byOperator ? null : bytes(request.actorUserId()),
+                        byOperator ? bytes(request.actorUserId()) : null, bytes(request.ownerUserId()),
+                        request.priority(),
                         request.frozenParametersJson(), request.reason(), request.dryRun())
                 .update();
         for (NewTask task : tasks) {

@@ -5,7 +5,7 @@ import com.kharmine.admin.web.support.AdminForms.Submission;
 import com.kharmine.common.application.jobs.ScheduleAdminService;
 import com.kharmine.common.application.marketdata.MarketDataAdminService;
 import com.kharmine.common.application.marketdata.MarketDataAdminService.MappingAction;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -56,7 +56,7 @@ class MarketDataController {
 
     @PostMapping("/admin/market-data/mappings")
     String resolve(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @RequestParam(required = false) String instrumentId,
             @RequestParam(required = false) String action,
             @RequestParam(required = false) String providerInstrumentId,
@@ -75,7 +75,7 @@ class MarketDataController {
                 throw new com.kharmine.common.domain.error.DomainException(
                         com.kharmine.common.domain.error.ErrorCode.INVALID_REQUEST, "종목 ID 형식이 올바르지 않습니다.");
             }
-            marketData.resolveMapping(user.userId(), id, mapping, providerInstrumentId, reason,
+            marketData.resolveMapping(user.operatorId(), id, mapping, providerInstrumentId, reason,
                     AdminForms.requestId(request));
             return page;
         });

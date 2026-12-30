@@ -124,7 +124,7 @@ public class ScheduleAdminService {
                 ids.next(), clock.instant())) {
             throw new DomainException(ErrorCode.VERSION_CONFLICT, "다른 사람이 먼저 바꿨습니다.");
         }
-        audit.success(actorId, "SCHEDULE_UPDATE", "SCHEDULE", scheduleId.toString(), why, requestId,
+        audit.operatorSuccess(actorId, "SCHEDULE_UPDATE", "SCHEDULE", scheduleId.toString(), why, requestId,
                 Map.of("enabled", before.enabled(), "localRunTime", before.localRunTime().toString(),
                         "maxAttempts", before.maxAttempts(), "configVersion", before.configVersion()),
                 Map.of("enabled", enabled, "localRunTime", time.toString(), "maxAttempts", maxAttempts,
@@ -149,7 +149,7 @@ public class ScheduleAdminService {
                 ids.next(), clock.instant())) {
             throw new DomainException(ErrorCode.VERSION_CONFLICT, "다른 사람이 먼저 바꿨습니다.");
         }
-        audit.success(actorId, "MARKET_DATA_SETTING_UPDATE", "MARKET_DATA_SETTING", "GLOBAL", why, requestId,
+        audit.operatorSuccess(actorId, "MARKET_DATA_SETTING_UPDATE", "MARKET_DATA_SETTING", "GLOBAL", why, requestId,
                 Map.of("priceCacheTtlSeconds", before.priceCacheTtlSeconds(),
                         "refreshButtonCooldownSeconds", before.refreshButtonCooldownSeconds()),
                 Map.of("priceCacheTtlSeconds", priceCacheTtlSeconds,

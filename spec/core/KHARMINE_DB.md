@@ -69,7 +69,7 @@
 | masked_ip | VARCHAR(255) | | 마스킹 IP |
 | user_agent_summary | VARCHAR(255) | | UA 요약 |
 
-Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 공식 MySQL 스키마(`schema-mysql.sql`)를 그대로 쓴다.
+Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 공식 MySQL 스키마(`schema-mysql.sql`)를 그대로 쓴다. 서비스와 관리자 페이지가 이 테이블을 같이 쓰지만 쿠키 이름과 세션 주체 종류가 달라 서로의 세션을 쓸 수 없다. 운영자 세션 관리 정보는 `operator_session_activity`(어드민 DB 1장, ADR 0039)에 따로 둔다.
 
 ### ai_access_key (AI 연결 키, V0088, ADR 0031)
 | 컬럼 | 타입 | 제약 | 설명 |
@@ -83,6 +83,8 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | last_used_at | DATETIME(6) | NULL | 분당 최대 1회 갱신 |
 
 ## 3. 권한 → `../admin/KHARMINE_DB.md` 1장
+
+운영자 계정(`operator_account`)과 그 그룹 소속·비밀번호 토큰·세션·2단계 인증 테이블도 어드민 DB 1장에 있다(ADR 0039). 이 장(2장)의 `app_user`·`verification_token`·`user_session_activity`는 서비스 회원 계정만 담는다.
 
 ## 4. 계좌·종목·시세
 
@@ -131,7 +133,8 @@ Spring Session JDBC 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`)은 
 | provider_instrument_id | VARCHAR(255) | | |
 | candidates | JSON | | 후보 제공자 코드·종목 요약(이름 유사도 자동 연결 금지) |
 | status | VARCHAR(32) | NN, CK | OPEN / MAPPED / UNSUPPORTED(이 제공자에서 지원 안 함, 평가에서 그 슬롯을 뺌, CORE 9) |
-| resolved_by | BINARY(16) | FK→app_user | 수동 처리자 |
+| resolved_by | BINARY(16) | FK→app_user | V0096 이전 기록의 수동 처리자(그때의 회원 계정). 새 기록은 NULL |
+| resolved_by_operator_id | BINARY(16) | FK→operator_account | 수동 처리한 운영자(V0096, ADR 0039) |
 | resolved_at | DATETIME(6) | | |
 | | | IX(provider_id, status), 생성 컬럼 open_key=`IF(status='OPEN', CONCAT(issue_type,':',IFNULL(HEX(instrument_id),''),':',IFNULL(provider_instrument_id,'')), NULL)` + U(provider_id, open_key) | 같은 문제의 OPEN 행 1개. 처리 사유는 감사 로그 |
 
@@ -365,7 +368,7 @@ asset_slot·ledger_entry와 asset_account의 소유자 일치도 같은 복합 F
 | community_post | (공통), author_user_id BINARY(16) FK, public_profile_id BINARY(16) FK, instrument_id BINARY(16) NULL, title VARCHAR(120) CK(1~120자), body_markdown MEDIUMTEXT CK(≤20,000자), status VARCHAR(32) CK(VISIBLE/HIDDEN/DELETED) | instrument_id는 선택(V0087). IX(instrument_id, status, created_at DESC, id DESC). 공개 응답에 author_user_id 금지 |
 | community_post_tag | post_id BINARY(16) FK, normalized_name VARCHAR(30) bin, display_name VARCHAR(30) bin CK(1~30자), position SMALLINT | PK(post_id, normalized_name), IX(normalized_name, post_id). 글당 10개는 앱에서 검사(V0087, ADR 0030) |
 | community_comment | (공통), post_id BINARY(16) FK, author_user_id BINARY(16) FK, parent_comment_id BINARY(16) NULL, body_markdown TEXT CK(≤2,000자), status VARCHAR(32) CK | parent는 같은 post의 댓글(1단계). IX(post_id, status, created_at, id) |
-| community_report | id, reporter_user_id BINARY(16) FK, target_type VARCHAR(32) CK, target_id BINARY(16), reason_code VARCHAR(32) CK, description TEXT, status VARCHAR(32) CK(OPEN/RESOLVED/DISMISSED), resolved_by BINARY(16) NULL, resolution_reason TEXT, created_at | 같은 신고자·대상·사유의 OPEN 신고는 생성 컬럼(`IF(status='OPEN', …, NULL)`) + U. 대상 유형별 무결성 검증 |
+| community_report | id, reporter_user_id BINARY(16) FK, target_type VARCHAR(32) CK, target_id BINARY(16), reason_code VARCHAR(32) CK, description TEXT, status VARCHAR(32) CK(OPEN/RESOLVED/DISMISSED), resolved_by BINARY(16) NULL(V0096 이전 기록), resolved_by_operator_id BINARY(16) NULL FK→operator_account(처리한 운영자, V0096), resolution_reason TEXT, created_at | 같은 신고자·대상·사유의 OPEN 신고는 생성 컬럼(`IF(status='OPEN', …, NULL)`) + U. 대상 유형별 무결성 검증 |
 | user_block | blocker_user_id BINARY(16) FK, blocked_user_id BINARY(16) FK, created_at | U(blocker, blocked), CK(blocker <> blocked) |
 | badge_preference | user_id BINARY(16) U FK, enabled boolean 기본 false, consent_version integer, version integer | |
 | badge_hidden_instrument | user_id BINARY(16) FK, instrument_id BINARY(16) FK | U(user_id, instrument_id) |
@@ -379,14 +382,14 @@ Spring Batch(6.x, Boot BOM 버전)와 함께 쓰는 것을 전제로 업무 큐 
 
 | 테이블 | 주요 컬럼 | 제약·규칙 |
 |---|---|---|
-| job_request | (공통), job_type VARCHAR(32) CK(PRICE_REFRESH/PRICE_SYNC/INSTRUMENT_SYNC/PORTFOLIO_RECALCULATE/BADGE_REBUILD/REPORT_STORAGE_GC/ACCOUNT_DELETION/HOUSEKEEPING), trigger_source VARCHAR(32) CK(SCHEDULE/PAGE_OPEN/BUTTON/ADMIN/SYSTEM), execution_mode VARCHAR(32) CK(SPRING_BATCH/LIGHTWEIGHT), actor_type VARCHAR(32) CK, actor_user_id BINARY(16) NULL, user_visible_owner_id BINARY(16) NULL, status VARCHAR(32) CK(QUEUED/RUNNING/SUCCEEDED/PARTIAL_FAILED/FAILED/STOP_REQUESTED/STOPPED/CANCELLED/RECOVERY_REQUIRED), priority smallint, frozen_parameters JSON, reason TEXT, dry_run boolean, source_request_id BINARY(16) NULL | IX(status, priority, created_at, id) — claim용, IX(actor_user_id, trigger_source, created_at) — 버튼 30초 간격·화면 열기 10초 합치기 판정 |
+| job_request | (공통), job_type VARCHAR(32) CK(PRICE_REFRESH/PRICE_SYNC/INSTRUMENT_SYNC/PORTFOLIO_RECALCULATE/BADGE_REBUILD/REPORT_STORAGE_GC/ACCOUNT_DELETION/HOUSEKEEPING), trigger_source VARCHAR(32) CK(SCHEDULE/PAGE_OPEN/BUTTON/ADMIN/SYSTEM), execution_mode VARCHAR(32) CK(SPRING_BATCH/LIGHTWEIGHT), actor_type VARCHAR(32) CK, actor_user_id BINARY(16) NULL, actor_operator_id BINARY(16) NULL FK→operator_account(운영자의 수동 실행, V0096. actor_type에 OPERATOR 추가), user_visible_owner_id BINARY(16) NULL, status VARCHAR(32) CK(QUEUED/RUNNING/SUCCEEDED/PARTIAL_FAILED/FAILED/STOP_REQUESTED/STOPPED/CANCELLED/RECOVERY_REQUIRED), priority smallint, frozen_parameters JSON, reason TEXT, dry_run boolean, source_request_id BINARY(16) NULL | IX(status, priority, created_at, id) — claim용, IX(actor_user_id, trigger_source, created_at) — 버튼 30초 간격·화면 열기 10초 합치기 판정 |
 | job_task | (공통), job_request_id BINARY(16) FK, target_type VARCHAR(32) CK, target_id BINARY(16) NULL, target_key VARCHAR(255) NULL(종목 묶음 키), status VARCHAR(32) CK, fixed_parameters JSON, claimed_by VARCHAR(255), claimed_until DATETIME(6) | IX(status, claimed_until, created_at). `id`(UUID 문자열)가 Spring Batch identifying 파라미터 `taskId` |
 | job_task_attempt | id, task_id BINARY(16) FK, attempt_no integer, batch_job_execution_id bigint NULL(SPRING_BATCH일 때 `BATCH_JOB_EXECUTION.JOB_EXECUTION_ID`), counts JSON(대상·성공·실패·건너뜀), error_code VARCHAR(255), started_at / ended_at DATETIME(6) | U(task_id, attempt_no), U(batch_job_execution_id). 상태·시각의 기준은 SPRING_BATCH면 `BATCH_JOB_EXECUTION`, LIGHTWEIGHT면 이 행. FK는 걸지 않는다(메타데이터 정리와 독립) |
-| job_operation | id, job_request_id BINARY(16) FK, operation VARCHAR(32) CK(RESTART/STOP/CANCEL), actor_user_id BINARY(16) FK, reason TEXT, created_at | 어드민 A6 |
+| job_operation | id, job_request_id BINARY(16) FK, operation VARCHAR(32) CK(RESTART/STOP/CANCEL), actor_user_id BINARY(16) NULL FK(V0096 이전 기록), actor_operator_id BINARY(16) NULL FK→operator_account(V0096), reason TEXT, created_at | 어드민 A6 |
 | job_schedule | (공통), name VARCHAR(255) U, job_type VARCHAR(32) CK, enabled boolean, local_run_time time, timezone VARCHAR(255)(Asia/Seoul), parameter_defaults JSON(최대 시도 횟수 `maxAttempts` 1~5 등), activated_at, last_planned_at DATETIME(6) | 실행 시각은 `local_run_time`(종목 마스터 시각은 DAILY_INSTRUMENT_SYNC 행). 변경할 때마다 job_schedule_revision에 사본 |
-| market_data_setting | singleton_key VARCHAR(16) PK CK(='GLOBAL'), price_cache_ttl_seconds integer NN CK(30~600) 기본 60, refresh_button_cooldown_seconds integer NN CK(10~300) 기본 30, updated_by BINARY(16) NULL FK→app_user, updated_at DATETIME(6), version integer | 행 1개(jay 2026-12-21). 어드민 A6에서 바꾸고 환경변수는 최초 마이그레이션 기본값으로만 쓴다. api·worker는 매 요청 또는 짧은 주기(≤10초)로 읽는다 |
-| market_data_setting_revision (불변) | id, created_at, version integer, price_cache_ttl_seconds, refresh_button_cooldown_seconds, actor_user_id BINARY(16) FK, reason TEXT | U(version). 변경 이력 |
-| job_schedule_revision (불변) | id, created_at, schedule_id BINARY(16) FK, config_version integer, enabled, local_run_time, timezone, parameter_defaults JSON, actor_user_id BINARY(16) FK, reason TEXT | U(schedule_id, config_version). 어드민 A6 변경 이력 화면과 job_schedule_firing.config_version의 원본 |
+| market_data_setting | singleton_key VARCHAR(16) PK CK(='GLOBAL'), price_cache_ttl_seconds integer NN CK(30~600) 기본 60, refresh_button_cooldown_seconds integer NN CK(10~300) 기본 30, updated_by BINARY(16) NULL FK→app_user(V0096 이전), updated_by_operator_id BINARY(16) NULL FK→operator_account(V0096), updated_at DATETIME(6), version integer | 행 1개(jay 2026-12-21). 어드민 A6에서 바꾸고 환경변수는 최초 마이그레이션 기본값으로만 쓴다. api·worker는 매 요청 또는 짧은 주기(≤10초)로 읽는다 |
+| market_data_setting_revision (불변) | id, created_at, version integer, price_cache_ttl_seconds, refresh_button_cooldown_seconds, actor_user_id BINARY(16) FK(V0096 이전), actor_operator_id BINARY(16) NULL FK→operator_account(V0096), reason TEXT | U(version). 변경 이력 |
+| job_schedule_revision (불변) | id, created_at, schedule_id BINARY(16) FK, config_version integer, enabled, local_run_time, timezone, parameter_defaults JSON, actor_user_id BINARY(16) FK(V0096 이전), actor_operator_id BINARY(16) NULL FK→operator_account(V0096), reason TEXT | U(schedule_id, config_version). 어드민 A6 변경 이력 화면과 job_schedule_firing.config_version의 원본 |
 | job_schedule_firing | schedule_id BINARY(16) FK, scheduled_for DATETIME(6), config_version integer, job_request_id BINARY(16) FK | U(schedule_id, scheduled_for) |
 | price_fetch_inflight | instrument_id BINARY(16) PK, job_request_id BINARY(16), started_at DATETIME(6), expires_at DATETIME(6) | 종목별 single-flight 표시. 만료되면 다른 워커가 가져감 |
 | resource_lease | resource_type VARCHAR(255), resource_id BINARY(16), owner_token VARCHAR(255), lease_until DATETIME(6), fencing_token bigint | PK(resource_type, resource_id) |

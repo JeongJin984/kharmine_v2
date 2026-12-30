@@ -191,10 +191,12 @@ class JdbcMarketDataAdminStore implements MarketDataAdminStore {
     @Override
     public List<ResolvedRow> recentlyResolved(UUID providerId, int limit) {
         return jdbc.sql("""
-                        SELECT m.status, m.instrument_id, i.symbol, m.provider_instrument_id, p.nickname, m.resolved_at
+                        SELECT m.status, m.instrument_id, i.symbol, m.provider_instrument_id,
+                               COALESCE(op.name, p.nickname) AS nickname, m.resolved_at
                         FROM instrument_mapping_issue m
                         LEFT JOIN instrument i ON i.id = m.instrument_id
                         LEFT JOIN public_profile p ON p.user_id = m.resolved_by
+                        LEFT JOIN operator_account op ON op.id = m.resolved_by_operator_id
                         WHERE m.provider_id = ? AND m.status IN ('MAPPED', 'UNSUPPORTED')
                         ORDER BY m.resolved_at DESC LIMIT ?
                         """)
@@ -260,7 +262,8 @@ class JdbcMarketDataAdminStore implements MarketDataAdminStore {
         String closable = "MAPPED".equals(status) ? "('OPEN', 'UNSUPPORTED')" : "('OPEN')";
         int updated = jdbc.sql("""
                         UPDATE instrument_mapping_issue
-                        SET status = ?, resolved_by = ?, resolved_at = ?, updated_at = ?, version = version + 1,
+                        SET status = ?, resolved_by = NULL, resolved_by_operator_id = ?, resolved_at = ?, updated_at = ?,
+                            version = version + 1,
                             provider_instrument_id = COALESCE(?, provider_instrument_id)
                         WHERE provider_id = ? AND instrument_id = ?
                         """ + " AND status IN " + closable)
@@ -270,8 +273,8 @@ class JdbcMarketDataAdminStore implements MarketDataAdminStore {
         if (updated == 0) {
             jdbc.sql("""
                             INSERT INTO instrument_mapping_issue (id, created_at, updated_at, version, provider_id,
-                                issue_type, instrument_id, provider_instrument_id, candidates, status, resolved_by,
-                                resolved_at)
+                                issue_type, instrument_id, provider_instrument_id, candidates, status,
+                                resolved_by_operator_id, resolved_at)
                             VALUES (?, ?, ?, 0, ?, 'UNMAPPED_INSTRUMENT', ?, ?, NULL, ?, ?, ?)
                             """)
                     .params(bytes(newIssueId), utc(now), utc(now), bytes(providerId), bytes(instrumentId),

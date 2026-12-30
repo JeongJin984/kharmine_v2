@@ -79,3 +79,5 @@ Price Cache,시세 캐시,연동,종목별로 모든 사용자가 공유하는 �
 SPRING_BATCH / LIGHTWEIGHT,실행 방식,배치,Spring Batch로 돌리는 작업(재시작·단계 기록 필요)과 워커가 바로 처리하는 가벼운 작업(화면 시세 갱신 등)의 구분,DB 9.1
 AI Access Key,AI 연결 키,계정,사용자의 AI 앱이 MCP로 붙을 때 쓰는 키. 원문은 한 번만 보이고 해시만 저장. 정해진 도구로 가상 자산만 다룸,CORE 11.1
 MCP,AI 연결 방식,연동,AI 앱이 외부 서비스의 도구를 부르는 공개 규약(Model Context Protocol). mcp 앱의 /mcp,CORE 11.1
+Member Account,회원 계정,인증,"서비스에 로그인하는 계정(app_user). 관리자 페이지에는 로그인할 수 없다. 회원 그룹(GROUP_MEMBERS)에만 속한다(ADR 0039)","CORE 5, ADMIN A1"
+Operator Account,운영자 계정,인증,"관리자 페이지에만 로그인하는 계정(operator_account). 회원 계정과 테이블·로그인·세션 쿠키·2단계 인증이 따로다. 같은 이메일의 회원 계정이 있어도 별개다. 권한은 운영 그룹 소속으로 정한다(ADR 0039)","CORE 5, ADMIN A1"

@@ -7,6 +7,7 @@ import com.kharmine.common.application.iam.IamAdminService;
 import com.kharmine.common.application.iam.IamStore;
 import com.kharmine.common.application.identity.AccountProvisioningService;
 import com.kharmine.common.application.identity.UserAccountStore;
+import com.kharmine.common.application.operator.OperatorAccountStore;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.iam.Permissions;
@@ -33,6 +34,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * 권한 모델 인수 테스트: AT-06(권한 목록 부분), AT-08, AT-53 (admin TEST 1장).
  * AT-07·AT-52는 admin 모듈의 화면 요청으로 검증한다.
  *
+ * <p>운영 권한의 주체는 운영자 계정이다. 서비스 회원 계정은 운영 그룹에 들어갈 수 없다(ADR 0039).
+ *
  * <p>"활성 IAM 관리자 수"는 DB 전체 기준이므로, 다른 테스트가 만든 관리자가 섞이지 않게 매 테스트 앞뒤로
  * 관리자 그룹을 비운다.
  */
@@ -54,6 +57,9 @@ class IamAcceptanceIT extends ApiIntegrationTest {
     AccountProvisioningService provisioning;
 
     @Autowired
+    OperatorAccountStore operators;
+
+    @Autowired
     JdbcClient jdbc;
 
     private UUID operatorsGroup;
@@ -63,19 +69,28 @@ class IamAcceptanceIT extends ApiIntegrationTest {
     void clearOperators() {
         operatorsGroup = iam.findGroupByCode(Permissions.GROUP_OPERATORS).orElseThrow().id();
         // 회원 그룹만 남긴다(다른 테스트가 만든 사용자 정의 그룹의 관리자도 수에 들어가므로).
-        jdbc.sql("""
-                        DELETE m FROM user_group_member m JOIN user_group g ON g.id = m.group_id
-                        WHERE g.code <> 'GROUP_MEMBERS'
-                        """)
-                .update();
+        jdbc.sql("DELETE FROM operator_group_member").update();
     }
 
+    /** 관리자 그룹(GROUP_OPERATORS)의 운영자. */
     private UUID operator() {
-        return provisioning.ensureActiveUser(uniqueEmail(), uniqueNickname(), PASSWORD, true).userId();
+        return operatorProvisioning.ensureActiveOperator(uniqueEmail(), uniqueNickname(), PASSWORD).operatorId();
     }
 
+    /** 어떤 그룹에도 속하지 않은 운영자(권한 없음). */
+    private UUID operatorWithoutGroups() {
+        UUID id = operator();
+        jdbc.sql("DELETE FROM operator_group_member WHERE operator_id = ?").param(UuidV7.toBytes(id)).update();
+        return id;
+    }
+
+    /** 서비스 회원. */
     private UUID member() {
-        return provisioning.ensureActiveUser(uniqueEmail(), uniqueNickname(), PASSWORD, false).userId();
+        return provisioning.ensureActiveUser(uniqueEmail(), uniqueNickname(), PASSWORD).userId();
+    }
+
+    private AccountStatus operatorStatus(UUID operatorId) {
+        return operators.findById(operatorId).orElseThrow().status();
     }
 
     @Test
@@ -97,11 +112,18 @@ class IamAcceptanceIT extends ApiIntegrationTest {
                         "audit:read")
                 .noneMatch(code -> code.matches("^(account|transaction|portfolio):.*"));
 
-        // 관리자 본인의 금융 권한은 USER 역할(회원 그룹)에서만 온다.
+        // 운영자 계정은 운영 권한만 갖는다. 금융 권한은 회원 계정(회원 그룹의 USER 역할)에만 있다.
         UUID admin = operator();
-        assertThat(iam.permissionsOf(admin)).contains("account:read:own", "iam:manage");
-        assertThat(iam.groupCodesOf(admin))
-                .containsExactlyInAnyOrder(Permissions.GROUP_MEMBERS, Permissions.GROUP_OPERATORS);
+        assertThat(iam.permissionsOfOperator(admin)).contains("iam:manage")
+                .noneMatch(code -> code.matches("^(account|transaction|portfolio|badge|block):.*"));
+        assertThat(iam.groupCodesOfOperator(admin)).containsExactly(Permissions.GROUP_OPERATORS);
+        UUID member = member();
+        assertThat(iam.permissionsOf(member)).contains("account:read:own")
+                .doesNotContain("admin:access", "iam:manage");
+        assertThat(iam.groupCodesOf(member)).containsExactly(Permissions.GROUP_MEMBERS);
+        // 운영자 ID로 회원 권한을, 회원 ID로 운영 권한을 얻을 수 없다.
+        assertThat(iam.permissionsOf(admin)).isEmpty();
+        assertThat(iam.permissionsOfOperator(member)).isEmpty();
     }
 
     @Test
@@ -154,41 +176,52 @@ class IamAcceptanceIT extends ApiIntegrationTest {
         assertThatThrownBy(() -> iamAdmin.removeGroupMember(only, operatorsGroup, only, "테스트", null))
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.LAST_IAM_ADMIN_REQUIRED));
-        assertThat(iam.permissionsOf(only)).contains(Permissions.IAM_MANAGE);
+        assertThat(iam.permissionsOfOperator(only)).contains(Permissions.IAM_MANAGE);
 
-        // 정지로도 0명이 되면 안 된다: 정지 권한만 가진 운영자가 마지막 IAM 관리자를 정지하려 한다.
-        UUID suspender = member();
+        // 정지로도 0명이 되면 안 된다. 운영자 정지는 iam:manage가 필요하고 본인은 정지할 수 없으므로,
+        // 관리자가 한 명뿐이면 그 관리자를 정지할 수 있는 사람이 없다.
+        UUID suspender = operatorWithoutGroups();
         iamAdmin.addGroupMember(
                 only, customGroupWith(Permissions.ADMIN_ACCESS, Permissions.USER_SUSPEND), suspender, "테스트", null);
-        assertThatThrownBy(() -> iamAdmin.suspendUser(suspender, only, "테스트", null))
+        assertThatThrownBy(() -> iamAdmin.suspendOperator(suspender, only, "테스트", null))
                 .isInstanceOfSatisfying(DomainException.class,
-                        e -> assertThat(e.code()).isEqualTo(ErrorCode.LAST_IAM_ADMIN_REQUIRED));
-        assertThat(users.findById(only).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThatThrownBy(() -> iamAdmin.suspendOperator(only, only, "테스트", null))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThat(operatorStatus(only)).isEqualTo(AccountStatus.ACTIVE);
         assertThat(iam.countActiveIamManagers()).isEqualTo(1);
 
-        // 탈퇴로도 0명이 되면 안 된다(AUTH-07, admin ARCH 1장).
-        assertThatThrownBy(() -> withdrawals.request(only, "test-" + UUID.randomUUID(), null))
-                .isInstanceOfSatisfying(DomainException.class,
-                        e -> assertThat(e.code()).isEqualTo(ErrorCode.LAST_IAM_ADMIN_REQUIRED));
-        assertThat(users.findById(only).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
+        // 회원의 탈퇴는 관리자 수와 무관하다. 회원 계정은 운영 권한을 갖지 않는다(ADR 0039).
+        UUID member = member();
+        withdrawals.request(member, "test-" + UUID.randomUUID(), null);
+        assertThat(users.findById(member).orElseThrow().status()).isEqualTo(AccountStatus.WITHDRAWAL_PENDING);
+        assertThat(iam.countActiveIamManagers()).isEqualTo(1);
 
         // 관리자가 둘이면 한 명은 정지할 수 있다.
         iamAdmin.addGroupMember(only, operatorsGroup, other, "테스트", null);
-        iamAdmin.suspendUser(suspender, only, "테스트", null);
-        assertThat(users.findById(only).orElseThrow().status()).isEqualTo(AccountStatus.SUSPENDED);
+        iamAdmin.suspendOperator(other, only, "테스트", null);
+        assertThat(operatorStatus(only)).isEqualTo(AccountStatus.SUSPENDED);
         assertThat(iam.countActiveIamManagers()).isEqualTo(1);
+        // 남은 한 명은 다시 보호된다. 정지된 관리자는 작업자가 될 수 없다.
+        assertThatThrownBy(() -> iamAdmin.removeGroupMember(other, operatorsGroup, other, "테스트", null))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.LAST_IAM_ADMIN_REQUIRED));
+        assertThatThrownBy(() -> iamAdmin.suspendOperator(only, other, "테스트", null))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
     }
 
     @Test
     @DisplayName("AT-53 본인에게 없는 권한은 줄 수 없다")
     void at53_cannotGrantPermissionsTheActorDoesNotHold() {
         UUID admin = operator();
-        UUID target = member();
+        UUID target = operatorWithoutGroups();
         // iam:manage만 가진 사용자 정의 그룹의 구성원(운영 권한 전부를 갖지는 않는다).
         UUID limitedGroup = customGroupWith(Permissions.ADMIN_ACCESS, Permissions.IAM_MANAGE);
-        UUID limitedManager = member();
+        UUID limitedManager = operatorWithoutGroups();
         iamAdmin.addGroupMember(admin, limitedGroup, limitedManager, "테스트: 제한된 관리자", null);
-        int versionBefore = users.findById(target).orElseThrow().authorizationVersion();
+        int versionBefore = operators.findById(target).orElseThrow().authorizationVersion();
 
         assertThatThrownBy(() -> iamAdmin.addGroupMember(limitedManager, operatorsGroup, target, "테스트", "req-53"))
                 .isInstanceOfSatisfying(DomainException.class,
@@ -198,31 +231,45 @@ class IamAcceptanceIT extends ApiIntegrationTest {
                         () -> iamAdmin.addGroupMember(limitedManager, operatorsGroup, limitedManager, "테스트", null))
                 .isInstanceOf(DomainException.class);
 
-        assertThat(iam.permissionsOf(target)).doesNotContain(Permissions.USER_SUSPEND, Permissions.ADMIN_ACCESS);
-        assertThat(users.findById(target).orElseThrow().authorizationVersion()).isEqualTo(versionBefore);
-        // 거부도 감사 로그에 남는다.
+        assertThat(iam.permissionsOfOperator(target)).doesNotContain(Permissions.USER_SUSPEND, Permissions.ADMIN_ACCESS);
+        assertThat(operators.findById(target).orElseThrow().authorizationVersion()).isEqualTo(versionBefore);
+        // 거부도 감사 로그에 남는다. 작업자는 운영자다.
         assertThat(jdbc.sql("""
                                 SELECT COUNT(*) FROM audit_log
                                 WHERE action = 'IAM_GROUP_MEMBER_ADD' AND outcome = 'DENIED' AND target_id = ?
+                                  AND actor_type = 'OPERATOR' AND actor_operator_id = ? AND actor_user_id IS NULL
                                 """)
-                        .param(target.toString())
+                        .params(target.toString(), UuidV7.toBytes(limitedManager))
                         .query(Integer.class)
                         .single())
                 .isEqualTo(1);
 
         // 자신이 가진 범위 안의 권한은 줄 수 있다.
         iamAdmin.addGroupMember(limitedManager, limitedGroup, target, "테스트", null);
-        assertThat(iam.permissionsOf(target)).contains(Permissions.IAM_MANAGE);
-        assertThat(users.findById(target).orElseThrow().authorizationVersion()).isEqualTo(versionBefore + 1);
+        assertThat(iam.permissionsOfOperator(target)).contains(Permissions.IAM_MANAGE);
+        assertThat(operators.findById(target).orElseThrow().authorizationVersion()).isEqualTo(versionBefore + 1);
+
+        // 회원 계정은 운영 그룹에 넣을 수 없다(운영자 계정이 아니므로 찾지 못한다).
+        UUID member = member();
+        assertThatThrownBy(() -> iamAdmin.addGroupMember(admin, limitedGroup, member, "테스트", null))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+        assertThat(iam.permissionsOf(member)).doesNotContain(Permissions.IAM_MANAGE, Permissions.ADMIN_ACCESS);
+        assertThat(iam.groupCodesOf(member)).containsExactly(Permissions.GROUP_MEMBERS);
     }
 
     @Test
     void operatorsWithoutThePermissionAreRefusedAndReasonIsRequired() {
         UUID admin = operator();
-        UUID plain = member();
+        UUID plain = operatorWithoutGroups();
         UUID target = member();
 
         assertThatThrownBy(() -> iamAdmin.suspendUser(plain, target, "테스트", null))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
+        // 회원 계정은 작업자가 될 수 없다.
+        UUID otherMember = member();
+        assertThatThrownBy(() -> iamAdmin.suspendUser(otherMember, target, "테스트", null))
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
         assertThatThrownBy(() -> iamAdmin.addGroupMember(plain, operatorsGroup, plain, "테스트", null))
@@ -231,11 +278,12 @@ class IamAcceptanceIT extends ApiIntegrationTest {
         assertThatThrownBy(() -> iamAdmin.suspendUser(admin, target, "  ", null))
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID_REQUEST));
-        assertThatThrownBy(() -> iamAdmin.suspendUser(admin, admin, "테스트", null))
+        assertThatThrownBy(() -> iamAdmin.suspendOperator(admin, admin, "테스트", null))
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
+        // 회원 그룹에는 운영자를 넣을 수 없다.
         UUID membersGroup = iam.findGroupByCode(Permissions.GROUP_MEMBERS).orElseThrow().id();
-        assertThatThrownBy(() -> iamAdmin.removeGroupMember(admin, membersGroup, target, "테스트", null))
+        assertThatThrownBy(() -> iamAdmin.addGroupMember(admin, membersGroup, plain, "테스트", null))
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
         assertThat(users.findById(target).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
@@ -244,16 +292,17 @@ class IamAcceptanceIT extends ApiIntegrationTest {
     @Test
     void changesAreAuditedWithPermissionCodesAndNoSecrets() {
         UUID admin = operator();
-        UUID target = member();
+        UUID target = operatorWithoutGroups();
 
         iamAdmin.addGroupMember(admin, operatorsGroup, target, "테스트: 운영자 추가", "req-audit");
-        iamAdmin.suspendUser(admin, target, "테스트: 정지", "req-audit");
+        iamAdmin.suspendOperator(admin, target, "테스트: 정지", "req-audit");
 
         List<String> rows = jdbc.sql("""
                         SELECT CONCAT(action, '|', outcome, '|', reason, '|', request_id, '|',
                                       COALESCE(CAST(sanitized_before AS CHAR), ''), '|',
                                       COALESCE(CAST(sanitized_after AS CHAR), ''))
-                        FROM audit_log WHERE target_id = ? ORDER BY action
+                        FROM audit_log WHERE target_id = ? AND target_type = 'OPERATOR' AND actor_type = 'OPERATOR'
+                        ORDER BY action
                         """)
                 .param(target.toString())
                 .query(String.class)
@@ -263,7 +312,7 @@ class IamAcceptanceIT extends ApiIntegrationTest {
         assertThat(rows.get(0))
                 .startsWith("IAM_GROUP_MEMBER_ADD|SUCCESS|테스트: 운영자 추가|req-audit|")
                 .contains("iam:manage", "GROUP_OPERATORS");
-        assertThat(rows.get(1)).startsWith("USER_SUSPEND|SUCCESS|").contains("ACTIVE", "SUSPENDED");
+        assertThat(rows.get(1)).startsWith("OPERATOR_SUSPEND|SUCCESS|").contains("ACTIVE", "SUSPENDED");
         assertThat(String.join("\n", rows)).doesNotContain("argon2").doesNotContain("@example.com");
     }
 

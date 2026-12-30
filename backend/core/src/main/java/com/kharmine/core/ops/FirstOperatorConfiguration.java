@@ -1,7 +1,7 @@
 package com.kharmine.core.ops;
 
-import com.kharmine.common.application.identity.AccountProvisioningService;
-import com.kharmine.common.application.identity.AccountProvisioningService.Invited;
+import com.kharmine.common.application.operator.OperatorProvisioningService;
+import com.kharmine.common.application.operator.OperatorProvisioningService.Invited;
 import com.kharmine.common.application.identity.PasswordLinks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,8 +12,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 
 /**
- * 최초 관리자 만들기 (admin SPEC A9, ADR 0036). 가입 화면이 없으므로 첫 계정은 배포 스크립트가 core 이미지를
- * 이 프로필로 한 번 실행해 만든다. 권한을 관리할 수 있는 활성 관리자가 이미 있으면 거부한다.
+ * 최초 관리자 만들기 (admin SPEC A9, ADR 0036·0039). 운영자 계정은 서비스 회원 계정과 표가 다르다. 첫 운영자는
+ * 배포 스크립트가 core 이미지를 이 프로필로 한 번 실행해 만든다. 링크는 관리자 페이지의 비밀번호 설정 화면으로 간다. 권한을 관리할 수 있는 활성 관리자가 이미 있으면 거부한다.
  * 비밀번호는 받지 않는다. 일회용 비밀번호 설정 링크를 표준 출력에 한 번 찍고 끝낸다(로그 수집기로 가는 로거를 쓰지 않는다).
  */
 @Configuration(proxyBeanMethods = false)
@@ -28,7 +28,7 @@ public class FirstOperatorConfiguration {
 
     @Bean
     ApplicationRunner firstOperatorRunner(
-            AccountProvisioningService provisioning,
+            OperatorProvisioningService provisioning,
             @Value("${APP_PUBLIC_ORIGIN:}") String publicOrigin,
             @Value("${FIRST_OPERATOR_EMAIL:}") String email,
             @Value("${FIRST_OPERATOR_NICKNAME:}") String nickname) {
@@ -40,9 +40,9 @@ public class FirstOperatorConfiguration {
             Invited invited = provisioning.inviteFirstOperator(email, nickname);
             // 이메일·토큰은 로그에 남기지 않는다.
             log.info(invited.created()
-                    ? "Created the first administrator account. userId={}"
-                    : "The account already existed. Issued a new password link. userId={}", invited.userId());
-            System.out.println(LINK_MARKER + PasswordLinks.of(publicOrigin, invited.token()));
+                    ? "Created the first administrator account. operatorId={}"
+                    : "The account already existed. Issued a new password link. operatorId={}", invited.operatorId());
+            System.out.println(LINK_MARKER + PasswordLinks.ofOperator(publicOrigin, invited.token()));
         };
     }
 

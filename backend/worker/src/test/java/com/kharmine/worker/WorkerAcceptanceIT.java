@@ -151,7 +151,7 @@ class WorkerAcceptanceIT {
         syncInstruments();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         UUID user = provisioning
-                .ensureActiveUser("worker-" + suffix + "@example.com", "w" + suffix, "worker test passphrase", false)
+                .ensureActiveUser("worker-" + suffix + "@example.com", "w" + suffix, "worker test passphrase")
                 .userId();
         UUID account = accounts.create(user, "배치 테스트", null, null, false).id();
         for (String[] position : new String[][] {{"KHX", "90"}, {"KHY", "50"}, {"KHZ", "20"}}) {

@@ -28,7 +28,7 @@ class JdbcMfaStore implements MfaStore {
 
     @Override
     public Optional<byte[]> findSecret(UUID userId) {
-        return jdbc.sql("SELECT secret_ciphertext FROM user_mfa WHERE user_id = ?")
+        return jdbc.sql("SELECT secret_ciphertext FROM operator_mfa WHERE operator_id = ?")
                 .param(UuidV7.toBytes(userId))
                 .query(byte[].class)
                 .optional();
@@ -40,7 +40,7 @@ class JdbcMfaStore implements MfaStore {
         byte[] user = UuidV7.toBytes(userId);
         try {
             jdbc.sql("""
-                            INSERT INTO user_mfa (user_id, secret_ciphertext, last_used_step, enrolled_at)
+                            INSERT INTO operator_mfa (operator_id, secret_ciphertext, last_used_step, enrolled_at)
                             VALUES (?, ?, ?, ?)
                             """)
                     .params(user, secretCiphertext, usedStep, utc(at))
@@ -49,7 +49,7 @@ class JdbcMfaStore implements MfaStore {
             return false;
         }
         for (String hash : recoveryCodeHashes) {
-            jdbc.sql("INSERT INTO user_mfa_recovery_code (user_id, code_hash) VALUES (?, ?)")
+            jdbc.sql("INSERT INTO operator_mfa_recovery_code (operator_id, code_hash) VALUES (?, ?)")
                     .params(user, hash)
                     .update();
         }
@@ -59,12 +59,12 @@ class JdbcMfaStore implements MfaStore {
     @Override
     public boolean delete(UUID userId) {
         // 복구 코드는 외래 키(ON DELETE CASCADE)로 함께 지워진다.
-        return jdbc.sql("DELETE FROM user_mfa WHERE user_id = ?").param(UuidV7.toBytes(userId)).update() > 0;
+        return jdbc.sql("DELETE FROM operator_mfa WHERE operator_id = ?").param(UuidV7.toBytes(userId)).update() > 0;
     }
 
     @Override
     public boolean consumeStep(UUID userId, long step) {
-        return jdbc.sql("UPDATE user_mfa SET last_used_step = ? WHERE user_id = ? AND last_used_step < ?")
+        return jdbc.sql("UPDATE operator_mfa SET last_used_step = ? WHERE operator_id = ? AND last_used_step < ?")
                 .params(step, UuidV7.toBytes(userId), step)
                 .update() == 1;
     }
@@ -72,8 +72,8 @@ class JdbcMfaStore implements MfaStore {
     @Override
     public boolean consumeRecoveryCode(UUID userId, String codeHash, Instant at) {
         return jdbc.sql("""
-                        UPDATE user_mfa_recovery_code SET used_at = ?
-                        WHERE user_id = ? AND code_hash = ? AND used_at IS NULL
+                        UPDATE operator_mfa_recovery_code SET used_at = ?
+                        WHERE operator_id = ? AND code_hash = ? AND used_at IS NULL
                         """)
                 .params(utc(at), UuidV7.toBytes(userId), codeHash)
                 .update() == 1;
@@ -81,7 +81,7 @@ class JdbcMfaStore implements MfaStore {
 
     @Override
     public int unusedRecoveryCodes(UUID userId) {
-        return jdbc.sql("SELECT COUNT(*) FROM user_mfa_recovery_code WHERE user_id = ? AND used_at IS NULL")
+        return jdbc.sql("SELECT COUNT(*) FROM operator_mfa_recovery_code WHERE operator_id = ? AND used_at IS NULL")
                 .param(UuidV7.toBytes(userId))
                 .query(Integer.class)
                 .single();

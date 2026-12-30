@@ -3,10 +3,10 @@ package com.kharmine.admin.web;
 import com.kharmine.admin.security.AdminMfaPolicy;
 import com.kharmine.admin.web.support.AdminForms;
 import com.kharmine.admin.web.support.QrCode;
-import com.kharmine.common.application.identity.AccountService;
+import com.kharmine.common.application.operator.OperatorService;
 import com.kharmine.common.application.identity.AdminMfaService;
 import com.kharmine.common.domain.error.DomainException;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import com.kharmine.common.security.Reauthentication;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,39 +40,39 @@ class AdminMfaController {
 
     private final AdminMfaService mfa;
     private final AdminMfaPolicy policy;
-    private final AccountService accounts;
+    private final OperatorService operators;
     private final Clock clock;
 
-    AdminMfaController(AdminMfaService mfa, AdminMfaPolicy policy, AccountService accounts, Clock clock) {
+    AdminMfaController(AdminMfaService mfa, AdminMfaPolicy policy, OperatorService operators, Clock clock) {
         this.mfa = mfa;
         this.policy = policy;
-        this.accounts = accounts;
+        this.operators = operators;
         this.clock = clock;
     }
 
     @GetMapping("/admin/mfa")
-    String form(@AuthenticationPrincipal AuthenticatedUser user, HttpServletRequest request, Model model) {
-        if (!mfa.isEnrolled(user.userId())) {
+    String form(@AuthenticationPrincipal AuthenticatedOperator user, HttpServletRequest request, Model model) {
+        if (!mfa.isEnrolled(user.operatorId())) {
             return "redirect:" + SETUP;
         }
         boolean verified = !policy.isPending(request.getSession(false));
         model.addAttribute("verified", verified);
         if (verified) {
-            model.addAttribute("recoveryCodesLeft", mfa.unusedRecoveryCodes(user.userId()));
+            model.addAttribute("recoveryCodesLeft", mfa.unusedRecoveryCodes(user.operatorId()));
         }
         return "admin/mfa";
     }
 
     @PostMapping("/admin/mfa")
     String verify(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @RequestParam(required = false) String code,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes flash,
             Model model) {
         try {
-            OptionalInt recoveryCodesLeft = mfa.verify(user.userId(), code, AdminForms.requestId(request));
+            OptionalInt recoveryCodesLeft = mfa.verify(user.operatorId(), code, AdminForms.requestId(request));
             AdminMfaPolicy.markVerified(request.getSession());
             if (recoveryCodesLeft.isPresent()) {
                 flash.addFlashAttribute("flashInfo", "복구 코드를 썼습니다. 남은 코드 " + recoveryCodesLeft.getAsInt()
@@ -88,9 +88,9 @@ class AdminMfaController {
     }
 
     @GetMapping(SETUP)
-    String setupForm(@AuthenticationPrincipal AuthenticatedUser user, HttpServletRequest request, Model model) {
-        String refused = refuseSetup(user.userId(), request);
-        return refused != null ? refused : showSetup(user.userId(), request.getSession(), model);
+    String setupForm(@AuthenticationPrincipal AuthenticatedOperator user, HttpServletRequest request, Model model) {
+        String refused = refuseSetup(user.operatorId(), request);
+        return refused != null ? refused : showSetup(user.operatorId(), request.getSession(), model);
     }
 
     /**
@@ -99,12 +99,12 @@ class AdminMfaController {
      */
     @PostMapping(SETUP)
     String setup(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @RequestParam(required = false) String code,
             HttpServletRequest request,
             HttpServletResponse response,
             Model model) {
-        String refused = refuseSetup(user.userId(), request);
+        String refused = refuseSetup(user.operatorId(), request);
         if (refused != null) {
             return refused;
         }
@@ -113,7 +113,7 @@ class AdminMfaController {
             return "redirect:/admin/mfa";
         }
         try {
-            List<String> codes = mfa.enroll(user.userId(), pending, code, !policy.isPending(session), session.getId(),
+            List<String> codes = mfa.enroll(user.operatorId(), pending, code, !policy.isPending(session), session.getId(),
                     AdminForms.requestId(request));
             session.removeAttribute(PENDING_SECRET);
             AdminMfaPolicy.markVerified(session);
@@ -121,7 +121,7 @@ class AdminMfaController {
             return "admin/mfa-recovery-codes";
         } catch (DomainException e) {
             fail(e, response, model);
-            return showSetup(user.userId(), session, model);
+            return showSetup(user.operatorId(), session, model);
         }
     }
 
@@ -145,7 +145,7 @@ class AdminMfaController {
             session.setAttribute(PENDING_SECRET, created);
             key = mfa.manualKey(userId, created).orElseThrow();
         }
-        String label = "Kharmine:" + accounts.profile(userId).account().nickname();
+        String label = "Kharmine:" + operators.current(userId).orElseThrow().name();
         model.addAttribute("manualKey", key.replaceAll("(.{4})(?=.)", "$1 "));
         model.addAttribute("qr", QrCode.of("otpauth://totp/"
                 + URLEncoder.encode(label, StandardCharsets.UTF_8).replace("+", "%20")

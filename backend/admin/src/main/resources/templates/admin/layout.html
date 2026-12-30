@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!-- 공통 레이아웃 조각. 사용자 입력은 이스케이프되는 th:text로만 출력한다(이스케이프하지 않는 출력은 쓰지 않는다, admin ARCH 2장). 외부 CDN을 쓰지 않는다.
-     디자인 방향(ui/README, 2026-12-22): 공공기관형 실무 화면. 남색 상단바, 그룹별 좌측 메뉴, 경로 표시, 칸마다 테두리가 있는 표. -->
+     디자인 방향(ui/README, 2026-12-22): 공공기관형 실무 화면. 제목·펼침 메뉴·작업자 메뉴가 한 줄에 있는 남색 상단바(ADR 0038), 경로 표시, 칸마다 테두리가 있는 표. -->
 <head th:fragment="head(title)">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,35 +12,46 @@
 </head>
 <body>
 
-<!-- 상단바. signedIn이면 작업자·재인증 남은 시간·로그아웃을 보여 준다. -->
-<header th:fragment="header(signedIn)" class="top">
+<!-- 상단바 한 줄(ADR 0038): 제목 + 메뉴 + 작업자 펼침 목록. withMenu가 참이면 메뉴를 넣는다.
+     메뉴는 보유 권한에 맞는 항목만 서버에서 고른다(서버 접근 규칙과 같은 기준). 항목이 하나인 그룹은 바로 가는 링크,
+     여럿이면 펼침 목록(details)이다. 작업자 이름을 누르면 재인증·2단계 인증·로그아웃이 나온다. 스크립트 없이도 열고 닫힌다. -->
+<header th:fragment="header(signedIn, withMenu)" class="top">
     <b class="brand">Kharmine 운영 관리</b>
-    <span class="top-note">관리자 전용 · 모든 변경은 감사 로그에 기록됩니다</span>
+    <nav th:if="${withMenu}" class="menubar" aria-label="관리 메뉴">
+        <th:block th:each="group : ${menu}">
+            <a th:if="${#lists.size(group.items) == 1}" th:each="item : ${group.items}" class="menu-link"
+               th:href="@{${item.href}}" th:text="${item.label}"
+               th:classappend="${item.current} ? 'current'" th:attr="aria-current=${item.current} ? 'page' : null">메뉴</a>
+            <details th:unless="${#lists.size(group.items) == 1}" class="menu"
+                     th:classappend="${#lists.contains(group.items.![current], true)} ? 'current'">
+                <summary th:text="${group.label}">그룹</summary>
+                <div class="menu-items">
+                    <a th:each="item : ${group.items}" th:href="@{${item.href}}" th:text="${item.label}"
+                       th:classappend="${item.current} ? 'current'" th:attr="aria-current=${item.current} ? 'page' : null">메뉴</a>
+                </div>
+            </details>
+        </th:block>
+    </nav>
     <span class="top-spacer"></span>
-    <th:block th:if="${signedIn and operator != null}">
-        <span class="top-user"><span th:text="${operator.nickname}">운영자</span>
-            (<span th:text="${#strings.listJoin(operator.roleSummary, ', ')}">관리자</span>)</span>
-        <span class="top-reauth" th:if="${operator.reauthenticationSecondsLeft > 0}"
-              th:attr="data-seconds-left=${operator.reauthenticationSecondsLeft}">재인증 유효
-            <span class="countdown" th:text="${operator.reauthenticationSecondsLeft / 60} + '분'">4분</span></span>
-        <a class="top-reauth" th:unless="${operator.reauthenticationSecondsLeft > 0}"
-           th:href="@{/admin/reauthenticate(returnTo=${currentPath})}">비밀번호 다시 확인</a>
-        <a class="top-reauth" th:if="${mfaRequired}" th:href="@{/admin/mfa}">2단계 인증</a>
-    </th:block>
-    <form th:if="${signedIn}" th:action="@{/admin/logout}" method="post" class="inline">
+    <details th:if="${signedIn and operator != null}" class="menu user-menu">
+        <summary><span th:text="${operator.nickname}">운영자</span>
+            (<span th:text="${#strings.listJoin(operator.roleSummary, ', ')}">관리자</span>)</summary>
+        <div class="menu-items">
+            <span class="menu-info" th:if="${operator.reauthenticationSecondsLeft > 0}"
+                  th:attr="data-seconds-left=${operator.reauthenticationSecondsLeft}">재인증 유효
+                <span class="countdown" th:text="${operator.reauthenticationSecondsLeft / 60} + '분'">4분</span></span>
+            <a th:unless="${operator.reauthenticationSecondsLeft > 0}"
+               th:href="@{/admin/reauthenticate(returnTo=${currentPath})}">비밀번호 다시 확인</a>
+            <a th:if="${mfaRequired}" th:href="@{/admin/mfa}">2단계 인증</a>
+            <form th:action="@{/admin/logout}" method="post" class="inline">
+                <button type="submit">로그아웃</button>
+            </form>
+        </div>
+    </details>
+    <form th:if="${signedIn and operator == null}" th:action="@{/admin/logout}" method="post" class="inline top-logout">
         <button type="submit">로그아웃</button>
     </form>
 </header>
-
-<!-- 좌측 메뉴. 보유 권한에 맞는 항목만 서버에서 고른다(서버 접근 규칙과 같은 기준). -->
-<nav th:fragment="nav" class="side" aria-label="관리 메뉴">
-    <th:block th:each="group : ${menu}">
-        <div class="side-group" th:text="${group.label}">그룹</div>
-        <a th:each="item : ${group.items}" th:href="@{${item.href}}" th:text="${item.label}"
-           th:classappend="${item.current} ? 'current'" th:attr="aria-current=${item.current} ? 'page' : null">메뉴</a>
-    </th:block>
-    <p class="side-note">보유 권한에 맞는 메뉴만 보입니다. 서버도 같은 기준으로 막습니다.</p>
-</nav>
 
 <!-- 경로 표시: 운영 관리 > 그룹 > 화면 -->
 <div th:fragment="breadcrumb(group, page)" class="breadcrumb">

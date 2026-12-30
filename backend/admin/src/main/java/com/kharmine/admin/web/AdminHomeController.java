@@ -1,9 +1,9 @@
 package com.kharmine.admin.web;
 
 import com.kharmine.common.application.admin.AdminDirectory;
-import com.kharmine.common.application.identity.AccountService;
+import com.kharmine.common.application.operator.OperatorService;
 import com.kharmine.common.domain.iam.Permissions;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,12 +26,12 @@ class AdminHomeController {
     record Card(String label, String value, String note, String href) {
     }
 
-    private final AccountService accounts;
+    private final OperatorService operators;
     private final AdminDirectory directory;
     private final ObjectProvider<HomeCards> extraCards;
 
-    AdminHomeController(AccountService accounts, AdminDirectory directory, ObjectProvider<HomeCards> extraCards) {
-        this.accounts = accounts;
+    AdminHomeController(OperatorService operators, AdminDirectory directory, ObjectProvider<HomeCards> extraCards) {
+        this.operators = operators;
         this.directory = directory;
         this.extraCards = extraCards;
     }
@@ -42,8 +42,8 @@ class AdminHomeController {
     }
 
     @GetMapping({"/admin", "/admin/"})
-    String home(@AuthenticationPrincipal AuthenticatedUser user, Model model) {
-        var profile = accounts.profile(user.userId());
+    String home(@AuthenticationPrincipal AuthenticatedOperator user, Model model) {
+        var profile = operators.current(user.operatorId()).orElseThrow();
         Set<String> permissions = profile.permissions();
         List<Card> cards = new ArrayList<>();
         for (HomeCards extra : extraCards.orderedStream().toList()) {
@@ -59,12 +59,13 @@ class AdminHomeController {
             cards.add(new Card("사용자", "목록", "정지·커뮤니티 제한", "/admin/users"));
         }
         if (permissions.contains(Permissions.IAM_MANAGE)) {
+            cards.add(new Card("운영자", "계정", "운영자 계정·2단계 인증", "/admin/operators"));
             cards.add(new Card("권한", "그룹·역할", "멤버·역할 권한 관리", "/admin/groups"));
         }
         if (permissions.contains(Permissions.AUDIT_READ)) {
             cards.add(new Card("감사 로그", "조회", "운영 행위 기록", "/admin/audit-logs"));
         }
-        model.addAttribute("nickname", profile.account().nickname());
+        model.addAttribute("nickname", profile.name());
         model.addAttribute("cards", cards);
         return "admin/home";
     }

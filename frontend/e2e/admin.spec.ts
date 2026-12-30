@@ -26,7 +26,10 @@ test("운영자가 사용자를 정지·해제하고, 그룹 멤버를 바꾸고
   await adminLogin(page);
 
   // --- 정지: 재인증 → 확인 대화상자 → 정지, 그리고 해제 ---
-  await page.getByRole("navigation", { name: "관리 메뉴" }).getByRole("link", { name: "사용자", exact: true }).click();
+  // 상단 메뉴는 그룹을 펼친 뒤 고른다(ADR 0038).
+  const menu = page.getByRole("navigation", { name: "관리 메뉴" });
+  await menu.locator("summary", { hasText: "사용자" }).click();
+  await menu.getByRole("link", { name: "사용자", exact: true }).click();
   await page.getByLabel("검색").fill(nickname);
   await page.getByRole("button", { name: "검색" }).click();
   await page.getByRole("row", { name: new RegExp(nickname) }).getByRole("link").click();

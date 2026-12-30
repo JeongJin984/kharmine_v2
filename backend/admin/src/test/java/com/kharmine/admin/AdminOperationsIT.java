@@ -6,6 +6,7 @@ import com.kharmine.admin.support.AdminBrowser;
 import com.kharmine.admin.support.TestAccounts;
 import com.kharmine.admin.support.TestAccounts.Account;
 import com.kharmine.common.application.identity.AccountProvisioningService;
+import com.kharmine.common.application.operator.OperatorProvisioningService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
 import com.kharmine.common.domain.id.UuidV7;
 import com.kharmine.common.testsupport.KharmineMySql;
@@ -51,6 +52,9 @@ class AdminOperationsIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     LoginRateLimiter loginRateLimiter;
 
     @Autowired
@@ -61,7 +65,7 @@ class AdminOperationsIT {
     @BeforeEach
     void setUp() {
         loginRateLimiter.reset();
-        accounts = new TestAccounts(provisioning, jdbc, port);
+        accounts = new TestAccounts(provisioning, operatorProvisioning, jdbc, port);
     }
 
     @Test
@@ -221,8 +225,8 @@ class AdminOperationsIT {
         // 목록은 닉네임순 한 쪽만 보인다. 다른 테스트가 남긴 세션이 많으면 이 사용자가 다음 쪽으로 밀린다.
         jdbc.sql("DELETE FROM SPRING_SESSION").update();
         Account member = accounts.account(false);
-        AdminBrowser memberBrowser = new AdminBrowser(port);
-        memberBrowser.login(member.email(), TestAccounts.PASSWORD);
+        // 회원은 관리자 페이지에 로그인할 수 없으므로 서비스 쪽 세션을 직접 만든다(ADR 0039).
+        String memberSession = accounts.memberSession(member);
         AdminBrowser admin = accounts.signedIn(accounts.account(true));
 
         String frameworkRef = jdbc.sql("SELECT framework_session_ref FROM user_session_activity WHERE user_id = ?")
@@ -239,7 +243,7 @@ class AdminOperationsIT {
         assertThat(admin.get("/admin/sessions?online=true").body()).contains(member.nickname());
 
         admin.submit("/admin/sessions", "/admin/sessions/" + managementId + "/revoke", Map.of("reason", "도용 의심"));
-        assertThat(memberBrowser.get("/admin").status()).isEqualTo(302);
+        assertThat(accounts.sessionExists(memberSession)).isFalse();
         assertThat(admin.get("/admin/sessions").body()).doesNotContain(member.nickname());
         assertThat(accounts.auditCount("SESSION_REVOKE", managementId)).isEqualTo(1);
     }

@@ -178,7 +178,9 @@ test("allocate assets, publish a plan and see drift against targets, then publis
   await admin.getByLabel("이메일").fill(adminEmail);
   await admin.getByLabel("비밀번호").fill(adminPassword);
   await admin.getByRole("button", { name: "로그인" }).click();
-  await admin.getByRole("navigation", { name: "관리 메뉴" }).getByRole("link", { name: "공개 리포트", exact: true }).click();
+  const adminMenu = admin.getByRole("navigation", { name: "관리 메뉴" });
+  await adminMenu.locator("summary", { hasText: "커뮤니티" }).click();
+  await adminMenu.getByRole("link", { name: "공개 리포트", exact: true }).click();
   await admin.getByLabel("검색").fill(nickname);
   await admin.getByRole("button", { name: "검색" }).click();
   await admin.screenshot({ path: "test-results/admin-shared-reports.png" });

@@ -1,4 +1,4 @@
-# 세션·쿠키·DB 설정은 common의 kharmine-common.yml에 있다(api·admin 공용).
+# DB·세션 만료 설정은 common의 kharmine-common.yml에 있다(api·admin 공용). 세션 쿠키는 아래에서 따로 둔다.
 spring:
   application:
     name: kharmine-admin
@@ -17,6 +17,11 @@ spring:
       - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
 
 kharmine:
+  session:
+    # 운영자 세션은 서비스 회원 세션과 쿠키가 다르다(ADR 0039). /admin 밖으로는 보내지 않는다.
+    # 가져온 kharmine-common.yml이 이 파일보다 우선하므로 server.servlet.session.cookie를 여기서 직접 덮어쓸 수 없다.
+    cookie-name: KHARMINE_ADMIN_SESSION
+    cookie-path: /admin
   admin:
     mfa:
       # 운영에서는 true가 아니면 시작을 막는다 (ADR 0018).

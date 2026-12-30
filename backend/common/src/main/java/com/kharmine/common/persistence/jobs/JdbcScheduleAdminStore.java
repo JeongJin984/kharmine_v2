@@ -67,8 +67,11 @@ class JdbcScheduleAdminStore implements ScheduleAdminStore {
     public List<ScheduleRevision> revisions(UUID scheduleId) {
         return jdbc.sql("""
                         SELECT r.config_version, r.enabled, r.local_run_time, r.timezone,
-                               CAST(r.parameter_defaults AS CHAR) AS parameter_defaults, p.nickname, r.reason, r.created_at
-                        FROM job_schedule_revision r LEFT JOIN public_profile p ON p.user_id = r.actor_user_id
+                               CAST(r.parameter_defaults AS CHAR) AS parameter_defaults,
+                               COALESCE(op.name, p.nickname) AS nickname, r.reason, r.created_at
+                        FROM job_schedule_revision r
+                        LEFT JOIN public_profile p ON p.user_id = r.actor_user_id
+                        LEFT JOIN operator_account op ON op.id = r.actor_operator_id
                         WHERE r.schedule_id = ? ORDER BY r.config_version DESC
                         """)
                 .param(bytes(scheduleId))
@@ -101,7 +104,7 @@ class JdbcScheduleAdminStore implements ScheduleAdminStore {
         }
         jdbc.sql("""
                         INSERT INTO job_schedule_revision (id, created_at, schedule_id, config_version, enabled,
-                            local_run_time, timezone, parameter_defaults, actor_user_id, reason)
+                            local_run_time, timezone, parameter_defaults, actor_operator_id, reason)
                         SELECT ?, ?, id, config_version, enabled, local_run_time, timezone, parameter_defaults, ?, ?
                         FROM job_schedule WHERE id = ?
                         """)
@@ -114,8 +117,10 @@ class JdbcScheduleAdminStore implements ScheduleAdminStore {
     public MarketDataSetting setting() {
         return jdbc.sql("""
                         SELECT s.price_cache_ttl_seconds, s.refresh_button_cooldown_seconds, s.version, s.updated_at,
-                               p.nickname
-                        FROM market_data_setting s LEFT JOIN public_profile p ON p.user_id = s.updated_by
+                               COALESCE(op.name, p.nickname) AS nickname
+                        FROM market_data_setting s
+                        LEFT JOIN public_profile p ON p.user_id = s.updated_by
+                        LEFT JOIN operator_account op ON op.id = s.updated_by_operator_id
                         WHERE s.singleton_key = 'GLOBAL'
                         """)
                 .query((rs, n) -> new MarketDataSetting(
@@ -127,9 +132,11 @@ class JdbcScheduleAdminStore implements ScheduleAdminStore {
     @Override
     public List<SettingRevision> settingRevisions(int limit) {
         return jdbc.sql("""
-                        SELECT r.version, r.price_cache_ttl_seconds, r.refresh_button_cooldown_seconds, p.nickname,
-                               r.reason, r.created_at
-                        FROM market_data_setting_revision r LEFT JOIN public_profile p ON p.user_id = r.actor_user_id
+                        SELECT r.version, r.price_cache_ttl_seconds, r.refresh_button_cooldown_seconds,
+                               COALESCE(op.name, p.nickname) AS nickname, r.reason, r.created_at
+                        FROM market_data_setting_revision r
+                        LEFT JOIN public_profile p ON p.user_id = r.actor_user_id
+                        LEFT JOIN operator_account op ON op.id = r.actor_operator_id
                         ORDER BY r.version DESC LIMIT ?
                         """)
                 .param(limit)
@@ -147,8 +154,8 @@ class JdbcScheduleAdminStore implements ScheduleAdminStore {
             String reason, UUID revisionId, Instant now) {
         int updated = jdbc.sql("""
                         UPDATE market_data_setting
-                        SET price_cache_ttl_seconds = ?, refresh_button_cooldown_seconds = ?, updated_by = ?,
-                            updated_at = ?, version = version + 1
+                        SET price_cache_ttl_seconds = ?, refresh_button_cooldown_seconds = ?, updated_by = NULL,
+                            updated_by_operator_id = ?, updated_at = ?, version = version + 1
                         WHERE singleton_key = 'GLOBAL' AND version = ?
                         """)
                 .params(priceCacheTtlSeconds, refreshButtonCooldownSeconds, bytes(actorUserId), utc(now), expectedVersion)
@@ -158,7 +165,7 @@ class JdbcScheduleAdminStore implements ScheduleAdminStore {
         }
         jdbc.sql("""
                         INSERT INTO market_data_setting_revision (id, created_at, version, price_cache_ttl_seconds,
-                            refresh_button_cooldown_seconds, actor_user_id, reason)
+                            refresh_button_cooldown_seconds, actor_operator_id, reason)
                         SELECT ?, ?, version, price_cache_ttl_seconds, refresh_button_cooldown_seconds, ?, ?
                         FROM market_data_setting WHERE singleton_key = 'GLOBAL'
                         """)

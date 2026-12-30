@@ -164,6 +164,85 @@ class UpgradeFromPreviousSchemaIT {
         }
     }
 
+    @Test
+    @DisplayName("AT-126 운영 그룹에 있던 회원 계정은 V0097에서 회원 그룹만 남고, 운영자 계정은 생기지 않는다")
+    void memberAccountsLoseOperatorGroups() throws Exception {
+        String schema = "kharmine_operator_upgrade_it";
+        String rootUrl = KharmineMySql.jdbcUrl();
+        try (Connection root = DriverManager.getConnection(rootUrl, "root", KharmineMySql.password());
+                Statement statement = root.createStatement()) {
+            statement.execute("DROP DATABASE IF EXISTS " + schema);
+            statement.execute("CREATE DATABASE " + schema);
+        }
+        String url = rootUrl.replace("/kharmine?", "/" + schema + "?");
+        Flyway.configure().dataSource(url, "root", KharmineMySql.password()).locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion("0090")).load().migrate();
+        try (Connection connection = DriverManager.getConnection(url, "root", KharmineMySql.password());
+                Statement statement = connection.createStatement()) {
+            // 예전 관리자(회원 그룹 + 관리자 그룹)와 일반 회원(회원 그룹만).
+            for (String name : new String[] {"oldadmin", "plain"}) {
+                statement.executeUpdate("""
+                        INSERT INTO app_user (id, created_at, updated_at, version, email, email_normalized,
+                            password_hash, nickname_normalized, account_status, authorization_version)
+                        VALUES (UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0, '%1$s@example.com',
+                            '%1$s@example.com', 'hash', '%1$s', 'ACTIVE', 3)
+                        """.formatted(name));
+                statement.executeUpdate("""
+                        INSERT INTO user_group_member (group_id, user_id, created_at)
+                        SELECT g.id, u.id, UTC_TIMESTAMP(6) FROM user_group g JOIN app_user u
+                        WHERE g.code = 'GROUP_MEMBERS' AND u.nickname_normalized = '%s'
+                        """.formatted(name));
+            }
+            statement.executeUpdate("""
+                    INSERT INTO user_group_member (group_id, user_id, created_at)
+                    SELECT g.id, u.id, UTC_TIMESTAMP(6) FROM user_group g JOIN app_user u
+                    WHERE g.code = 'GROUP_OPERATORS' AND u.nickname_normalized = 'oldadmin'
+                    """);
+            // 예전 관리자가 한 운영 기록과 2단계 인증 등록.
+            statement.executeUpdate("""
+                    INSERT INTO audit_log (id, occurred_at, actor_type, actor_user_id, action, target_type, outcome)
+                    SELECT UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), 'USER', id, 'USER_SUSPEND', 'USER', 'SUCCESS'
+                    FROM app_user WHERE nickname_normalized = 'oldadmin'
+                    """);
+            statement.executeUpdate("""
+                    INSERT INTO user_mfa (user_id, secret_ciphertext, last_used_step, enrolled_at)
+                    SELECT id, X'00', 0, UTC_TIMESTAMP(6) FROM app_user WHERE nickname_normalized = 'oldadmin'
+                    """);
+
+            Flyway.configure().dataSource(url, "root", KharmineMySql.password()).locations("classpath:db/migration")
+                    .load().migrate();
+
+            String groupsOf = """
+                    SELECT COUNT(*) FROM user_group_member m JOIN user_group g ON g.id = m.group_id
+                    JOIN app_user u ON u.id = m.user_id WHERE u.nickname_normalized = '%s' AND g.code %s
+                    """;
+            assertThat(count(statement, groupsOf.formatted("oldadmin", "= 'GROUP_MEMBERS'"))).isEqualTo(1);
+            assertThat(count(statement, groupsOf.formatted("oldadmin", "<> 'GROUP_MEMBERS'"))).isZero();
+            assertThat(count(statement, groupsOf.formatted("plain", "= 'GROUP_MEMBERS'"))).isEqualTo(1);
+            // 권한이 바뀐 계정만 authorization_version이 오른다. 계정 자체는 회원으로 남는다.
+            assertThat(count(statement,
+                    "SELECT authorization_version FROM app_user WHERE nickname_normalized = 'oldadmin'")).isEqualTo(4);
+            assertThat(count(statement,
+                    "SELECT authorization_version FROM app_user WHERE nickname_normalized = 'plain'")).isEqualTo(3);
+            assertThat(count(statement, "SELECT COUNT(*) FROM app_user WHERE account_status = 'ACTIVE'")).isEqualTo(2);
+            // 운영자 계정은 자동으로 만들지 않는다(bootstrap-admin으로 새로 만든다). 예전 기록은 그대로 남는다.
+            assertThat(count(statement, "SELECT COUNT(*) FROM operator_account")).isZero();
+            assertThat(count(statement, "SELECT COUNT(*) FROM operator_group_member")).isZero();
+            assertThat(count(statement, """
+                    SELECT COUNT(*) FROM audit_log WHERE actor_type = 'USER' AND actor_user_id IS NOT NULL
+                    AND actor_operator_id IS NULL
+                    """)).isEqualTo(1);
+            assertThat(count(statement, """
+                    SELECT COUNT(*) FROM information_schema.tables
+                    WHERE table_schema = DATABASE() AND table_name IN ('user_mfa', 'user_mfa_recovery_code')
+                    """)).isZero();
+            assertThat(count(statement, """
+                    SELECT COUNT(*) FROM information_schema.tables
+                    WHERE table_schema = DATABASE() AND table_name IN ('operator_mfa', 'operator_mfa_recovery_code')
+                    """)).isEqualTo(2);
+        }
+    }
+
     private static int count(Statement statement, String sql) throws Exception {
         try (ResultSet rs = statement.executeQuery(sql)) {
             rs.next();

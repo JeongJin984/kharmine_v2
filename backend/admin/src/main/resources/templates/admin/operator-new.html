@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('운영자 계정 만들기')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
+<div class="shell">
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('권한', '운영자 계정 만들기')}"></div>
+<main>
+    <h1>운영자 계정 만들기</h1>
+    <p class="lead"><a th:href="@{/admin/operators}">‹ 운영자 목록</a> · 관리자 페이지에만 로그인하는 계정입니다. 서비스에는 로그인할 수 없습니다.</p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="panel">
+        <form method="post" th:action="@{/admin/operators}">
+            <input th:replace="~{admin/layout :: token}">
+            <label for="email">이메일 <input id="email" name="email" type="email" required maxlength="254" autocomplete="off"></label>
+            <p class="note">관리자 페이지 로그인 ID입니다. 이 주소로 메일을 보내지 않습니다. 서비스 회원 계정과 같은 주소여도 별개의 계정입니다.</p>
+            <label for="name">이름 <input id="name" name="name" required maxlength="60" autocomplete="off"></label>
+            <p class="note">1~60자. 관리자 페이지와 감사 로그에 작업자로 표시됩니다.</p>
+            <label th:replace="~{admin/layout :: reason('reason')}"></label>
+            <p class="note">재인증이 필요합니다. 만들면 <b>비밀번호 설정 링크</b>가 한 번 나옵니다. 만든 직후에는 권한이 없습니다.
+                그룹 화면에서 이 운영자를 그룹에 넣어야 메뉴가 보입니다.</p>
+            <button type="submit">만들기</button>
+        </form>
+    </section>
+</main>
+</div>
+</div>
+</body>
+</html>

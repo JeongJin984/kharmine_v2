@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('운영자')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
+<div class="shell">
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('권한', '운영자')}"></div>
+<main>
+    <h1>운영자</h1>
+    <p class="lead">관리자 페이지에 로그인하는 계정입니다. 서비스 회원 계정과 별개이고, 권한은 그룹 소속으로 정합니다.</p>
+    <p><a th:href="@{/admin/operators/new}">운영자 계정 만들기</a></p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>이름</th><th>이메일</th><th>상태</th><th>그룹</th><th>2단계 인증</th><th>마지막 로그인</th><th>만든 날</th></tr></thead>
+            <tbody>
+            <tr th:each="o : ${operators}">
+                <td><a th:href="@{/admin/operators/{id}(id=${o.id})}" th:text="${o.name}">이름</a></td>
+                <td th:text="${o.email}">operator@example.com</td>
+                <td><span class="status" th:classappend="${'st-' + o.status.name()}"
+                          th:text="${o.status.name() == 'PENDING_VERIFICATION' ? '비밀번호 설정 전' : o.status.name()}">ACTIVE</span></td>
+                <td th:text="${o.groupCodes.isEmpty() ? '없음(권한 없음)' : #strings.listJoin(o.groupCodes, ', ')}">GROUP_OPERATORS</td>
+                <td th:text="${o.mfaEnrolled ? '등록' : '미등록'}">등록</td>
+                <td th:text="${@fmt.dt(o.lastLoginAt)}">-</td>
+                <td th:text="${@fmt.dt(o.createdAt)}">-</td>
+            </tr>
+            <tr th:if="${operators.isEmpty()}"><td colspan="7" class="empty">운영자 계정이 없습니다.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</div>
+</div>
+</body>
+</html>

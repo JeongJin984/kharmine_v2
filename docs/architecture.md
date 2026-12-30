@@ -57,3 +57,11 @@ migrate = core 이미지를 migrate 프로필로 실행 → Flyway 적용 후 �
 - **지표:** `METRICS_PORT`에서만 Prometheus 형식으로 낸다. DB에서 읽는 지표는 worker만 낸다.
 
 자세한 결정은 ADR 0015·0016, 위협과 대응은 `docs/threat-model.md`, 쿼리는 `docs/query-plans.md`.
+
+## 운영자 계정 분리 (2026-12-30, ADR 0039)
+
+- **계정이 둘이다:** 서비스에 로그인하는 회원 계정(`app_user`)과 관리자 페이지에 로그인하는 운영자 계정(`operator_account`)은 테이블·로그인 유스케이스·세션 쿠키·2단계 인증·비밀번호 설정 토큰이 따로다. 같은 이메일이 양쪽에 있어도 별개다.
+- **세션:** api는 쿠키 `KHARMINE_SESSION`(경로 `/`)과 주체 `AuthenticatedUser`, admin은 쿠키 `KHARMINE_ADMIN_SESSION`(경로 `/admin`)과 주체 `AuthenticatedOperator`를 쓴다. admin의 `OperatorStateFilter`는 주체가 운영자가 아니면 비로그인으로 처리한다. `SPRING_SESSION` 테이블은 두 앱이 같이 쓴다.
+- **권한:** 그룹·역할·권한 표는 하나다. `GROUP_MEMBERS`에는 회원만(`user_group_member`), 그 밖의 그룹에는 운영자만(`operator_group_member`) 속한다. 운영 유스케이스는 `OperatorGuard`로 운영자 계정과 권한을 다시 확인한다.
+- **작업자 기록:** 감사 로그·작업 요청·스케줄 변경·시세 설정·신고 처리·종목 매핑의 작업자는 운영자 열(`*_operator_id`)에 남는다. V0096 이전 기록은 그때의 회원 계정 열에 그대로 있다.
+- **만들기:** 첫 운영자는 `deploy.sh bootstrap-admin`(로컬은 seed·`bootstrap-dev-user.sh`), 그다음은 `/admin/operators/new`. 운영자는 `/admin/password`의 일회용 링크로 비밀번호를 정한다.

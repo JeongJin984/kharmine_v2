@@ -6,6 +6,7 @@ import com.kharmine.admin.support.AdminBrowser;
 import com.kharmine.common.application.iam.IamAdminService;
 import com.kharmine.common.application.iam.IamStore;
 import com.kharmine.common.application.identity.AccountProvisioningService;
+import com.kharmine.common.application.operator.OperatorProvisioningService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
 import com.kharmine.common.domain.iam.Permissions;
 import com.kharmine.common.domain.id.UuidV7;
@@ -50,6 +51,9 @@ class AdminAcceptanceIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     IamAdminService iamAdmin;
 
     @Autowired
@@ -72,12 +76,23 @@ class AdminAcceptanceIT {
     private Account account(boolean operator) {
         String email = "admin-test-" + UUID.randomUUID() + "@example.com";
         String nickname = "a" + UUID.randomUUID().toString().replace("-", "").substring(0, 15);
-        return new Account(provisioning.ensureActiveUser(email, nickname, PASSWORD, operator).userId(), email);
+        // 운영자 계정과 서비스 회원 계정은 표가 다르다(ADR 0039).
+        UUID id = operator
+                ? operatorProvisioning.ensureActiveOperator(email, nickname, PASSWORD).operatorId()
+                : provisioning.ensureActiveUser(email, nickname, PASSWORD).userId();
+        return new Account(id, email);
     }
 
-    /** 기본 역할 하나만 연결한 그룹에 사용자를 넣는다(기본 그룹은 회원·관리자 둘뿐이라 테스트용 그룹을 만든다). */
+    /** 어떤 그룹에도 속하지 않은 운영자(권한 없음). */
+    private Account operatorWithoutGroups() {
+        Account account = account(true);
+        jdbc.sql("DELETE FROM operator_group_member WHERE operator_id = ?").param(UuidV7.toBytes(account.id())).update();
+        return account;
+    }
+
+    /** 기본 역할 하나만 연결한 그룹에 운영자를 넣는다(기본 그룹은 회원·관리자 둘뿐이라 테스트용 그룹을 만든다). */
     private Account accountWithRole(String roleCode) {
-        Account account = account(false);
+        Account account = operatorWithoutGroups();
         UUID groupId = UUID.randomUUID();
         jdbc.sql("""
                         INSERT INTO user_group (id, created_at, updated_at, version, code, name, built_in)
@@ -88,7 +103,7 @@ class AdminAcceptanceIT {
         jdbc.sql("INSERT INTO group_role (group_id, role_id) SELECT ?, id FROM iam_role WHERE code = ?")
                 .params(UuidV7.toBytes(groupId), roleCode)
                 .update();
-        jdbc.sql("INSERT INTO user_group_member (group_id, user_id, created_at) VALUES (?, ?, UTC_TIMESTAMP(6))")
+        jdbc.sql("INSERT INTO operator_group_member (group_id, operator_id, created_at) VALUES (?, ?, UTC_TIMESTAMP(6))")
                 .params(UuidV7.toBytes(groupId), UuidV7.toBytes(account.id()))
                 .update();
         return account;
@@ -138,8 +153,8 @@ class AdminAcceptanceIT {
     }
 
     @Test
-    void memberWithoutAdminAccessCannotOpenAdmin() {
-        AdminBrowser browser = signedIn(account(false));
+    void operatorWithoutAdminAccessCannotOpenAdmin() {
+        AdminBrowser browser = signedIn(operatorWithoutGroups());
 
         AdminBrowser.Page home = browser.get("/admin");
         assertThat(home.status()).isEqualTo(403);
@@ -183,14 +198,15 @@ class AdminAcceptanceIT {
 
         // ADMIN은 운영 영역 전부에 들어갈 수 있다. 규칙에 없는 경로는 ADMIN도 거부된다(만능 분기 없음).
         for (String path : List.of("/admin/users", "/admin/sessions", "/admin/audit-logs", "/admin/community-reports",
-                "/admin/groups", "/admin/roles", "/admin/jobs", "/admin/jobs/new", "/admin/schedules",
+                "/admin/groups", "/admin/roles", "/admin/operators", "/admin/operators/new", "/admin/jobs",
+                "/admin/jobs/new", "/admin/schedules",
                 "/admin/market-data", "/admin/market-data/stale", "/admin/market-data/unmapped")) {
             assertThat(admin.get(path).status()).as(path).isEqualTo(200);
         }
         assertThat(admin.get("/admin/anything-else").status()).isEqualTo(403);
         assertThat(admin.get("/admin/accounts").status()).isEqualTo(403);
 
-        // 좌측 메뉴는 서버 판정과 같은 권한으로 고른다.
+        // 상단 메뉴는 서버 판정과 같은 권한으로 고른다.
         String moderatorHome = moderator.get("/admin").body();
         assertThat(moderatorHome).contains("href=\"/admin/community-reports\"")
                 .doesNotContain("href=\"/admin/jobs\"", "href=\"/admin/groups\"", "href=\"/admin/users\"",
@@ -237,7 +253,7 @@ class AdminAcceptanceIT {
         AdminBrowser browser = signedIn(operator);
         assertThat(browser.get("/admin").status()).isEqualTo(200);
 
-        iamAdmin.suspendUser(keeper.id(), operator.id(), "테스트: 정지", null);
+        iamAdmin.suspendOperator(keeper.id(), operator.id(), "테스트: 정지", null);
 
         AdminBrowser.Page page = browser.get("/admin");
         assertThat(page.status()).isEqualTo(302);
@@ -290,7 +306,9 @@ class AdminAcceptanceIT {
                 java.net.http.HttpResponse.BodyHandlers.ofString());
         assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
         String cookie = response.headers().firstValue("Set-Cookie").orElse("");
-        assertThat(cookie).startsWith("KHARMINE_SESSION=").contains("HttpOnly").contains("SameSite=Lax");
+        // 운영자 세션 쿠키는 서비스 회원 세션과 이름이 다르고 /admin 밖으로 가지 않는다(ADR 0039).
+        assertThat(cookie).startsWith("KHARMINE_ADMIN_SESSION=").contains("HttpOnly").contains("SameSite=Lax")
+                .contains("Path=/admin");
     }
 
     @Test

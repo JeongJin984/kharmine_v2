@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/layout :: head('운영자 상세')}"></head>
+<body>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
+<div class="shell">
+<div class="content">
+<div th:replace="~{admin/layout :: breadcrumb('권한', '운영자 상세')}"></div>
+<main>
+<th:block th:with="o=${detail.operator}">
+    <h1>운영자 상세</h1>
+    <p class="lead"><a th:href="@{/admin/operators}">‹ 운영자 목록</a></p>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="panel">
+        <table class="kv">
+            <tr><th>이름</th><td th:text="${o.name}">이름</td></tr>
+            <tr><th>이메일</th><td th:text="${o.email}">operator@example.com</td></tr>
+            <tr><th>상태</th><td><span class="status" th:classappend="${'st-' + o.status.name()}"
+                    th:text="${o.status.name() == 'PENDING_VERIFICATION' ? '비밀번호 설정 전' : o.status.name()}">ACTIVE</span></td></tr>
+            <tr><th>그룹</th><td th:text="${o.groupCodes.isEmpty() ? '없음' : #strings.listJoin(o.groupCodes, ', ')}">GROUP_OPERATORS</td></tr>
+            <tr><th>권한</th><td class="prewrap" th:text="${detail.permissions.isEmpty() ? '없음' : #strings.setJoin(detail.permissions, ', ')}">admin:access</td></tr>
+            <tr><th>2단계 인증</th><td th:text="${o.mfaEnrolled ? '등록' : '미등록'}">등록</td></tr>
+            <tr><th>마지막 로그인</th><td th:text="${@fmt.dt(o.lastLoginAt)}">-</td></tr>
+            <tr><th>만든 날</th><td th:text="${@fmt.dt(o.createdAt)}">-</td></tr>
+        </table>
+        <p class="note">그룹 소속은 <a th:href="@{/admin/groups}">그룹 화면</a>에서 바꿉니다.</p>
+    </section>
+
+    <div class="grid-2">
+        <section class="panel" th:if="${o.status.name() == 'ACTIVE' or o.status.name() == 'PENDING_VERIFICATION'}">
+            <h2>비밀번호 설정 링크</h2>
+            <form method="post" th:action="@{/admin/operators/{id}/password-link(id=${o.id})}"
+                  data-confirm="새 비밀번호 설정 링크를 발급할까요? 앞서 낸 링크는 쓸 수 없게 됩니다.">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('password-link-reason')}"></label>
+                <p class="note">재인증이 필요합니다. 처음 비밀번호를 정할 때와 비밀번호를 잊었을 때 씁니다. 본인이 맞는지 먼저 확인하세요.</p>
+                <button type="submit">비밀번호 설정 링크 발급</button>
+            </form>
+        </section>
+
+        <section class="panel" th:if="${o.status.name() == 'ACTIVE' and !self}">
+            <h2>정지</h2>
+            <form method="post" th:action="@{/admin/operators/{id}/suspend(id=${o.id})}"
+                  data-confirm="이 운영자 계정을 정지할까요? 기존 세션이 모두 끊깁니다.">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('suspend-reason')}"></label>
+                <p class="note">재인증이 필요합니다. 권한을 관리할 수 있는 마지막 관리자는 정지할 수 없습니다.</p>
+                <button type="submit" class="danger">정지</button>
+            </form>
+        </section>
+
+        <section class="panel" th:if="${o.status.name() == 'SUSPENDED'}">
+            <h2>정지 해제</h2>
+            <form method="post" th:action="@{/admin/operators/{id}/unsuspend(id=${o.id})}">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('unsuspend-reason')}"></label>
+                <button type="submit">정지 해제</button>
+            </form>
+        </section>
+
+        <section class="panel" th:if="${o.mfaEnrolled and !self}">
+            <h2>2단계 인증 초기화</h2>
+            <form method="post" th:action="@{/admin/operators/{id}/mfa-reset(id=${o.id})}"
+                  data-confirm="이 운영자의 2단계 인증을 초기화할까요? 기존 세션이 모두 끊깁니다.">
+                <input th:replace="~{admin/layout :: token}">
+                <label th:replace="~{admin/layout :: reason('mfa-reset-reason')}"></label>
+                <p class="note">재인증이 필요합니다. 휴대폰과 복구 코드를 모두 잃은 운영자에게만 쓰고, 본인이 맞는지 먼저 확인하세요.</p>
+                <button type="submit" class="danger">초기화</button>
+            </form>
+        </section>
+    </div>
+</th:block>
+</main>
+</div>
+</div>
+</body>
+</html>

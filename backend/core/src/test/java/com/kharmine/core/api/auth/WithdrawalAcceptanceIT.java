@@ -315,12 +315,13 @@ class WithdrawalAcceptanceIT extends ApiIntegrationTest {
                 "asset_account.owner_user_id", "verification_token.user_id", "user_session_activity.user_id",
                 "portfolio_review.created_by", "report_tag.owner_user_id", "portfolio_report_revision.created_by",
                 "badge_preference.user_id", "badge_hidden_instrument.user_id", "badge_snapshot.user_id",
-                "user_block.blocker_user_id", "user_mfa.user_id", "ai_access_key.user_id",
+                "user_block.blocker_user_id", "ai_access_key.user_id",
                 // 내용을 비운 뼈대나 삭제 예약으로 남는다
                 "portfolio.owner_user_id", "portfolio_plan_version.created_by", "report_object.owner_user_id",
                 "public_profile.user_id", "community_post.author_user_id", "community_comment.author_user_id",
                 "account_deletion_request.user_id",
-                // 남의 설정이거나 운영 기록이다(개인 데이터 없음)
+                // 남의 설정이거나 운영 기록이다(개인 데이터 없음). 운영 기록의 회원 열은 운영자 계정 분리(ADR 0039) 전의
+                // 예전 행만 가리킨다. 새 기록은 operator_account를 가리키는 열에 쓴다.
                 "user_block.blocked_user_id", "user_group_member.user_id", "community_report.reporter_user_id",
                 "community_report.resolved_by", "job_operation.actor_user_id", "job_schedule_revision.actor_user_id",
                 "market_data_setting.updated_by", "market_data_setting_revision.actor_user_id",

@@ -1,12 +1,12 @@
 package com.kharmine.admin.web;
 
-import com.kharmine.common.application.identity.AuthenticationService;
+import com.kharmine.common.application.operator.OperatorAuthenticationService;
 import com.kharmine.common.domain.error.DomainException;
-import com.kharmine.common.domain.identity.UserAccount;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.domain.identity.OperatorAccount;
+import com.kharmine.common.security.AuthenticatedOperator;
 import com.kharmine.common.security.ClientInfo;
 import com.kharmine.common.security.Reauthentication;
-import com.kharmine.common.security.SessionLogin;
+import com.kharmine.common.security.OperatorSessionLogin;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
@@ -19,24 +19,24 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * 운영자 로그인·로그아웃·재인증 (admin WEB 2.1). 사용자 앱과 같은 인증 유스케이스(실패 문구·요청 제한·세션 회전)를
- * 쓰고 세션도 공유한다. 변경은 폼 POST 뒤 리다이렉트한다.
+ * 운영자 로그인·로그아웃·재인증 (admin WEB 2.1, ADR 0039). 운영자 계정으로만 로그인한다. 서비스 회원 계정과
+ * 세션은 통하지 않는다(실패 문구·요청 제한·세션 회전 규칙은 같다). 변경은 폼 POST 뒤 리다이렉트한다.
  */
 @Controller
 class AdminAuthController {
 
-    private final AuthenticationService authentication;
-    private final SessionLogin sessionLogin;
+    private final OperatorAuthenticationService authentication;
+    private final OperatorSessionLogin sessionLogin;
     private final Clock clock;
 
-    AdminAuthController(AuthenticationService authentication, SessionLogin sessionLogin, Clock clock) {
+    AdminAuthController(OperatorAuthenticationService authentication, OperatorSessionLogin sessionLogin, Clock clock) {
         this.authentication = authentication;
         this.sessionLogin = sessionLogin;
         this.clock = clock;
     }
 
     @GetMapping("/admin/login")
-    String loginForm(@AuthenticationPrincipal AuthenticatedUser user) {
+    String loginForm(@AuthenticationPrincipal AuthenticatedOperator user) {
         return user == null ? "admin/login" : "redirect:/admin";
     }
 
@@ -48,7 +48,7 @@ class AdminAuthController {
             HttpServletResponse response,
             Model model) {
         try {
-            UserAccount user = authentication.login(email, password, ClientInfo.ip(request));
+            OperatorAccount user = authentication.login(email, password, ClientInfo.ip(request));
             sessionLogin.establish(request, response, user);
             return "redirect:/admin";
         } catch (DomainException e) {
@@ -74,7 +74,7 @@ class AdminAuthController {
 
     @PostMapping("/admin/reauthenticate")
     String reauthenticate(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @RequestParam(required = false) String password,
             @RequestParam(required = false) String returnTo,
             HttpServletRequest request,
@@ -82,7 +82,7 @@ class AdminAuthController {
             Model model) {
         String target = ReturnTo.safe(returnTo);
         try {
-            authentication.verifyPassword(user.userId(), password);
+            authentication.verifyPassword(user.operatorId(), password);
             Reauthentication.mark(request.getSession(), clock);
             return "redirect:" + target;
         } catch (DomainException e) {

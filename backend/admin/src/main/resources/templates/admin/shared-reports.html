@@ -2,9 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/layout :: head('공개 리포트')}"></head>
 <body>
-<header th:replace="~{admin/layout :: header(true)}"></header>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
 <div class="shell">
-<nav th:replace="~{admin/layout :: nav}"></nav>
 <div class="content">
 <div th:replace="~{admin/layout :: breadcrumb('커뮤니티', '공개 리포트')}"></div>
 <main>

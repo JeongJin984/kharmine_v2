@@ -6,7 +6,7 @@ import com.kharmine.admin.web.support.AdminIds;
 import com.kharmine.admin.web.support.ReturnPaths;
 import com.kharmine.common.application.admin.AdminDirectory;
 import com.kharmine.common.application.iam.IamAdminService;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -47,7 +47,7 @@ class SessionAdminController {
 
     @PostMapping("/admin/sessions/{sessionManagementId}/revoke")
     String revoke(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String sessionManagementId,
             @RequestParam(required = false) String reason,
             @RequestParam(required = false) String returnTo,
@@ -57,7 +57,7 @@ class SessionAdminController {
         UUID id = AdminIds.parse(sessionManagementId);
         String page = ReturnPaths.safe(returnTo, "/admin/sessions");
         return forms.submit(user, request, token, Submission.of(page, "세션을 종료했습니다."), flash, () -> {
-            iamAdmin.revokeSession(user.userId(), id, reason, AdminForms.requestId(request));
+            iamAdmin.revokeSession(user.operatorId(), id, reason, AdminForms.requestId(request));
             return page;
         });
     }

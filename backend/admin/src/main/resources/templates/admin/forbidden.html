@@ -2,7 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/layout :: head('접근할 수 없음')}"></head>
 <body>
-<header th:replace="~{admin/layout :: header(true)}"></header>
+<header th:replace="~{admin/layout :: header(true, false)}"></header>
 <main class="narrow">
     <h1 th:text="${errorMessage != null and errorCode != 'FORBIDDEN'} ? '요청을 처리할 수 없습니다' : '이 화면을 볼 권한이 없습니다'">이 화면을 볼 권한이 없습니다</h1>
     <p th:if="${errorMessage}" th:text="${errorMessage}">메시지</p>

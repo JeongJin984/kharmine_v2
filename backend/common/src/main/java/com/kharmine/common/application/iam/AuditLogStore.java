@@ -13,11 +13,12 @@ public interface AuditLogStore {
         FAILED
     }
 
-    /** {@code actorUserId}가 null이면 SYSTEM. */
+    /** 작업자는 회원({@code actorUserId})이거나 운영자({@code actorOperatorId})다. 둘 다 null이면 SYSTEM. */
     record AuditEntry(
             UUID id,
             Instant occurredAt,
             UUID actorUserId,
+            UUID actorOperatorId,
             String action,
             String targetType,
             String targetId,

@@ -4,7 +4,7 @@ import com.kharmine.common.application.iam.AuditLog;
 import com.kharmine.common.application.identity.AdminMfaService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
 import com.kharmine.common.application.identity.MfaStore;
-import com.kharmine.common.application.identity.SessionStore;
+import com.kharmine.common.application.operator.OperatorSessionStore;
 import com.kharmine.common.integrations.crypto.AesGcmMfaSecretCipher;
 import com.kharmine.common.integrations.secret.SecretReference;
 import java.time.Clock;
@@ -30,7 +30,7 @@ public class AdminMfaConfiguration {
     @ConditionalOnBooleanProperty("kharmine.admin.mfa.required")
     AdminMfaService adminMfaService(
             @Value("${kharmine.admin.mfa.key-ref}") String keyRef,
-            MfaStore store, SessionStore sessions, LoginRateLimiter limiter, AuditLog audit, TransactionTemplate tx,
+            MfaStore store, OperatorSessionStore sessions, LoginRateLimiter limiter, AuditLog audit, TransactionTemplate tx,
             Clock clock) {
         return new AdminMfaService(
                 store, new AesGcmMfaSecretCipher(SecretReference.resolve("ADMIN_MFA_KEY_REF", keyRef)), sessions,

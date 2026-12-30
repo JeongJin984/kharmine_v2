@@ -1,6 +1,7 @@
 package com.kharmine.common.application.identity;
 
 import com.kharmine.common.application.iam.AuditLog;
+import com.kharmine.common.application.operator.OperatorSessionStore;
 import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
@@ -32,7 +33,7 @@ public class AdminMfaService {
 
     private final MfaStore store;
     private final MfaSecretCipher cipher;
-    private final SessionStore sessions;
+    private final OperatorSessionStore sessions;
     private final LoginRateLimiter limiter;
     private final AuditLog audit;
     private final TransactionTemplate tx;
@@ -40,7 +41,7 @@ public class AdminMfaService {
     private final SecureRandom random = new SecureRandom();
 
     public AdminMfaService(
-            MfaStore store, MfaSecretCipher cipher, SessionStore sessions, LoginRateLimiter limiter, AuditLog audit,
+            MfaStore store, MfaSecretCipher cipher, OperatorSessionStore sessions, LoginRateLimiter limiter, AuditLog audit,
             TransactionTemplate tx, Clock clock) {
         this.store = store;
         this.cipher = cipher;
@@ -101,8 +102,8 @@ public class AdminMfaService {
                     codes.stream().map(OneTimeTokens::hash).toList(), clock.instant())) {
                 throw new DomainException(ErrorCode.FORBIDDEN, "이미 2단계 인증이 등록되어 있습니다.");
             }
-            sessions.terminateAllOfUser(userId, currentSessionId);
-            audit.success(userId, "MFA_ENROLL", "USER", userId.toString(), "본인 등록", requestId, null,
+            sessions.terminateAllOfOperator(userId, currentSessionId);
+            audit.operatorSuccess(userId, "MFA_ENROLL", "OPERATOR", userId.toString(), "본인 등록", requestId, null,
                     Map.of("replaced", replace));
         });
         return codes.stream().map(code -> code.replaceAll("(.{4})(?=.)", "$1-")).toList();
@@ -136,7 +137,7 @@ public class AdminMfaService {
                 return null;
             }
             int remaining = store.unusedRecoveryCodes(userId);
-            audit.success(userId, "MFA_RECOVERY_CODE_USED", "USER", userId.toString(), "복구 코드로 로그인", requestId,
+            audit.operatorSuccess(userId, "MFA_RECOVERY_CODE_USED", "OPERATOR", userId.toString(), "복구 코드로 로그인", requestId,
                     null, Map.of("remaining", remaining));
             return remaining;
         });

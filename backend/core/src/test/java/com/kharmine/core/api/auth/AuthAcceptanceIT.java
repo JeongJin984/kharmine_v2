@@ -229,9 +229,9 @@ class AuthAcceptanceIT extends ApiIntegrationTest {
         String email = verifiedUser();
         ApiClient client = loggedIn(email);
         UUID userId = UUID.fromString(client.get("/me").data().path("id").asString());
-        UUID operator = provisioning
-                .ensureActiveUser(uniqueEmail(), uniqueNickname(), PASSWORD, true)
-                .userId();
+        UUID operator = operatorProvisioning
+                .ensureActiveOperator(uniqueEmail(), uniqueNickname(), PASSWORD)
+                .operatorId();
 
         iamAdmin.suspendUser(operator, userId, "테스트: 약관 위반", "req-at10");
 

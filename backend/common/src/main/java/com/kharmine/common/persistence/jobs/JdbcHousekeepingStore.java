@@ -76,7 +76,9 @@ class JdbcHousekeepingStore implements HousekeepingService.Store {
 
     @Override
     public int deleteExpiredTokens(Instant now) {
-        return jdbc.sql("DELETE FROM verification_token WHERE expires_at <= ?").param(utc(now)).update();
+        // 회원 토큰과 운영자 토큰(ADR 0039)을 함께 치운다.
+        return jdbc.sql("DELETE FROM verification_token WHERE expires_at <= ?").param(utc(now)).update()
+                + jdbc.sql("DELETE FROM operator_password_token WHERE expires_at <= ?").param(utc(now)).update();
     }
 
     @Override
@@ -87,6 +89,13 @@ class JdbcHousekeepingStore implements HousekeepingService.Store {
                         WHERE a.authenticated_at < ? AND (s.PRIMARY_ID IS NULL OR a.absolute_expires_at <= ?)
                         """)
                 .params(utc(authenticatedBefore), utc(now))
-                .update();
+                .update()
+                + jdbc.sql("""
+                                DELETE a FROM operator_session_activity a
+                                LEFT JOIN SPRING_SESSION s ON s.SESSION_ID = a.framework_session_ref
+                                WHERE a.authenticated_at < ? AND (s.PRIMARY_ID IS NULL OR a.absolute_expires_at <= ?)
+                                """)
+                        .params(utc(authenticatedBefore), utc(now))
+                        .update();
     }
 }

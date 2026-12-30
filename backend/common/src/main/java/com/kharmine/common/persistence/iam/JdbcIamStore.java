@@ -90,12 +90,12 @@ class JdbcIamStore implements IamStore {
     @Override
     public int countActiveIamManagers() {
         return jdbc.sql("""
-                        SELECT COUNT(DISTINCT u.id)
-                        FROM app_user u
-                        JOIN user_group_member m ON m.user_id = u.id
+                        SELECT COUNT(DISTINCT o.id)
+                        FROM operator_account o
+                        JOIN operator_group_member m ON m.operator_id = o.id
                         JOIN group_role gr ON gr.group_id = m.group_id
                         JOIN role_permission rp ON rp.role_id = gr.role_id
-                        WHERE u.account_status = 'ACTIVE' AND rp.permission_code = ?
+                        WHERE o.account_status = 'ACTIVE' AND rp.permission_code = ?
                         """)
                 .param(Permissions.IAM_MANAGE)
                 .query(Integer.class)
@@ -119,5 +119,61 @@ class JdbcIamStore implements IamStore {
         return jdbc.sql("DELETE FROM user_group_member WHERE group_id = ? AND user_id = ?")
                 .params(UuidV7.toBytes(groupId), UuidV7.toBytes(userId))
                 .update() == 1;
+    }
+
+    @Override
+    public Set<String> permissionsOfOperator(UUID operatorId) {
+        return new HashSet<>(jdbc.sql("""
+                        SELECT DISTINCT rp.permission_code
+                        FROM operator_group_member m
+                        JOIN group_role gr ON gr.group_id = m.group_id
+                        JOIN role_permission rp ON rp.role_id = gr.role_id
+                        WHERE m.operator_id = ?
+                        """)
+                .param(UuidV7.toBytes(operatorId))
+                .query(String.class)
+                .list());
+    }
+
+    @Override
+    public Set<String> groupCodesOfOperator(UUID operatorId) {
+        return new HashSet<>(jdbc.sql("""
+                        SELECT g.code FROM operator_group_member m JOIN user_group g ON g.id = m.group_id
+                        WHERE m.operator_id = ?
+                        """)
+                .param(UuidV7.toBytes(operatorId))
+                .query(String.class)
+                .list());
+    }
+
+    @Override
+    public boolean addOperatorMember(UUID groupId, UUID operatorId, Instant now) {
+        try {
+            jdbc.sql("INSERT INTO operator_group_member (group_id, operator_id, created_at) VALUES (?, ?, ?)")
+                    .params(UuidV7.toBytes(groupId), UuidV7.toBytes(operatorId),
+                            LocalDateTime.ofInstant(now.truncatedTo(java.time.temporal.ChronoUnit.MICROS), ZoneOffset.UTC))
+                    .update();
+        } catch (DuplicateKeyException e) {
+            return false;
+        }
+        bumpOperator(operatorId);
+        return true;
+    }
+
+    @Override
+    public boolean removeOperatorMember(UUID groupId, UUID operatorId) {
+        boolean removed = jdbc.sql("DELETE FROM operator_group_member WHERE group_id = ? AND operator_id = ?")
+                .params(UuidV7.toBytes(groupId), UuidV7.toBytes(operatorId))
+                .update() == 1;
+        if (removed) {
+            bumpOperator(operatorId);
+        }
+        return removed;
+    }
+
+    private void bumpOperator(UUID operatorId) {
+        jdbc.sql("UPDATE operator_account SET authorization_version = authorization_version + 1 WHERE id = ?")
+                .param(UuidV7.toBytes(operatorId))
+                .update();
     }
 }

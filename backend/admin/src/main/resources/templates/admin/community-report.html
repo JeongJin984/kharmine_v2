@@ -2,9 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/layout :: head('신고 상세')}"></head>
 <body>
-<header th:replace="~{admin/layout :: header(true)}"></header>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
 <div class="shell">
-<nav th:replace="~{admin/layout :: nav}"></nav>
 <div class="content">
 <div th:replace="~{admin/layout :: breadcrumb('커뮤니티', '신고 상세')}"></div>
 <main th:with="r=${detail.report}, c=${detail.content}, here=${'/admin/community-reports/' + detail.report.id}">

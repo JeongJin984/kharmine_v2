@@ -2,9 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/layout :: head('사용자 상세')}"></head>
 <body>
-<header th:replace="~{admin/layout :: header(true)}"></header>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
 <div class="shell">
-<nav th:replace="~{admin/layout :: nav}"></nav>
 <div class="content">
 <div th:replace="~{admin/layout :: breadcrumb('사용자', '사용자 상세')}"></div>
 <main th:with="u=${detail.user}, here=${'/admin/users/' + detail.user.id}">
@@ -103,17 +102,6 @@
                 <p class="note">재인증이 필요합니다. 처음 비밀번호를 정할 때와 비밀번호를 잊었을 때 씁니다. 본인이 맞는지 먼저 확인하세요.
                     링크는 한 번만 나오고 24시간 동안 한 번 쓸 수 있습니다.</p>
                 <button type="submit">비밀번호 설정 링크 발급</button>
-            </form>
-        </section>
-
-        <section class="panel" th:if="${mfaEnrolled and permissions.contains('iam:manage')}">
-            <h2>2단계 인증 초기화</h2>
-            <form method="post" th:action="@{/admin/users/{id}/mfa-reset(id=${u.id})}"
-                  data-confirm="이 운영자의 2단계 인증을 초기화할까요? 기존 세션이 모두 끊깁니다.">
-                <input th:replace="~{admin/layout :: token}">
-                <label th:replace="~{admin/layout :: reason('mfa-reset-reason')}"></label>
-                <p class="note">재인증이 필요합니다. 휴대폰과 복구 코드를 모두 잃은 운영자에게만 쓰고, 본인이 맞는지 먼저 확인하세요.</p>
-                <button type="submit" class="danger">초기화</button>
             </form>
         </section>
 

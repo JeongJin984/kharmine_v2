@@ -83,6 +83,9 @@ class WorkerAdminOperationsIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    com.kharmine.common.application.operator.OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     AssetAccountService accounts;
 
     @Autowired
@@ -114,8 +117,9 @@ class WorkerAdminOperationsIT {
         jdbc.sql("DELETE FROM price_current").update();
         jdbc.sql("DELETE FROM fx_current").update();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        operator = provisioning.ensureActiveUser("op-" + suffix + "@example.com", "op" + suffix,
-                "operator test passphrase", true).userId();
+        // 운영 작업의 작업자는 운영자 계정이다(ADR 0039).
+        operator = operatorProvisioning.ensureActiveOperator("op-" + suffix + "@example.com", "op" + suffix,
+                "operator test passphrase").operatorId();
     }
 
     // --- 준비 도구 ---
@@ -137,7 +141,7 @@ class WorkerAdminOperationsIT {
         syncInstruments();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         UUID user = provisioning.ensureActiveUser("h-" + suffix + "@example.com", "h" + suffix,
-                "holder test passphrase", false).userId();
+                "holder test passphrase").userId();
         UUID account = accounts.create(user, "운영 테스트", null, null, false).id();
         for (String symbol : List.of("KHX", "KHY", "KHZ")) {
             ledger.record(user, new TransactionInput(account, new LedgerLine(EntryType.OPENING_POSITION,

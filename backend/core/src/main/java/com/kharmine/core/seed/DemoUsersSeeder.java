@@ -44,8 +44,8 @@ class DemoUsersSeeder implements DevSeeder {
             log.warn("DEV_SEED_USER_PASSWORD is not set. Demo users were not created.");
             return;
         }
-        boolean createdA = provisioning.ensureActiveUser(USER_A_EMAIL, "데모A", password, false).created();
-        boolean createdB = provisioning.ensureActiveUser(USER_B_EMAIL, "데모B", password, false).created();
+        boolean createdA = provisioning.ensureActiveUser(USER_A_EMAIL, "데모A", password).created();
+        boolean createdB = provisioning.ensureActiveUser(USER_B_EMAIL, "데모B", password).created();
         log.info("Demo users ready. createdA={} createdB={}", createdA, createdB);
     }
 }

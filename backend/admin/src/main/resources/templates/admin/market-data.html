@@ -2,9 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/layout :: head('시세 현황')}"></head>
 <body>
-<header th:replace="~{admin/layout :: header(true)}"></header>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
 <div class="shell">
-<nav th:replace="~{admin/layout :: nav}"></nav>
 <div class="content">
 <div th:replace="~{admin/layout :: breadcrumb('시세', '시세 현황')}"></div>
 <main th:with="s=${status}">

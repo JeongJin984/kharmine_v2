@@ -17,7 +17,7 @@ if [ ! -t 0 ]; then
 fi
 
 read -r -p "관리자 이메일: " BOOTSTRAP_ADMIN_EMAIL
-read -r -p "닉네임(2~20자): " BOOTSTRAP_ADMIN_NICKNAME
+read -r -p "이름(1~60자): " BOOTSTRAP_ADMIN_NICKNAME
 read -r -s -p "비밀번호(12~128자): " BOOTSTRAP_ADMIN_PASSWORD
 echo
 read -r -s -p "비밀번호 확인: " password_again
@@ -34,9 +34,9 @@ if docker compose --profile dev run --rm --no-deps \
     -e SPRING_PROFILES_ACTIVE=bootstrap-admin \
     -e BOOTSTRAP_ADMIN_EMAIL -e BOOTSTRAP_ADMIN_NICKNAME -e BOOTSTRAP_ADMIN_PASSWORD \
     api >/dev/null 2>&1; then
-    echo "관리자 계정이 준비됐습니다. http://localhost:$(grep -E '^WEB_HOST_PORT=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r')/admin/login 에서 로그인하세요."
+    echo "관리자(운영자) 계정이 준비됐습니다. 관리자 페이지 전용 계정입니다. http://localhost:$(grep -E '^WEB_HOST_PORT=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r')/admin/login 에서 로그인하세요."
 else
-    echo "만들지 못했습니다. 이메일 형식, 닉네임(2~20자, 이미 쓰는 닉네임 불가), 비밀번호 길이(12~128자)를 확인하고," >&2
+    echo "만들지 못했습니다. 이메일 형식, 이름(1~60자), 비밀번호 길이(12~128자)를 확인하고," >&2
     echo "스택이 떠 있는지(./scripts/dev/run.sh status) 확인해 주세요." >&2
     exit 1
 fi

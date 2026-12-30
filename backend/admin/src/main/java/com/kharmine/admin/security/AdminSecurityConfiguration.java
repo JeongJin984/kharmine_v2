@@ -1,12 +1,11 @@
 package com.kharmine.admin.security;
 
 import com.kharmine.admin.web.AdminPaths;
-import com.kharmine.common.application.identity.AccountService;
-import com.kharmine.common.application.identity.SessionService;
+import com.kharmine.common.application.operator.OperatorService;
 import com.kharmine.common.application.ops.Telemetry;
 import com.kharmine.common.domain.iam.Permissions;
-import com.kharmine.common.security.AccountStateFilter;
-import com.kharmine.common.security.SessionLogin;
+import com.kharmine.common.security.OperatorStateFilter;
+import com.kharmine.common.security.OperatorSessionLogin;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
@@ -31,7 +30,7 @@ import org.springframework.security.web.csrf.CsrfException;
 /**
  * Admin 화면의 접근 규칙 (admin WEB 1·2장). 모든 경로는 {@code admin:access} + 화면별 권한이 필요하고,
  * 규칙에 없는 경로는 거부한다. 권한은 매 요청 DB에서 다시 읽으므로 빼면 다음 요청부터 막힌다.
- * ADMIN 와일드카드나 무조건 허용 분기는 없다.
+ * ADMIN 와일드카드나 무조건 허용 분기는 없다. 로그인 주체는 운영자 계정뿐이다(회원 세션은 통하지 않는다, ADR 0039).
  *
  * <p>화면이 아직 없는 경로(M5)도 규칙은 미리 둔다. 권한이 있으면 404, 없으면 403이다.
  */
@@ -45,16 +44,15 @@ public class AdminSecurityConfiguration {
     }
 
     @Bean
-    SessionLogin sessionLogin(SessionService sessions, SecurityContextRepository contexts) {
-        return new SessionLogin(sessions, contexts);
+    OperatorSessionLogin sessionLogin(OperatorService operators, SecurityContextRepository contexts) {
+        return new OperatorSessionLogin(operators, contexts);
     }
 
     @Bean
     SecurityFilterChain adminSecurityFilterChain(
             HttpSecurity http,
             SecurityContextRepository contexts,
-            AccountService accounts,
-            SessionService sessions,
+            OperatorService operators,
             AdminMfaPolicy mfa,
             Clock clock)
             throws Exception {
@@ -63,7 +61,8 @@ public class AdminSecurityConfiguration {
                         // 403 화면으로의 내부 forward와 오류 dispatch는 다시 검사하지 않는다.
                         .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                        .requestMatchers("/admin/login", "/admin/assets/**").permitAll()
+                        // 운영자 비밀번호 설정 화면은 일회용 링크로 들어온다(ADR 0039).
+                        .requestMatchers("/admin/login", "/admin/password", "/admin/assets/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/admin/logout").authenticated()
 
                         // 2단계 인증 전에 열 수 있는 화면은 이 셋뿐이다. 나머지는 admin(...)이 인증 여부까지 본다.
@@ -71,7 +70,7 @@ public class AdminSecurityConfiguration {
                         .access((authentication, context) -> new AuthorizationDecision(
                                 isGranted(authentication.get(), Permissions.ADMIN_ACCESS)))
 
-                        .requestMatchers("/admin/groups/**", "/admin/roles/**")
+                        .requestMatchers("/admin/groups/**", "/admin/roles/**", "/admin/operators/**")
                         .access(admin(mfa, Permissions.IAM_MANAGE))
 
                         // 계정 만들기와 비밀번호 설정 링크 (ADR 0036). 목록·상세 규칙보다 앞에 둔다.
@@ -80,8 +79,6 @@ public class AdminSecurityConfiguration {
                         .access(admin(mfa, Permissions.IAM_MANAGE))
                         .requestMatchers(HttpMethod.POST, "/admin/users/*/suspend", "/admin/users/*/unsuspend")
                         .access(admin(mfa, Permissions.USER_SUSPEND))
-                        .requestMatchers(HttpMethod.POST, "/admin/users/*/mfa-reset")
-                        .access(admin(mfa, Permissions.IAM_MANAGE))
                         .requestMatchers(HttpMethod.POST, "/admin/users/*/community-restriction/**")
                         .access(admin(mfa, Permissions.COMMUNITY_MODERATE))
                         .requestMatchers(HttpMethod.GET, "/admin/users/**").access(admin(mfa, Permissions.USER_READ))
@@ -111,7 +108,7 @@ public class AdminSecurityConfiguration {
                         .access(admin(mfa, Permissions.ADMIN_ACCESS))
                         .anyRequest().denyAll())
                 .addFilterBefore(
-                        new AccountStateFilter(accounts, sessions, clock), AnonymousAuthenticationFilter.class)
+                        new OperatorStateFilter(operators, clock), AnonymousAuthenticationFilter.class)
                 .csrf(Customizer.withDefaults())
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

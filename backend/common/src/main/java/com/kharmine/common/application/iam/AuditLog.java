@@ -35,7 +35,7 @@ public class AuditLog {
             Map<String, Object> before,
             Map<String, Object> after) {
         store.append(new AuditEntry(
-                ids.next(), clock.instant(), actorUserId, action, targetType, targetId,
+                ids.next(), clock.instant(), actorUserId, null, action, targetType, targetId,
                 Outcome.SUCCESS, reason, requestId, before, after));
     }
 
@@ -43,7 +43,31 @@ public class AuditLog {
     public void denied(
             UUID actorUserId, String action, String targetType, String targetId, String reason, String requestId) {
         store.append(new AuditEntry(
-                ids.next(), clock.instant(), actorUserId, action, targetType, targetId,
+                ids.next(), clock.instant(), actorUserId, null, action, targetType, targetId,
+                Outcome.DENIED, reason, requestId, null, null));
+    }
+
+    /** 운영자가 한 변경 (ADR 0039). 작업자를 운영자 계정으로 남긴다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void operatorSuccess(
+            UUID operatorId,
+            String action,
+            String targetType,
+            String targetId,
+            String reason,
+            String requestId,
+            Map<String, Object> before,
+            Map<String, Object> after) {
+        store.append(new AuditEntry(
+                ids.next(), clock.instant(), null, operatorId, action, targetType, targetId,
+                Outcome.SUCCESS, reason, requestId, before, after));
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void operatorDenied(
+            UUID operatorId, String action, String targetType, String targetId, String reason, String requestId) {
+        store.append(new AuditEntry(
+                ids.next(), clock.instant(), null, operatorId, action, targetType, targetId,
                 Outcome.DENIED, reason, requestId, null, null));
     }
 }

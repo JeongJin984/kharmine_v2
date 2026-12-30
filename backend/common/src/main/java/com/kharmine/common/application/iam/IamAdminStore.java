@@ -18,6 +18,7 @@ public interface IamAdminStore {
             int groupCount) {
     }
 
+    /** 회원 그룹이면 회원(닉네임·마스킹한 이메일), 그 밖의 그룹이면 운영자(이름·이메일). */
     record Member(UUID userId, String nickname, String maskedEmail, String accountStatus) {
     }
 
@@ -36,6 +37,7 @@ public interface IamAdminStore {
     /** 멤버가 {@code limit}명을 넘으면 앞의 {@code limit}명만. */
     List<Member> members(UUID groupId, int limit);
 
+    /** 그 그룹에 속한 운영자. */
     Set<UUID> memberIds(UUID groupId);
 
     List<Role> roles();
@@ -48,9 +50,7 @@ public interface IamAdminStore {
 
     List<Permission> permissions();
 
-    Optional<UUID> userIdByEmailNormalized(String emailNormalized);
-
-    Optional<UUID> userIdByNicknameNormalized(String nicknameNormalized);
+    Optional<UUID> operatorIdByEmailNormalized(String emailNormalized);
 
     /** 코드가 겹치면 false. */
     boolean insertGroup(UUID id, String code, String name, String description, Instant now);

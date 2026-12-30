@@ -6,6 +6,7 @@ import com.kharmine.admin.support.AdminBrowser;
 import com.kharmine.admin.support.TestAccounts;
 import com.kharmine.admin.support.TestAccounts.Account;
 import com.kharmine.common.application.identity.AccountProvisioningService;
+import com.kharmine.common.application.operator.OperatorProvisioningService;
 import com.kharmine.common.application.identity.LoginRateLimiter;
 import com.kharmine.common.application.ledger.AssetAccountService;
 import com.kharmine.common.application.ledger.LedgerService;
@@ -55,6 +56,9 @@ class AdminMarketDataIT {
     AccountProvisioningService provisioning;
 
     @Autowired
+    OperatorProvisioningService operatorProvisioning;
+
+    @Autowired
     LoginRateLimiter loginRateLimiter;
 
     @Autowired
@@ -71,7 +75,7 @@ class AdminMarketDataIT {
     @BeforeEach
     void setUp() {
         loginRateLimiter.reset();
-        accounts = new TestAccounts(provisioning, jdbc, port);
+        accounts = new TestAccounts(provisioning, operatorProvisioning, jdbc, port);
     }
 
     /** 제공자 코드가 없는 새 종목을 만들고 한 사용자가 아주 큰 수량으로 보유하게 한다. */

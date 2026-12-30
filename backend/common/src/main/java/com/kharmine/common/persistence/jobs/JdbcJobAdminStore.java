@@ -31,8 +31,9 @@ class JdbcJobAdminStore implements JobAdminStore {
 
     /** 대상별 마지막 시도의 건수를 더한다(재시작한 대상은 마지막 실행 결과가 기준). */
     private static final String REQUEST_COLUMNS = """
-            SELECT r.id, r.job_type, r.status, r.trigger_source, r.execution_mode, r.actor_type, r.actor_user_id,
-                   p.nickname AS actor_nickname, r.reason, r.dry_run, r.created_at, r.updated_at, r.source_request_id,
+            SELECT r.id, r.job_type, r.status, r.trigger_source, r.execution_mode, r.actor_type,
+                   COALESCE(r.actor_operator_id, r.actor_user_id) AS actor_user_id,
+                   COALESCE(op.name, p.nickname) AS actor_nickname, r.reason, r.dry_run, r.created_at, r.updated_at, r.source_request_id,
                    (SELECT COUNT(*) FROM job_task t WHERE t.job_request_id = r.id) AS task_count,
                    (SELECT COUNT(*) FROM job_task t WHERE t.job_request_id = r.id AND t.status IN
                        ('SUCCEEDED', 'PARTIAL_FAILED', 'FAILED', 'STOPPED', 'CANCELLED',
@@ -53,6 +54,7 @@ class JdbcJobAdminStore implements JobAdminStore {
                        WHERE x.task_id = t.id) WHERE t.job_request_id = r.id), 0) AS skipped_count
             FROM job_request r
             LEFT JOIN public_profile p ON p.user_id = r.actor_user_id
+            LEFT JOIN operator_account op ON op.id = r.actor_operator_id
             """;
 
     private final JdbcClient jdbc;
@@ -142,8 +144,10 @@ class JdbcJobAdminStore implements JobAdminStore {
                         JobStatus.valueOf(rs.getString("status")), attempts.getOrDefault(uuid(rs, "id"), List.of())))
                 .list();
         List<OperationRow> operations = jdbc.sql("""
-                        SELECT o.operation, p.nickname, o.reason, o.created_at FROM job_operation o
+                        SELECT o.operation, COALESCE(op.name, p.nickname) AS nickname, o.reason, o.created_at
+                        FROM job_operation o
                         LEFT JOIN public_profile p ON p.user_id = o.actor_user_id
+                        LEFT JOIN operator_account op ON op.id = o.actor_operator_id
                         WHERE o.job_request_id = ? ORDER BY o.created_at, o.id
                         """)
                 .param(bytes(requestId))
@@ -238,7 +242,7 @@ class JdbcJobAdminStore implements JobAdminStore {
     @Override
     public void insertOperation(UUID id, UUID requestId, String operation, UUID actorUserId, String reason, Instant now) {
         jdbc.sql("""
-                        INSERT INTO job_operation (id, job_request_id, operation, actor_user_id, reason, created_at)
+                        INSERT INTO job_operation (id, job_request_id, operation, actor_operator_id, reason, created_at)
                         VALUES (?, ?, ?, ?, ?, ?)
                         """)
                 .params(bytes(id), bytes(requestId), operation, bytes(actorUserId), reason, utc(now))

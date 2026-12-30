@@ -171,8 +171,8 @@ kharmine/
 
 - **비밀번호:** Argon2id(64 MiB, 반복 3, 병렬 1). 한 번에 64 MiB를 쓰므로 프로세스당 동시 계산은 2개로 묶고, 5초 안에 차례가 오지 않으면 429 `RATE_LIMITED`. 계산은 DB 트랜잭션 밖에서 한다.
 - **계정 생성·비밀번호 설정 링크(ADR 0036):** 공개 가입 엔드포인트와 메일 발송 코드는 없다. 관리자 앱이 계정을 만들 때 `PENDING_VERIFICATION` 상태로 넣고, 비밀번호 해시에는 아무도 모르는 무작위 값의 해시를 넣는다. 링크는 `<APP_PUBLIC_ORIGIN>/password-reset#token=…`이고 토큰은 URL 조각(#) 뒤에 둬 접근 로그·프록시 로그에 남지 않게 한다. 토큰은 해시만 저장하고 24시간·일회용이며, 새로 발급하면 그 사용자의 안 쓴 토큰을 모두 못 쓰게 한다. 링크를 보여 주는 관리자 화면은 리다이렉트하지 않고 POST 응답에서 바로 그린다(flash에 넣으면 세션 테이블에 평문으로 남는다). `POST /password-resets`가 비밀번호를 바꾸고, 새 계정이면 `ACTIVE`로 바꾸고, 그 사용자의 세션과 AI 연결 키를 지운다.
-- **최초 관리자:** 가입이 없으므로 일회성 명령으로 만든다. 로컬은 `.env`의 `BOOTSTRAP_ADMIN_*`(seed) 또는 `./scripts/dev/bootstrap-dev-user.sh`, 배포된 스택은 `./scripts/ops/deploy.sh bootstrap-admin`(이메일·닉네임을 묻고 일회용 비밀번호 설정 링크를 출력한다). `iam:manage`를 가진 사용자가 한 명도 없을 때만 동작한다.
-- **세션 쿠키:** `HttpOnly`, 운영 `Secure`, `SameSite=Lax`, `Path=/`. 로그인 시 세션 ID 회전. 세션은 Spring Session JDBC.
+- **최초 관리자:** 일회성 명령으로 **운영자 계정**을 만든다(회원 계정과 테이블이 다르다, ADR 0039). 로컬은 `.env`의 `BOOTSTRAP_ADMIN_*`(seed) 또는 `./scripts/dev/bootstrap-dev-user.sh`, 배포된 스택은 `./scripts/ops/deploy.sh bootstrap-admin`(이메일·이름을 묻고 일회용 비밀번호 설정 링크 `<APP_PUBLIC_ORIGIN>/admin/password#token=…`를 출력한다). `iam:manage`를 가진 활성 운영자가 한 명도 없을 때만 동작한다.
+- **세션 쿠키:** `HttpOnly`, 운영 `Secure`, `SameSite=Lax`, `Path=/`. 로그인 시 세션 ID 회전. 세션은 Spring Session JDBC. 서비스(api) 쿠키는 `KHARMINE_SESSION`, 관리자 페이지(admin) 쿠키는 `KHARMINE_ADMIN_SESSION`(`Path=/admin`)으로 따로이고, 세션에 담는 주체 종류도 달라 서로 통하지 않는다(ADR 0039).
 - **브라우저 저장:** `localStorage`에 토큰 저장 금지. 금융·세션·개인화 커뮤니티 응답 `Cache-Control: no-store`.
 - **CSRF 유지**(SPA라고 끄지 않음). `GET /api/v1/csrf-token`으로 토큰·헤더명 발급, 로그인·로그아웃 후 재요청.
 - **AI 연결 키:** mcp 앱만 받는다. `Authorization: Bearer`로만 받고 SHA-256 해시로 찾는다. 매 요청 계정 상태와 권한을 다시 읽는다. 브라우저가 자동으로 붙이는 자격 증명이 없어 이 앱만 CSRF 토큰을 쓰지 않고, `Origin`이 있으면 우리 출처만 받는다. 세션 쿠키는 읽지 않는다(nginx가 지운다).

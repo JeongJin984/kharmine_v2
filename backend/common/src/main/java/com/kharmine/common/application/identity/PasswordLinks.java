@@ -12,10 +12,20 @@ public final class PasswordLinks {
     private PasswordLinks() {
     }
 
+    /** 회원의 비밀번호 설정 화면(React). */
     public static String of(String publicOrigin, String token) {
+        return origin(publicOrigin) + "/password-reset#token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+    }
+
+    /** 운영자의 비밀번호 설정 화면(관리자 페이지, ADR 0039). */
+    public static String ofOperator(String publicOrigin, String token) {
+        return origin(publicOrigin) + "/admin/password#token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+    }
+
+    private static String origin(String publicOrigin) {
         String origin = publicOrigin.endsWith("/")
                 ? publicOrigin.substring(0, publicOrigin.length() - 1)
                 : publicOrigin;
-        return origin + "/password-reset#token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+        return origin;
     }
 }

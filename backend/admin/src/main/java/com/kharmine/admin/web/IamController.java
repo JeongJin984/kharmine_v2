@@ -7,7 +7,7 @@ import com.kharmine.common.application.iam.IamManagementService;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.iam.Permissions;
-import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.security.AuthenticatedOperator;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -53,7 +53,7 @@ class IamController {
 
     @PostMapping("/admin/groups")
     String createGroup(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @RequestParam(required = false) String code,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String description,
@@ -62,7 +62,7 @@ class IamController {
             HttpServletRequest request,
             RedirectAttributes flash) {
         return forms.submit(user, request, token, Submission.reauthenticated("/admin/groups/new", "그룹을 만들었습니다."),
-                flash, () -> "/admin/groups/" + iam.createGroup(user.userId(), code, name, description, reason,
+                flash, () -> "/admin/groups/" + iam.createGroup(user.operatorId(), code, name, description, reason,
                         AdminForms.requestId(request)));
     }
 
@@ -75,7 +75,7 @@ class IamController {
 
     @PostMapping("/admin/groups/{groupId}")
     String updateGroup(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String groupId,
             @RequestParam(required = false) String version,
             @RequestParam(required = false) String name,
@@ -87,7 +87,7 @@ class IamController {
         UUID id = AdminIds.parse(groupId);
         String page = "/admin/groups/" + id;
         return forms.submit(user, request, token, Submission.reauthenticated(page, "그룹 정보를 바꿨습니다."), flash, () -> {
-            iam.updateGroup(user.userId(), id, AdminForms.version(version), name, description, reason,
+            iam.updateGroup(user.operatorId(), id, AdminForms.version(version), name, description, reason,
                     AdminForms.requestId(request));
             return page;
         });
@@ -95,7 +95,7 @@ class IamController {
 
     @PostMapping("/admin/groups/{groupId}/roles")
     String replaceGroupRoles(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String groupId,
             @RequestParam(required = false) String version,
             @RequestParam(name = "roleId", required = false) List<String> roleIds,
@@ -106,7 +106,7 @@ class IamController {
         UUID id = AdminIds.parse(groupId);
         String page = "/admin/groups/" + id;
         return forms.submit(user, request, token, Submission.reauthenticated(page, "그룹 역할을 바꿨습니다."), flash, () -> {
-            iam.replaceGroupRoles(user.userId(), id, AdminForms.version(version), uuids(roleIds), reason,
+            iam.replaceGroupRoles(user.operatorId(), id, AdminForms.version(version), uuids(roleIds), reason,
                     AdminForms.requestId(request));
             return page;
         });
@@ -114,7 +114,7 @@ class IamController {
 
     @PostMapping("/admin/groups/{groupId}/members")
     String replaceGroupMembers(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String groupId,
             @RequestParam(required = false) String version,
             @RequestParam(name = "keep", required = false) List<String> keep,
@@ -130,7 +130,7 @@ class IamController {
             if (lines.size() > 100) {
                 throw new DomainException(ErrorCode.INVALID_REQUEST, "한 번에 100명까지 더할 수 있습니다.");
             }
-            iam.replaceGroupMembers(user.userId(), id, AdminForms.version(version), uuids(keep), lines, reason,
+            iam.replaceGroupMembers(user.operatorId(), id, AdminForms.version(version), uuids(keep), lines, reason,
                     AdminForms.requestId(request));
             return page;
         });
@@ -138,7 +138,7 @@ class IamController {
 
     @PostMapping("/admin/groups/{groupId}/delete")
     String deleteGroup(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String groupId,
             @RequestParam(required = false) String version,
             @RequestParam(required = false) String reason,
@@ -148,7 +148,7 @@ class IamController {
         UUID id = AdminIds.parse(groupId);
         return forms.submit(user, request, token, Submission.reauthenticated("/admin/groups/" + id, "그룹을 지웠습니다."),
                 flash, () -> {
-                    iam.deleteGroup(user.userId(), id, AdminForms.version(version), reason,
+                    iam.deleteGroup(user.operatorId(), id, AdminForms.version(version), reason,
                             AdminForms.requestId(request));
                     return "/admin/groups";
                 });
@@ -169,7 +169,7 @@ class IamController {
 
     @PostMapping("/admin/roles")
     String createRole(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @RequestParam(required = false) String code,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String reason,
@@ -177,7 +177,7 @@ class IamController {
             HttpServletRequest request,
             RedirectAttributes flash) {
         return forms.submit(user, request, token, Submission.reauthenticated("/admin/roles/new", "역할을 만들었습니다."),
-                flash, () -> "/admin/roles/" + iam.createRole(user.userId(), code, name, reason,
+                flash, () -> "/admin/roles/" + iam.createRole(user.operatorId(), code, name, reason,
                         AdminForms.requestId(request)));
     }
 
@@ -193,7 +193,7 @@ class IamController {
 
     @PostMapping("/admin/roles/{roleId}")
     String updateRole(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String roleId,
             @RequestParam(required = false) String version,
             @RequestParam(required = false) String name,
@@ -204,14 +204,14 @@ class IamController {
         UUID id = AdminIds.parse(roleId);
         String page = "/admin/roles/" + id;
         return forms.submit(user, request, token, Submission.reauthenticated(page, "역할 이름을 바꿨습니다."), flash, () -> {
-            iam.updateRole(user.userId(), id, AdminForms.version(version), name, reason, AdminForms.requestId(request));
+            iam.updateRole(user.operatorId(), id, AdminForms.version(version), name, reason, AdminForms.requestId(request));
             return page;
         });
     }
 
     @PostMapping("/admin/roles/{roleId}/permissions")
     String replaceRolePermissions(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String roleId,
             @RequestParam(required = false) String version,
             @RequestParam(name = "permission", required = false) List<String> permissions,
@@ -222,7 +222,7 @@ class IamController {
         UUID id = AdminIds.parse(roleId);
         String page = "/admin/roles/" + id;
         return forms.submit(user, request, token, Submission.reauthenticated(page, "역할 권한을 바꿨습니다."), flash, () -> {
-            iam.replaceRolePermissions(user.userId(), id, AdminForms.version(version),
+            iam.replaceRolePermissions(user.operatorId(), id, AdminForms.version(version),
                     permissions == null ? Set.of() : new HashSet<>(permissions), reason, AdminForms.requestId(request));
             return page;
         });
@@ -230,7 +230,7 @@ class IamController {
 
     @PostMapping("/admin/roles/{roleId}/delete")
     String deleteRole(
-            @AuthenticationPrincipal AuthenticatedUser user,
+            @AuthenticationPrincipal AuthenticatedOperator user,
             @PathVariable String roleId,
             @RequestParam(required = false) String version,
             @RequestParam(required = false) String reason,
@@ -240,7 +240,7 @@ class IamController {
         UUID id = AdminIds.parse(roleId);
         return forms.submit(user, request, token, Submission.reauthenticated("/admin/roles/" + id, "역할을 지웠습니다."),
                 flash, () -> {
-                    iam.deleteRole(user.userId(), id, AdminForms.version(version), reason, AdminForms.requestId(request));
+                    iam.deleteRole(user.operatorId(), id, AdminForms.version(version), reason, AdminForms.requestId(request));
                     return "/admin/roles";
                 });
     }

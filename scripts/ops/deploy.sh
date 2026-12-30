@@ -246,10 +246,11 @@ case "$command" in
         echo "멈췄습니다. 데이터 볼륨은 남아 있습니다."
         ;;
     bootstrap-admin)
-        # 가입 화면이 없으므로 첫 계정은 여기서 만든다 (ADR 0036). 비밀번호는 받지 않는다.
+        # 첫 운영자 계정은 여기서 만든다 (ADR 0036·0039). 관리자 페이지 전용 계정이고 서비스 회원 계정과 별개다.
+        # 비밀번호는 받지 않는다.
         # 배포된 스택이 떠 있어야 한다(DB). 권한을 관리할 수 있는 활성 관리자가 이미 있으면 거부된다.
         read -r -p "관리자 이메일: " FIRST_OPERATOR_EMAIL
-        read -r -p "닉네임(2~20자): " FIRST_OPERATOR_NICKNAME
+        read -r -p "이름(1~60자): " FIRST_OPERATOR_NICKNAME
         export FIRST_OPERATOR_EMAIL FIRST_OPERATOR_NICKNAME
         # -e NAME 형태로 넘겨 값이 명령줄에 나타나지 않게 한다. 출력은 화면에 그대로 흘리지 않고 링크 줄만 고른다.
         output="$("${release[@]}" run --rm --no-deps -T \
@@ -263,13 +264,13 @@ case "$command" in
                 | grep -E 'Startup blocked by the readiness guard: |DomainException: |IllegalStateException: ' \
                 | grep -vE '^\s+at ' | sed -E 's/^.*Exception: //; s/^.*(Startup blocked)/\1/' | awk '!seen[$0]++' | head -n 3 \
                 | sed 's/^/  원인: /' >&2 || true
-            echo "  스택이 떠 있는지(status), 이메일 형식과 닉네임(2~20자, 이미 쓰는 닉네임 불가)을 확인하세요." >&2
-            echo "  관리자가 이미 있으면 계정은 어드민 화면에서 만듭니다." >&2
+            echo "  스택이 떠 있는지(status), 이메일 형식과 이름(1~60자)을 확인하세요." >&2
+            echo "  관리자가 이미 있으면 운영자 계정은 어드민 화면(권한 › 운영자)에서 만듭니다." >&2
             exit 1
         fi
         unset output
         echo
-        echo "관리자 계정을 만들었습니다. 아래 링크에서 비밀번호를 정한 뒤 $(env_value APP_PUBLIC_ORIGIN '')/admin/login 에서 로그인하세요."
+        echo "관리자(운영자) 계정을 만들었습니다. 이 계정은 관리자 페이지 전용입니다. 아래 링크에서 비밀번호를 정한 뒤 $(env_value APP_PUBLIC_ORIGIN '')/admin/login 에서 로그인하세요."
         echo "링크는 24시간 동안 한 번만 쓸 수 있고, 지금만 보입니다. 잃어버렸으면 같은 이메일로 이 명령을 다시 실행하세요."
         echo
         echo "  $link"

@@ -5,23 +5,40 @@ admin SPEC A9의 절차. 화면 경로는 Admin(`/admin/**`) 기준이고, 모�
 
 ## 1. 최초 관리자
 
-- **로컬:** `.env`의 `BOOTSTRAP_ADMIN_EMAIL`·`BOOTSTRAP_ADMIN_NICKNAME`·`BOOTSTRAP_ADMIN_PASSWORD`를 채우고 `./scripts/dev/run.sh up`(seed 단계가 만든다), 또는 `./scripts/dev/bootstrap-dev-user.sh`(대화형). README "관리자 계정" 참고.
-- **배포된 서버(스테이징·운영):** 가입이 없으므로 일회성 명령으로 만든다(ADR 0036). 스택이 떠 있는 상태에서 실행한다.
+운영자 계정은 서비스 회원 계정과 따로다(ADR 0039). 여기서 만드는 것은 관리자 페이지에만 로그인하는 운영자 계정이다. 서비스에 로그인할 회원 계정은 아래 "계정 만들기"로 따로 만든다.
+
+- **로컬:** `.env`의 `BOOTSTRAP_ADMIN_EMAIL`·`BOOTSTRAP_ADMIN_NICKNAME`(운영자 이름으로 쓴다)·`BOOTSTRAP_ADMIN_PASSWORD`를 채우고 `./scripts/dev/run.sh up`(seed 단계가 만든다), 또는 `./scripts/dev/bootstrap-dev-user.sh`(대화형). README "관리자 계정" 참고.
+- **배포된 서버(스테이징·운영):** 가입이 없으므로 일회성 명령으로 만든다(ADR 0036·0039). 스택이 떠 있는 상태에서 실행한다.
 
   ```bash
   ./scripts/ops/deploy.sh bootstrap-admin --env-file .env.deploy
   ```
 
-  1. 이메일과 닉네임을 묻는다. 비밀번호는 묻지 않는다.
-  2. 계정을 만들어 `GROUP_MEMBERS`와 `GROUP_OPERATORS`에 넣고, **일회용 비밀번호 설정 링크**를 터미널에 한 번 출력한다(24시간, 한 번만 쓸 수 있다).
-  3. 그 링크를 브라우저에서 열어 비밀번호를 정한 뒤 `/admin/login`으로 들어간다. 운영(`ADMIN_MFA_REQUIRED=true`)이면 바로 2단계 인증을 등록한다.
+  1. 이메일과 이름(1~60자)을 묻는다. 비밀번호는 묻지 않는다.
+  2. 운영자 계정을 만들어 `GROUP_OPERATORS`에 넣고, **일회용 비밀번호 설정 링크**(`<주소>/admin/password#token=…`)를 터미널에 한 번 출력한다(24시간, 한 번만 쓸 수 있다).
+  3. 그 링크를 브라우저에서 열어(스크립트가 켜져 있어야 한다) 비밀번호를 정한 뒤 `/admin/login`으로 들어간다. 운영(`ADMIN_MFA_REQUIRED=true`)이면 바로 2단계 인증을 등록한다.
   4. 링크가 터미널 기록에 남으니, 쓴 뒤 화면을 지운다. 쓴 링크는 다시 쓸 수 없다.
 
-  - `iam:manage`를 가진 **활성** 사용자가 한 명도 없을 때만 동작한다. 이미 있으면 거부하고, 그때는 기존 관리자가 `/admin/users/new`에서 계정을 만들고 그룹에 넣는다.
+  - `iam:manage`를 가진 **활성 운영자**가 한 명도 없을 때만 동작한다. 이미 있으면 거부하고, 그때는 기존 관리자가 `/admin/operators/new`에서 운영자 계정을 만들고 그룹에 넣는다.
   - 링크는 24시간 안에 써야 한다. 쓰기 전에 만료됐거나 잃어버렸으면 **같은 이메일로 명령을 다시 실행한다.** 계정은 그대로 두고 링크만 새로 나오며 앞의 링크는 못 쓰게 된다(아직 비밀번호를 정한 관리자가 없으므로 다시 실행할 수 있다).
   - 실행 사실을 작업 기록에 남긴다. 감사 로그에는 `IAM_BOOTSTRAP_OPERATOR`가 남는다(행위자 없음, 시스템).
 
-### 계정 만들기와 비밀번호 설정 링크 (ADR 0036)
+### ADR 0039 이전 버전에서 올린 환경
+
+- 올리면 운영 그룹에 있던 회원 계정은 회원으로만 남고(V0097), 2단계 인증 등록도 지워진다(V0095). **관리자 페이지에 로그인할 수 있는 계정이 없는 상태가 된다.**
+- 올린 직후 위의 최초 관리자 명령(로컬은 `run.sh up`의 seed 또는 `bootstrap-dev-user.sh`)으로 운영자 계정을 만든다. 예전과 같은 이메일을 써도 된다(회원 계정과 별개다).
+- 나머지 운영자는 `/admin/operators/new`에서 만들고 `/admin/groups`에서 그룹에 넣는다. 2단계 인증이 필수인 환경이면 각자 다시 등록한다.
+- 예전 감사 로그·작업 이력의 작업자는 그때의 회원 계정 닉네임으로 계속 보인다.
+
+### 운영자 계정 만들기 (ADR 0039)
+
+1. `/admin/operators` → **운영자 계정 만들기** → 이메일·이름·사유(`iam:manage`, 재인증). 다음 화면에 일회용 비밀번호 설정 링크가 **한 번만** 나온다. 그 운영자에게 직접 전달한다.
+2. 만든 직후에는 권한이 없다. `/admin/groups` → 넣을 그룹 → **멤버**의 "더할 운영자"에 이메일을 적어 저장한다. 본인에게 없는 권한이 든 그룹에는 넣을 수 없다.
+3. 운영자가 링크(`/admin/password`)에서 비밀번호를 정하면 로그인할 수 있다.
+4. **운영자가 비밀번호를 잊었을 때:** `/admin/operators/{id}` → **비밀번호 설정 링크 발급**. 새 비밀번호를 정하면 그 운영자의 세션이 모두 끊긴다. 관리자가 한 명뿐인데 그 사람이 잊었으면 3장의 비상 절차를 쓴다.
+5. **운영자 정지·해제:** `/admin/operators/{id}`. 정지하면 세션이 끊긴다. 본인과 마지막 관리자는 정지할 수 없다.
+
+### 회원 계정 만들기와 비밀번호 설정 링크 (ADR 0036)
 
 서비스는 메일을 보내지 않는다. 사용자의 계정과 비밀번호 설정 링크는 모두 관리자가 만든다(`iam:manage`, 재인증, 사유 필수).
 
@@ -30,41 +47,41 @@ admin SPEC A9의 절차. 화면 경로는 Admin(`/admin/**`) 기준이고, 모�
 3. **링크를 못 받았거나 만료됐거나 비밀번호를 잊었을 때:** `/admin/users/{id}` → **비밀번호 설정 링크 발급**. 새 링크가 한 번 나오고 앞서 발급한 링크는 못 쓰게 된다. 사용자가 새 비밀번호를 정하면 그 사용자의 세션이 모두 끊기고 AI 연결 키가 지워진다.
 4. 정지·탈퇴 계정에는 발급되지 않는다. 정지를 먼저 풀어야 한다.
 5. 링크는 유효한 동안 가진 사람이 비밀번호를 정할 수 있는 값이다. 공개 채널에 올리지 말고, 본인에게만 전달한다. 잘못 보냈으면 바로 새로 발급해 앞의 링크를 죽인다.
-6. 관리자 권한이 필요한 사람은 계정을 만든 뒤 `/admin/groups`에서 운영 그룹에 넣는다.
+6. 회원 계정에는 관리자 권한을 줄 수 없다. 관리자 페이지를 쓸 사람은 운영자 계정을 따로 만든다(위 "운영자 계정 만들기").
 
 
 ## 2. 관리자 권한 오부여 회수
 
-1. `/admin/groups` → 그 사용자가 든 그룹(보통 `GROUP_OPERATORS` 또는 사용자 정의 운영 그룹) → **멤버**에서 체크를 풀고 사유를 적어 저장(재인증).
-2. 다음 요청부터 바로 막힌다(`authorization_version`). 세션을 끊어야 하면 `/admin/users/{id}`의 세션 표에서 **종료**.
+1. `/admin/groups` → 그 운영자가 든 그룹(보통 `GROUP_OPERATORS` 또는 사용자 정의 운영 그룹) → **멤버**에서 체크를 풀고 사유를 적어 저장(재인증).
+2. 다음 요청부터 바로 막힌다(권한은 매 요청 다시 읽는다). 세션까지 끊어야 하면 `/admin/operators/{id}`에서 **정지**한다(운영자 세션은 `/admin/sessions`에 나오지 않는다).
 3. 역할 자체가 잘못됐으면 `/admin/roles/{id}`에서 권한 체크박스를 고친다. 기본 역할은 바꿀 수 없다.
 4. 마지막 관리자를 빼는 변경은 `LAST_IAM_ADMIN_REQUIRED`로 거부된다. 다른 관리자를 먼저 넣는다.
 
 ### 관리자의 2단계 인증 (ADR 0018)
 
-- **휴대폰을 잃음:** 복구 코드로 로그인한 뒤 상단 "2단계 인증"에서 다시 등록한다.
-- **복구 코드도 잃음:** 본인이 맞는지 다른 경로로 확인한 뒤, 다른 관리자가 사용자 상세에서 초기화한다.
-- **그럴 관리자가 없음:** DBA가 `DELETE FROM user_mfa WHERE user_id = …`와 그 사용자의 세션 삭제를 함께 실행하고 기록을 남긴다. 다음 로그인에서 새로 등록한다.
+- **휴대폰을 잃음:** 복구 코드로 로그인한 뒤 오른쪽 위 작업자 이름 메뉴의 "2단계 인증"에서 다시 등록한다.
+- **복구 코드도 잃음:** 본인이 맞는지 다른 경로로 확인한 뒤, 다른 관리자가 운영자 상세(`/admin/operators/{id}`)에서 초기화한다.
+- **그럴 관리자가 없음:** DBA가 `DELETE FROM operator_mfa WHERE operator_id = …`와 그 운영자의 세션 삭제(`operator_session_activity`의 `framework_session_ref`로 `SPRING_SESSION` 행과 그 기록 행)를 함께 실행하고 기록을 남긴다. 다음 로그인에서 새로 등록한다.
 - **`ADMIN_MFA_SECRET_KEY`를 잃거나 바꿈:** 인증 앱 코드가 모두 거부된다. 각자 복구 코드로 들어와 다시 등록한다. 이 키는 DB 백업과 따로 보관한다.
 
 ## 3. 마지막 관리자 복구 (앱으로 불가능할 때만)
 
-`iam:manage`를 가진 활성 사용자가 없어 Admin으로 IAM을 고칠 수 없을 때(예: DB 직접 수정 사고). 앱은 0명이 되는 변경을 막으므로 정상 운영에서는 생기지 않는다.
+`iam:manage`를 가진 활성 운영자가 없어 Admin으로 IAM을 고칠 수 없을 때(예: DB 직접 수정 사고). 앱은 0명이 되는 변경을 막으므로 정상 운영에서는 생기지 않는다. 운영자 계정이 하나도 없으면(예: ADR 0039 이전 버전에서 막 올린 환경) 이 SQL이 아니라 1장의 최초 관리자 명령을 쓴다. 아래는 운영자 계정은 있는데 정지됐거나 그룹에서 빠진 경우다.
 
 ```sql
 -- 비상 절차. 운영 DB, 마이그레이션 계정. 작업 기록 필수.
 START TRANSACTION;
 SELECT version FROM iam_guard WHERE singleton_key = 'GLOBAL' FOR UPDATE;
 -- 정지돼 있으면 먼저 활성으로(정지 사유를 확인한 뒤에만).
-UPDATE app_user SET account_status = 'ACTIVE' WHERE email_normalized = :email AND account_status = 'SUSPENDED';
-INSERT IGNORE INTO user_group_member (group_id, user_id, created_at)
-SELECT g.id, u.id, UTC_TIMESTAMP(6) FROM user_group g, app_user u
-WHERE g.code = 'GROUP_OPERATORS' AND u.email_normalized = :email;
-UPDATE app_user SET authorization_version = authorization_version + 1 WHERE email_normalized = :email;
+UPDATE operator_account SET account_status = 'ACTIVE' WHERE email_normalized = :email AND account_status = 'SUSPENDED';
+INSERT IGNORE INTO operator_group_member (group_id, operator_id, created_at)
+SELECT g.id, o.id, UTC_TIMESTAMP(6) FROM user_group g, operator_account o
+WHERE g.code = 'GROUP_OPERATORS' AND o.email_normalized = :email;
+UPDATE operator_account SET authorization_version = authorization_version + 1 WHERE email_normalized = :email;
 INSERT INTO audit_log (id, occurred_at, actor_type, action, target_type, target_id, outcome, reason)
-SELECT UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), 'SYSTEM', 'IAM_EMERGENCY_RECOVERY', 'USER', BIN_TO_UUID(id), 'SUCCESS',
+SELECT UUID_TO_BIN(UUID()), UTC_TIMESTAMP(6), 'SYSTEM', 'IAM_EMERGENCY_RECOVERY', 'OPERATOR', BIN_TO_UUID(id), 'SUCCESS',
        '마지막 관리자 비상 복구(작업 기록 번호 기재)'
-FROM app_user WHERE email_normalized = :email;
+FROM operator_account WHERE email_normalized = :email;
 COMMIT;
 ```
 

@@ -2,9 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/layout :: head('그룹 상세')}"></head>
 <body>
-<header th:replace="~{admin/layout :: header(true)}"></header>
+<header th:replace="~{admin/layout :: header(true, true)}"></header>
 <div class="shell">
-<nav th:replace="~{admin/layout :: nav}"></nav>
 <div class="content">
 <div th:replace="~{admin/layout :: breadcrumb('권한', '그룹 상세')}"></div>
 <main th:with="g=${detail.group}, locked=${detail.group.code == membersGroup}">
@@ -54,17 +53,18 @@
 
     <section class="panel">
         <h2>멤버</h2>
-        <p class="note" th:if="${locked}">가입하면 자동으로 들어오고 뺄 수 없습니다. 목록은 표시하지 않습니다.</p>
+        <p class="note" th:if="${locked}">서비스 회원 계정은 만들 때 자동으로 들어오고 뺄 수 없습니다. 목록은 표시하지 않습니다. 운영자는 이 그룹에 넣을 수 없습니다.</p>
+        <p class="note" th:unless="${locked}">이 그룹의 멤버는 운영자 계정입니다. 서비스 회원 계정은 넣을 수 없습니다.</p>
         <form th:unless="${locked}" method="post" th:action="@{/admin/groups/{id}/members(id=${g.id})}">
             <input th:replace="~{admin/layout :: token}">
             <input type="hidden" name="version" th:value="${g.version}">
             <table>
-                <thead><tr><th>남기기</th><th>닉네임</th><th>이메일(가림)</th><th>상태</th></tr></thead>
+                <thead><tr><th>남기기</th><th>이름</th><th>이메일</th><th>상태</th></tr></thead>
                 <tbody>
                 <tr th:each="m : ${detail.members}">
                     <td><input type="checkbox" name="keep" th:value="${m.userId}" checked
                                th:attr="aria-label=${m.nickname + ' 남기기'}"></td>
-                    <td th:text="${m.nickname}">닉네임</td>
+                    <td><a th:href="@{/admin/operators/{id}(id=${m.userId})}" th:text="${m.nickname}">이름</a></td>
                     <td th:text="${m.maskedEmail}">ga***@example.com</td>
                     <td><span class="status" th:classappend="${'st-' + m.accountStatus}" th:text="${m.accountStatus}">ACTIVE</span></td>
                 </tr>
@@ -72,8 +72,8 @@
                 </tbody>
             </table>
             <p class="note" th:if="${detail.membersTruncated}">멤버가 많아 일부만 보입니다. 이 그룹은 여기서 일괄 교체하지 마세요.</p>
-            <label for="additions">더할 사용자 (한 줄에 하나: 이메일 전체 또는 닉네임)
-                <textarea id="additions" name="additions" rows="3" placeholder="op_park&#10;someone@example.com"></textarea></label>
+            <label for="additions">더할 운영자 (한 줄에 하나: 운영자 이메일 전체)
+                <textarea id="additions" name="additions" rows="3" placeholder="operator@example.com"></textarea></label>
             <p class="note">체크를 푼 멤버는 빠집니다. 작업자에게 없는 권한을 가진 그룹에는 사람을 넣을 수 없습니다.</p>
             <label th:replace="~{admin/layout :: reason('members-reason')}"></label>
             <button type="submit" th:disabled="${detail.membersTruncated}">멤버 저장</button>

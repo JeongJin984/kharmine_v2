@@ -21,11 +21,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 계정을 만드는 유일한 경로 (AUTH-01, ADR 0036). 가입 화면은 없다. 운영자가 어드민에서 만들고, 사용자는
+ * 회원 계정을 만드는 유일한 경로 (AUTH-01, ADR 0036). 운영자 계정은 표가 다르다(ADR 0039). 가입 화면은 없다. 운영자가 어드민에서 만들고, 사용자는
  * 일회용 링크로 자기 비밀번호를 정한다. 운영자는 비밀번호를 알 수 없다. HTTP로 직접 노출하지 않는다
  * (권한·사유·감사는 {@code IamAdminService}가 맡는다).
  *
- * <p>비밀번호를 받아 바로 활성 계정을 만드는 {@link #ensureActiveUser}는 로컬 데모 데이터와 로컬 관리자에만 쓴다.
+ * <p>비밀번호를 받아 바로 활성 계정을 만드는 {@link #ensureActiveUser}는 로컬 데모 데이터에만 쓴다.
  */
 @Service
 public class AccountProvisioningService {
@@ -88,31 +88,11 @@ public class AccountProvisioningService {
     }
 
     /**
-     * 최초 관리자 (admin SPEC A9). 권한을 관리할 수 있는 활성 관리자가 한 명도 없을 때만 동작한다.
-     * 같은 이메일로 다시 실행하면 링크만 새로 낸다(첫 링크를 잃어버렸을 때).
-     */
-    @Transactional
-    public Invited inviteFirstOperator(String rawEmail, String rawNickname) {
-        iam.lockGuard();
-        if (iam.countActiveIamManagers() > 0) {
-            throw new DomainException(
-                    ErrorCode.FORBIDDEN, "이미 관리자가 있습니다. 계정은 어드민 화면에서 만들어 주세요.");
-        }
-        EmailAddress email = EmailAddress.parse(rawEmail);
-        Optional<UserAccount> existing = users.findByEmailNormalized(email.normalized());
-        UserAccount user = existing.isPresent()
-                ? existing.get()
-                : insertWithoutPassword(email, Nickname.parse(rawNickname));
-        addToOperators(user.id());
-        return new Invited(user.id(), issuePasswordLink(user.id()), existing.isEmpty());
-    }
-
-    /**
      * 로컬 전용. 같은 이메일이 이미 있으면 그대로 두고(비밀번호·닉네임을 바꾸지 않는다) 그 계정을 돌려준다.
-     * {@code operator}면 관리자 그룹에도 넣는다.
+     * 운영자는 여기서 만들지 않는다({@code OperatorProvisioningService}, ADR 0039).
      */
     @Transactional
-    public Provisioned ensureActiveUser(String rawEmail, String rawNickname, String password, boolean operator) {
+    public Provisioned ensureActiveUser(String rawEmail, String rawNickname, String password) {
         iam.lockGuard();
         EmailAddress email = EmailAddress.parse(rawEmail);
         Optional<UserAccount> existing = users.findByEmailNormalized(email.normalized());
@@ -126,9 +106,6 @@ public class AccountProvisioningService {
                     clock.instant());
         } else {
             user = existing.get();
-        }
-        if (operator) {
-            addToOperators(user.id());
         }
         return new Provisioned(user.id(), created);
     }
@@ -149,14 +126,5 @@ public class AccountProvisioningService {
         tokens.insert(ids.next(), userId, TokenPurpose.PASSWORD_RESET, OneTimeTokens.hash(token),
                 now.plus(TokenPurpose.PASSWORD_RESET.lifetime()), now);
         return token;
-    }
-
-    private void addToOperators(UUID userId) {
-        var operators = iam.findGroupByCode(Permissions.GROUP_OPERATORS).orElseThrow();
-        if (iam.addMember(operators.id(), userId, clock.instant())) {
-            users.bumpAuthorizationVersion(userId);
-            audit.success(null, "IAM_BOOTSTRAP_OPERATOR", "USER", userId.toString(),
-                    "최초 관리자 지정(초기화 절차)", null, null, Map.of("group", operators.code()));
-        }
     }
 }

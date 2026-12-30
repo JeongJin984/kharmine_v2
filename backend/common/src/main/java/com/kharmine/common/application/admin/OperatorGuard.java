@@ -1,7 +1,7 @@
 package com.kharmine.common.application.admin;
 
 import com.kharmine.common.application.iam.IamStore;
-import com.kharmine.common.application.identity.UserAccountStore;
+import com.kharmine.common.application.operator.OperatorAccountStore;
 import com.kharmine.common.domain.error.DomainException;
 import com.kharmine.common.domain.error.ErrorCode;
 import com.kharmine.common.domain.identity.AccountStatus;
@@ -19,17 +19,17 @@ public class OperatorGuard {
     public static final int REASON_MAX_LENGTH = 1000;
 
     private final IamStore iam;
-    private final UserAccountStore users;
+    private final OperatorAccountStore operators;
 
-    public OperatorGuard(IamStore iam, UserAccountStore users) {
+    public OperatorGuard(IamStore iam, OperatorAccountStore operators) {
         this.iam = iam;
-        this.users = users;
+        this.operators = operators;
     }
 
-    /** 활성 계정이고 그 권한이 있어야 한다. 작업자의 전체 권한을 돌려준다. */
+    /** 활성 운영자 계정이고 그 권한이 있어야 한다(회원 계정은 통하지 않는다, ADR 0039). 작업자의 전체 권한을 돌려준다. */
     public Set<String> require(UUID actorId, String permission) {
-        boolean active = users.findById(actorId).filter(user -> user.status() == AccountStatus.ACTIVE).isPresent();
-        Set<String> permissions = active ? iam.permissionsOf(actorId) : Set.of();
+        boolean active = operators.findById(actorId).filter(o -> o.status() == AccountStatus.ACTIVE).isPresent();
+        Set<String> permissions = active ? iam.permissionsOfOperator(actorId) : Set.of();
         if (!permissions.contains(permission)) {
             throw new DomainException(ErrorCode.FORBIDDEN, "이 기능을 사용할 권한이 없습니다.");
         }

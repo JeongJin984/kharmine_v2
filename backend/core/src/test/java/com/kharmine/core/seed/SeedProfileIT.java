@@ -157,18 +157,24 @@ class SeedProfileIT {
             try (ConfigurableApplicationContext context = seedApp("local").run(args("APP_ENV=local", "BOOTSTRAP_ADMIN_EMAIL=" + email, "BOOTSTRAP_ADMIN_NICKNAME=" + nickname, "BOOTSTRAP_ADMIN_PASSWORD=" + password))) {
                 var jdbc = context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
                 var hasher = context.getBean(com.kharmine.common.application.identity.PasswordHasher.class);
+                // 만드는 것은 운영자 계정이다. 서비스 회원 계정은 생기지 않는다(ADR 0039).
                 assertThat(jdbc.sql("""
-                                        SELECT GROUP_CONCAT(g.code ORDER BY g.code) FROM app_user u
-                                        JOIN user_group_member m ON m.user_id = u.id
+                                        SELECT GROUP_CONCAT(g.code ORDER BY g.code) FROM operator_account o
+                                        JOIN operator_group_member m ON m.operator_id = o.id
                                         JOIN user_group g ON g.id = m.group_id
-                                        WHERE u.email_normalized = ? AND u.account_status = 'ACTIVE'
+                                        WHERE o.email_normalized = ? AND o.account_status = 'ACTIVE'
                                         """)
                                 .param(email)
                                 .query(String.class)
                                 .single())
-                        .isEqualTo("GROUP_MEMBERS,GROUP_OPERATORS");
+                        .isEqualTo("GROUP_OPERATORS");
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM app_user WHERE email_normalized = ?")
+                                .param(email)
+                                .query(Integer.class)
+                                .single())
+                        .isZero();
                 // 이미 있는 계정의 비밀번호는 .env 값을 바꿔도 덮어쓰지 않는다.
-                String hash = jdbc.sql("SELECT password_hash FROM app_user WHERE email_normalized = ?")
+                String hash = jdbc.sql("SELECT password_hash FROM operator_account WHERE email_normalized = ?")
                         .param(email)
                         .query(String.class)
                         .single();

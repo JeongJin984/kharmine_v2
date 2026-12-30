@@ -7,7 +7,7 @@
 name: kharmine-deploy
 
 x-backend-env: &backend-env
-  APP_ENV: ${APP_ENV:?set APP_ENV in the deploy env file (local, test or prod)}
+  APP_ENV: ${APP_ENV:?set APP_ENV in the deploy env file (local, test, stage or prod)}
   APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?}
   DB_URL: ${DB_URL:?}
   DB_USERNAME: ${DB_USERNAME:?}
@@ -21,9 +21,6 @@ x-backend-env: &backend-env
   MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:?MOCK or LS_SEC}
   BATCH_SCHEDULER_ENABLED: ${BATCH_SCHEDULER_ENABLED:-true}
   ADMIN_MFA_REQUIRED: ${ADMIN_MFA_REQUIRED:-true}
-  # 스테이징 전용(ADR 0037): 운영이 아닌 환경의 공개 주소에서 실제 시세를 쓰려면, 이 서버의 계정이 모두 운영자와
-  # 내부 확인자뿐일 때만 true로 둔다. 운영(APP_ENV=prod)의 조건은 이 값으로 풀리지 않는다.
-  LIVE_MARKET_DATA_INTERNAL_ONLY: ${LIVE_MARKET_DATA_INTERNAL_ONLY:-false}
   # 출시 게이트 승인(운영 시작 조건, ARCH 6장). 승인 전에는 운영(APP_ENV=prod)으로 뜨지 않는다.
   PRODUCTION_READINESS_APPROVED: ${PRODUCTION_READINESS_APPROVED:-false}
 

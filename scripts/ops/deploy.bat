@@ -140,13 +140,16 @@ for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%ENV_FILE%") do (
 )
 
 set "ENV_OK=0"
-for %%E in (local test prod) do if "%APP_ENV_VALUE%"=="%%E" set "ENV_OK=1"
+for %%E in (local test stage prod) do if "%APP_ENV_VALUE%"=="%%E" set "ENV_OK=1"
 if "%ENV_OK%"=="0" (
-    echo APP_ENV in %ENV_FILE% must be local, test or prod. 1>&2
+    echo APP_ENV in %ENV_FILE% must be local, test, stage or prod. 1>&2
     goto fail
 )
-if "%APP_ENV_VALUE%"=="prod" if "%WITH_INFRA%"=="1" (
-    echo --with-infra is for rehearsal only and cannot be used with APP_ENV=prod. 1>&2
+set "DEPLOYED_ENV=0"
+if "%APP_ENV_VALUE%"=="prod" set "DEPLOYED_ENV=1"
+if "%APP_ENV_VALUE%"=="stage" set "DEPLOYED_ENV=1"
+if "%DEPLOYED_ENV%"=="1" if "%WITH_INFRA%"=="1" (
+    echo --with-infra is for rehearsal only ^(APP_ENV=local or test^) and cannot be used with APP_ENV=%APP_ENV_VALUE%. 1>&2
     goto fail
 )
 if "%APP_ENV_VALUE%"=="prod" if "%SKIP_VERIFY%"=="1" if "%COMMAND%"=="all" (

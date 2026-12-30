@@ -82,28 +82,47 @@ class ProductionReadinessGuardTest {
     }
 
     @Test
-    @DisplayName("AT-122 스테이징: 계정이 모두 내부용이라고 밝히면 공개 주소에서도 실제 시세가 뜬다 (ADR 0037)")
-    void liveDataOnAPublicOriginNeedsTheInternalOnlyDeclaration() {
+    @DisplayName("AT-122 스테이징(APP_ENV=stage)은 공개 주소·http·실제 시세로 뜨고, 개발 환경은 공개 주소에서 실제 시세를 못 쓴다")
+    void stagingRunsOnAPublicOriginWithLiveDataOverHttp() {
         MockEnvironment staging = new MockEnvironment()
+                .withProperty("APP_ENV", "stage")
+                .withProperty("MARKET_DATA_PROVIDER", "LS_SEC")
+                .withProperty("APP_PUBLIC_ORIGIN", "http://staging.example")
+                .withProperty("server.servlet.session.cookie.secure", "false")
+                .withProperty("ADMIN_MFA_REQUIRED", "false")
+                .withProperty("spring.datasource.username", "kharmine_app")
+                .withProperty("spring.datasource.password", "a-long-random-staging-password");
+        assertThat(ProductionReadinessGuard.problems(staging)).isEmpty();
+        // 모의 시세로도 뜬다. 출시 게이트 승인은 요구하지 않는다.
+        assertThat(ProductionReadinessGuard.problems(staging.withProperty("MARKET_DATA_PROVIDER", "MOCK"))).isEmpty();
+
+        // 같은 설정이라도 개발 환경(local)이면 공개 주소에서 실제 시세가 막힌다.
+        MockEnvironment local = new MockEnvironment()
                 .withProperty("APP_ENV", "local")
                 .withProperty("MARKET_DATA_PROVIDER", "LS_SEC")
                 .withProperty("APP_PUBLIC_ORIGIN", "http://staging.example");
-        assertThat(ProductionReadinessGuard.problems(staging))
+        assertThat(ProductionReadinessGuard.problems(local))
                 .containsExactly("LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN");
-        assertThat(ProductionReadinessGuard.problems(staging.withProperty("LIVE_MARKET_DATA_INTERNAL_ONLY", "false")))
-                .containsExactly("LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN");
-        assertThat(ProductionReadinessGuard.problems(staging.withProperty("LIVE_MARKET_DATA_INTERNAL_ONLY", "true")))
-                .isEmpty();
-        // 운영의 조건은 이 값으로 풀리지 않는다.
-        assertThat(ProductionReadinessGuard.problems(production()
-                        .withProperty("LIVE_MARKET_DATA_INTERNAL_ONLY", "true")
-                        .withProperty("PRODUCTION_READINESS_APPROVED", "false")))
-                .contains("RELEASE_GATES_NOT_APPROVED");
-        // 계좌 불러오기는 여전히 이 컴퓨터에서만 켠다.
-        assertThat(ProductionReadinessGuard.problems(staging
-                        .withProperty("LIVE_MARKET_DATA_INTERNAL_ONLY", "true")
-                        .withProperty("ACCOUNT_IMPORT_ENABLED", "true")))
-                .containsExactly("ACCOUNT_IMPORT_NOT_APPROVED");
+    }
+
+    @ParameterizedTest(name = "AT-122 스테이징 {0}={1} → {2}")
+    @CsvSource({
+        "ACCOUNT_IMPORT_ENABLED, true, ACCOUNT_IMPORT_NOT_APPROVED",
+        "spring.datasource.password, kharmine, DEFAULT_OR_WEAK_DB_PASSWORD",
+        "DEV_SEED_USER_PASSWORD, something, DEVELOPMENT_ACCOUNT_CONFIGURED",
+        "BOOTSTRAP_ADMIN_PASSWORD, something, DEVELOPMENT_ACCOUNT_CONFIGURED",
+        "LS_SEC_APP_KEY, raw-key, PLAINTEXT_KEY_CONFIGURED",
+        "ADMIN_MFA_SECRET_KEY, raw-key, PLAINTEXT_KEY_CONFIGURED",
+        "AWS_SECRET_ACCESS_KEY, static-key, PLAINTEXT_KEY_CONFIGURED",
+        "REPORT_STORAGE_ENDPOINT, http://objectstore:8333, LOCAL_REPORT_STORAGE_ENDPOINT",
+    })
+    void stagingHandlesSecretsLikeProduction(String name, String value, String problem) {
+        MockEnvironment staging = new MockEnvironment()
+                .withProperty("APP_ENV", "stage")
+                .withProperty("APP_PUBLIC_ORIGIN", "http://staging.example")
+                .withProperty("spring.datasource.username", "kharmine_app")
+                .withProperty("spring.datasource.password", "a-long-random-staging-password");
+        assertThat(ProductionReadinessGuard.problems(staging.withProperty(name, value))).containsExactly(problem);
     }
 
     @Test

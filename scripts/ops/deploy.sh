@@ -12,7 +12,7 @@
 #   --env-file FILE   배포 값 파일 (기본 .env.deploy, 예시는 docker/compose/deploy.env.example)
 #   --tag TAG         이미지 태그 (기본: git 리비전, 커밋하지 않은 변경이 있으면 -dirty)
 #   --context NAME    배포 대상 Docker 컨텍스트 (기본: 지금 컨텍스트). 검증은 항상 이 컴퓨터에서 돈다
-#   --with-infra      DB·저장소·메일함도 함께 띄운다 (infra.yaml, APP_ENV=local|test 연습 전용)
+#   --with-infra      DB·저장소·데모 데이터도 함께 띄운다 (infra.yaml, APP_ENV=local|test 연습 전용)
 #   --skip-verify     all 에서 검증을 건너뛴다 (운영에서는 쓸 수 없다)
 # 비밀값은 화면에 찍지 않는다. 키는 env 파일에 값이 아니라 파일 위치(*_FILE)로 적는다.
 set -euo pipefail
@@ -116,11 +116,11 @@ storage_credentials="$(env_value REPORT_STORAGE_CREDENTIALS_FILE '')"
 mysql_bundled="$(env_value MYSQL_BUNDLED '')"
 
 case "$app_env" in
-    local|test|prod) ;;
-    *) echo "$env_file 의 APP_ENV가 local, test, prod 중 하나여야 합니다." >&2; exit 1 ;;
+    local|test|stage|prod) ;;
+    *) echo "$env_file 의 APP_ENV가 local, test, stage, prod 중 하나여야 합니다." >&2; exit 1 ;;
 esac
-if [ "$app_env" = "prod" ] && $with_infra; then
-    echo "--with-infra 는 연습 전용입니다. APP_ENV=prod 에서는 쓸 수 없습니다." >&2
+if { [ "$app_env" = "prod" ] || [ "$app_env" = "stage" ]; } && $with_infra; then
+    echo "--with-infra 는 연습 전용입니다(APP_ENV=local|test). APP_ENV=$app_env 에서는 쓸 수 없습니다." >&2
     exit 1
 fi
 if [ "$app_env" = "prod" ] && $skip_verify && [ "$command" = "all" ]; then

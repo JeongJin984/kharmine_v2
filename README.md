@@ -292,7 +292,7 @@ cd frontend && npm run e2e      # 스택이 떠 있어야 한다
 
 검증 → 이미지 빌드 → 배포를 `scripts/ops/deploy.sh`(Windows `cmd`는 `scripts\ops\deploy.bat`, 명령·옵션 같음) 하나로 돌린다. 단계는 `docker/compose/`의 compose 파일로 나뉘어 있다(ADR 0034). 로컬 개발 스택과는 Compose 프로젝트 이름이 달라(`kharmine-deploy`) 서로 건드리지 않는다.
 
-- **스테이징:** `APP_ENV=local`로 서버에 올려 내부에서 확인하는 환경이다. 지금 쓸 수 있다. TLS 없이 http로 띄운다(jay 2026-12-30).
+- **스테이징(`APP_ENV=stage`):** 서버에 올려 내부에서 확인하는 환경이다(ADR 0037). 지금 쓸 수 있다. TLS 없이 http로 띄우고 실제 시세를 쓸 수 있다. 키는 운영처럼 파일로만 준다.
 - **운영(`APP_ENV=prod`):** 아직 뜨지 않는다. 앱의 시작 검사가 출시 게이트 승인, https 주소, 실제 시세, 관리자 2단계 인증을 모두 요구한다. 운영 DB 백업 스크립트도 아직 없다.
 
 ### 명령
@@ -313,7 +313,7 @@ cd frontend && npm run e2e      # 스택이 떠 있어야 한다
 | `--env-file FILE` | 배포 값 파일. 기본 `.env.deploy` |
 | `--tag TAG` | 이미지 태그. 기본은 git 리비전이고, 커밋하지 않은 변경이 있으면 `-dirty`가 붙는다 |
 | `--context NAME` | 배포 대상 Docker 컨텍스트. 기본은 지금 컨텍스트. 검증은 항상 이 컴퓨터에서 돈다 |
-| `--with-infra` | 연습용 S3 호환 저장소와 데모 데이터를 함께 띄운다. `APP_ENV=prod`에서는 거부된다 |
+| `--with-infra` | 연습용 S3 호환 저장소와 데모 데이터를 함께 띄운다. `APP_ENV=local`·`test`에서만 된다 |
 | `--skip-verify` | `all`에서 검증을 건너뛴다. `APP_ENV=prod`에서는 거부된다 |
 
 `status`·`logs`·`down`·`bootstrap-admin`에도 배포 때와 같은 `--env-file`(연습이면 `--with-infra`도)을 준다. 어떤 구성이 떠 있는지를 값 파일에서 읽기 때문이다.
@@ -388,7 +388,7 @@ cp docker/compose/deploy.env.example .env.deploy    # 커밋되지 않는다. �
 항목마다 설명이 파일 안에 있다. 스테이징에서 채울 곳은 이렇다.
 
 ```
-APP_ENV=local
+APP_ENV=stage
 APP_PUBLIC_ORIGIN=http://<호스트 이름>
 TLS_SITE_ADDRESS=
 WEB_BIND_ADDRESS=0.0.0.0
@@ -411,7 +411,6 @@ ADMIN_MFA_REQUIRED=false
 ADMIN_MFA_KEY_FILE=/etc/kharmine/secrets/admin_mfa_key
 
 MARKET_DATA_PROVIDER=LS_SEC
-LIVE_MARKET_DATA_INTERNAL_ONLY=true
 MARKET_DATA_APP_KEY_FILE=/etc/kharmine/secrets/market_data_app_key
 MARKET_DATA_APP_SECRET_FILE=/etc/kharmine/secrets/market_data_app_secret
 
@@ -419,9 +418,10 @@ ACCOUNT_IMPORT_ENABLED=false
 ```
 
 - **`APP_PUBLIC_ORIGIN`은 브라우저 주소창에 치는 주소와 같아야 한다.** 80번이 아닌 포트로 열면 포트까지 적는다(예: `http://<호스트 이름>:8088`). 비밀번호 설정 링크가 이 주소로 만들어진다.
-- **실제 시세(`LS_SEC`)를 localhost가 아닌 주소에서 쓰려면 `LIVE_MARKET_DATA_INTERNAL_ONLY=true`가 있어야 뜬다(ADR 0037).** 이 서버의 계정이 모두 운영자와 내부 확인자뿐이라는 선언이다. 약관 확인(GATE-02·05) 전에는 실제 시세를 외부 사용자에게 보여 주지 않는다. 모의 시세로 띄우려면 `MARKET_DATA_PROVIDER=MOCK`으로 두고 이 값과 키 파일 두 줄은 뺀다.
-- 계좌 불러오기는 localhost에서만 켤 수 있다. 스테이징에서는 `false`다.
-- DB 계정 이름과 `DB_PASSWORD`는 영문·숫자·밑줄만 쓴다. DB 계정은 **처음 뜰 때 한 번만** 이 값으로 만들어진다. 나중에 값 파일의 비밀번호만 바꾸면 접속이 안 된다.
+- **`APP_ENV=stage`는 이 서버의 계정이 모두 운영자와 내부 확인자뿐이라는 뜻이다(ADR 0037).** 그래서 localhost가 아닌 주소에서도 실제 시세(`LS_SEC`)를 쓸 수 있다. 약관 확인(GATE-02·05) 전에는 실제 시세를 외부 사용자에게 보여 주지 않으니, 외부 사람의 계정을 만들지 않는다. 모의 시세로 띄우려면 `MARKET_DATA_PROVIDER=MOCK`으로 두고 키 파일 두 줄은 뺀다.
+- 스테이징에서도 키를 값 파일에 값으로 적으면 시작이 막힌다. `*_FILE` 위치로만 준다. `DEV_SEED_USER_PASSWORD`·`BOOTSTRAP_ADMIN_*`·`REPORT_STORAGE_ENDPOINT`도 넣지 않는다(개발 환경용이다).
+- 계좌 불러오기는 개발 환경의 localhost에서만 켤 수 있다. 스테이징에서는 `false`다.
+- DB 계정 이름과 `DB_PASSWORD`는 영문·숫자·밑줄만 쓴다. `DB_PASSWORD`는 16자 이상이어야 뜬다. DB 계정은 **처음 뜰 때 한 번만** 이 값으로 만들어진다. 나중에 값 파일의 비밀번호만 바꾸면 접속이 안 된다.
 - `MYSQL_BUNDLED=true`로 띄운 뒤 `false`로 바꿔 배포하면 DB 컨테이너가 내려간다(데이터 볼륨은 남는다). DB는 그 서버의 볼륨 하나에만 있고 백업 스크립트는 아직 없다.
 
 **5. 배포**
@@ -456,10 +456,10 @@ ACCOUNT_IMPORT_ENABLED=false
 
 | 항목 | 값 |
 |---|---|
-| 환경 | `APP_ENV=prod`, `PRODUCTION_READINESS_APPROVED=true`(출시 게이트를 모두 승인한 뒤) |
+| 환경 | `APP_ENV=prod`(스테이징의 `stage` 대신), `PRODUCTION_READINESS_APPROVED=true`(출시 게이트를 모두 승인한 뒤) |
 | 주소 | `APP_PUBLIC_ORIGIN=https://<호스트 이름>`, `TLS_SITE_ADDRESS=<호스트 이름>`, `SESSION_COOKIE_SECURE=true`. `WEB_*` 값은 쓰이지 않는다 |
 | 관리자 | `ADMIN_MFA_REQUIRED=true` |
-| 시세 | `MARKET_DATA_PROVIDER=LS_SEC`. `LIVE_MARKET_DATA_INTERNAL_ONLY`는 운영 조건을 풀지 못한다 |
+| 시세 | `MARKET_DATA_PROVIDER=LS_SEC`(모의 시세로는 뜨지 않는다) |
 | 키 | 환경변수에 값으로 넣으면 시작이 막힌다. 파일 위치로만 준다 |
 
 - TLS는 Caddy 프록시가 끝낸다. 밖에서 그 서버의 **80·443**으로 들어올 수 있어야 인증서가 나오고, 인증서는 무료 발급처에서 받아 자동으로 갱신된다.
@@ -528,7 +528,7 @@ https까지 보려면 `TLS_SITE_ADDRESS=localhost`, `APP_PUBLIC_ORIGIN=https://l
 |---|---|
 | `배포 값 파일이 없습니다` | `--env-file`의 경로. 기본은 저장소 루트의 `.env.deploy` |
 | `required variable … is missing a value` | 값 파일에 그 항목이 비어 있다. `deploy.env.example`의 설명을 본다 |
-| `Startup blocked by the readiness guard: …` | 뒤에 나온 사유 코드를 본다. 스테이징: `LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN`(`LIVE_MARKET_DATA_INTERNAL_ONLY=true`가 없음), `ACCOUNT_IMPORT_NOT_APPROVED`(계좌 불러오기를 켬). 운영: `PUBLIC_ORIGIN_NOT_HTTPS`, `MOCK_MARKET_DATA`, `ADMIN_MFA_NOT_REQUIRED`, `RELEASE_GATES_NOT_APPROVED`, `PLAINTEXT_KEY_CONFIGURED`(키를 값으로 적음), `LOCAL_REPORT_STORAGE_ENDPOINT` 등 |
+| `Startup blocked by the readiness guard: …` | 뒤에 나온 사유 코드를 본다. 스테이징: `PLAINTEXT_KEY_CONFIGURED`(키를 값으로 적음), `DEVELOPMENT_ACCOUNT_CONFIGURED`(`DEV_SEED_USER_PASSWORD`·`BOOTSTRAP_ADMIN_PASSWORD`가 있음), `LOCAL_REPORT_STORAGE_ENDPOINT`, `DEFAULT_OR_WEAK_DB_PASSWORD`(16자 미만), `ACCOUNT_IMPORT_NOT_APPROVED`(계좌 불러오기를 켬). 개발 환경(`local`)을 공개 주소로 띄움: `LIVE_MARKET_DATA_NOT_APPROVED_FOR_PUBLIC_ORIGIN`(`APP_ENV=stage`로 바꾼다). 운영: `PUBLIC_ORIGIN_NOT_HTTPS`, `MOCK_MARKET_DATA`, `ADMIN_MFA_NOT_REQUIRED`, `RELEASE_GATES_NOT_APPROVED`, `PLAINTEXT_KEY_CONFIGURED`(키를 값으로 적음), `LOCAL_REPORT_STORAGE_ENDPOINT` 등 |
 | `SECRET_NOT_FOUND`·`SECRET_NOT_READABLE` | `*_FILE`의 경로가 서버에 있는지, uid 10001이 읽을 수 있는지 |
 | 로그인이 되는데 바로 풀림 | http인데 `SESSION_COOKIE_SECURE=true`다. 스테이징은 `false`로 둔다 |
 | 비밀번호 설정 링크가 엉뚱한 주소로 나옴 | `APP_PUBLIC_ORIGIN`이 실제 접속 주소(포트 포함)와 다르다. 고친 뒤 다시 `release`한다 |

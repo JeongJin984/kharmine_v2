@@ -51,7 +51,7 @@ migrate = core 이미지를 migrate 프로필로 실행 → Flyway 적용 후 �
 
 ## M6에서 더한 것 (운영 준비)
 
-- **시작 검사:** `ProductionReadinessGuard`가 `APP_ENV`를 요구하고, `prod`에서 준비되지 않은 항목이 있으면 어느 앱도 뜨지 않는다.
+- **시작 검사:** `ProductionReadinessGuard`가 `APP_ENV`(local·test·stage·prod)를 요구하고, `prod`에서 준비되지 않은 항목이 있으면 어느 앱도 뜨지 않는다. `stage`(스테이징, ADR 0037)는 비밀값 규칙이 운영과 같고 https·출시 게이트만 요구하지 않는다.
 - **탈퇴:** 요청 즉시 로그아웃하고 `ACCOUNT_DELETION` 배치가 금융 기록을 한 트랜잭션으로 지운다. 사용자 행의 뼈대만 남는다.
 - **정리:** `HOUSEKEEPING`이 매일 보유를 원장과 맞추고 오래된 작업·토큰·세션 기록을 지운다.
 - **지표:** `METRICS_PORT`에서만 Prometheus 형식으로 낸다. DB에서 읽는 지표는 worker만 낸다.

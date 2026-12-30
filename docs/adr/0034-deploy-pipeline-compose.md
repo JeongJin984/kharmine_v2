@@ -30,7 +30,7 @@
 - 같은 서버의 MySQL은 볼륨 하나에만 있다. 디스크가 망가지면 원장이 사라진다. 이 배포 구성의 DB를 주기적으로 백업하는 스크립트는 아직 없다(`scripts/dev/backup/verify-restore.sh`는 로컬 스택의 복구 검증용이다). 운영 전에 만들어야 한다.
 - 메일은 보내지 않는다(ADR 0036, jay 2026-12-30). 하루 전에 넣었던 SMTP 로그인 설정과 `deploy.mail.yaml`은 뺐다.
 - 최초 관리자는 `deploy.sh bootstrap-admin`으로 만든다(ADR 0036). 가입 화면이 없어 배포 직후에는 계정이 하나도 없다.
-- DDNS 서버는 스테이징으로 쓴다(jay 2026-12-30): `APP_ENV=local`, TLS 없이 http, 실제 시세는 `LIVE_MARKET_DATA_INTERNAL_ONLY=true`일 때만(ADR 0037). http에서는 비밀번호·세션 쿠키·비밀번호 설정 링크가 암호화 없이 오간다. `deploy.tls.yaml`은 운영용으로 남겨 둔다.
+- DDNS 서버는 스테이징으로 쓴다(jay 2026-12-30): `APP_ENV=stage`, TLS 없이 http, 실제 시세 허용(ADR 0037). http에서는 비밀번호·세션 쿠키·비밀번호 설정 링크가 암호화 없이 오간다. `deploy.tls.yaml`은 운영용으로 남겨 둔다.
 
 ## 되돌리기
 

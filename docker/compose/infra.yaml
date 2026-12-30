@@ -1,6 +1,6 @@
 # deploy.yaml 위에 겹친다: 배포 연습용 대상 환경. S3 호환 저장소와 seed를 같은 Compose 안에 띄운다.
 # 실행: ./scripts/ops/deploy.sh release --with-infra (MySQL은 deploy.mysql.yaml이 띄우고, 이 옵션이 함께 겹친다)
-# APP_ENV=local 또는 test에서만 쓴다(seed가 그 밖에서는 실패하고, 배포 스크립트도 prod면 거부한다).
+# APP_ENV=local 또는 test에서만 쓴다(seed가 그 밖에서는 실패하고, 배포 스크립트도 stage·prod면 거부한다).
 # 운영 데이터는 여기에 두지 않는다. 운영은 실제 S3를 쓴다.
 
 # 로컬 저장소 접속 키. env 파일의 무작위 값이고 운영에서는 쓰지 않는다(운영은 IAM 역할).
@@ -28,7 +28,6 @@ services:
       DB_USERNAME: ${DB_USERNAME:?}
       DB_PASSWORD: ${DB_PASSWORD:?}
       MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:?}
-      LIVE_MARKET_DATA_INTERNAL_ONLY: ${LIVE_MARKET_DATA_INTERNAL_ONLY:-false}
       REPORT_STORAGE_BUCKET: ${REPORT_STORAGE_BUCKET:?}
       REPORT_STORAGE_REGION: ${REPORT_STORAGE_REGION:?}
       REPORT_STORAGE_ENDPOINT: ${REPORT_STORAGE_ENDPOINT:?}

@@ -1,5 +1,6 @@
 // 포트폴리오·배정·계획·점검·평가 이력 API (REST_API 2.3).
 // 금액·비중·이탈은 서버가 계산한 Decimal 문자열 그대로다. 프런트에서 계산하지 않는다.
+import { randomUuid } from "./uuid";
 import { apiFetch, apiSend } from "./client";
 import type { CalculationStatus, Freshness, PortfolioKind, PriceSource } from "./ledger";
 
@@ -226,7 +227,7 @@ interface Page<T> {
 }
 
 function idempotencyKey(): string {
-  return crypto.randomUUID();
+  return randomUuid();
 }
 
 const MERGE_PATCH = "application/merge-patch+json";

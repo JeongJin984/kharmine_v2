@@ -1,4 +1,5 @@
 // 인증·내 계정 API (REST_API 2.1). 이메일·비밀번호·토큰은 항상 본문으로 보낸다.
+import { randomUuid } from "./uuid";
 import { ApiError, apiFetch, apiSend, clearCsrfToken } from "./client";
 
 export interface Me {
@@ -114,6 +115,6 @@ export function reauthenticate(password: string): Promise<void> {
 
 /** 탈퇴 접수. 성공하면 모든 세션이 끝난다. */
 export async function requestWithdrawal(): Promise<void> {
-  await apiSend("POST", "/me/withdrawal-requests", undefined, { "Idempotency-Key": crypto.randomUUID() });
+  await apiSend("POST", "/me/withdrawal-requests", undefined, { "Idempotency-Key": randomUuid() });
   clearCsrfToken();
 }

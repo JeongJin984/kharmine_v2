@@ -1,4 +1,5 @@
 // 추가 리포트·태그 API (REST_API 2.3). 목록 쿼리 이름은 화면 주소의 쿼리와 같다(필터가 URL에 남는다).
+import { randomUuid } from "./uuid";
 import { apiFetch, apiSend } from "./client";
 import type { TagSuggestion } from "../shared/TagSearch";
 import type { OutlineEntry } from "./portfolios";
@@ -146,7 +147,7 @@ export function reportListParams(search: URLSearchParams): ReportListParams {
 }
 
 function idempotencyKey(): string {
-  return crypto.randomUUID();
+  return randomUuid();
 }
 
 const MERGE_PATCH = "application/merge-patch+json";

@@ -1,5 +1,6 @@
 // 계좌·거래·자산·시세 API (REST_API 2.2). 금액·수량은 서버가 준 Decimal 문자열을 그대로 다룬다.
 // 화면에서 금액을 계산하지 않는다(초안 입력 검증 제외).
+import { randomUuid } from "./uuid";
 import { apiFetch, apiSend } from "./client";
 
 /** REAL은 증권사에서 불러온 실물, VIRTUAL은 직접 만든 가상 계좌. */
@@ -228,7 +229,7 @@ interface Page<T> {
 
 /** 같은 요청을 두 번 보내도 한 번만 만들어지도록 요청마다 새 키를 쓴다. */
 export function idempotencyKey(): string {
-  return crypto.randomUUID();
+  return randomUuid();
 }
 
 export async function listAccounts(status?: "ACTIVE" | "ARCHIVED"): Promise<Account[]> {

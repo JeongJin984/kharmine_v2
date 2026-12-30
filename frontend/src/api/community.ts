@@ -1,5 +1,6 @@
 // 커뮤니티·차단·라벨 공개 설정 API (REST_API 2.4).
 // 작성자는 공개 프로필 ID와 닉네임으로만 온다. 라벨에는 문구·기준 안내·계산 시각·데모 여부만 있고 금액·수량·비중은 없다.
+import { randomUuid } from "./uuid";
 import { apiFetch, apiSend } from "./client";
 import type { TagSuggestion } from "../shared/TagSearch";
 
@@ -74,7 +75,7 @@ interface Page<T> {
 }
 
 function idempotencyKey(): string {
-  return crypto.randomUUID();
+  return randomUuid();
 }
 
 const MERGE_PATCH = "application/merge-patch+json";

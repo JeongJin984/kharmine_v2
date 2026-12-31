@@ -73,6 +73,8 @@ export interface PortfolioItem {
   driftState: DriftState;
   /** 이 포트폴리오에 담은 단가(상장 통화). 현금이거나 모르면 null. */
   averageCost: string | null;
+  /** 지금 가격(상장 통화). 현금이거나 시세가 없으면 null. */
+  price: string | null;
   returnPct: string | null;
 }
 
@@ -98,6 +100,8 @@ export interface PortfolioDetail {
   /** 계좌 필터로 일부 구성 자산만 보여 주는 중. 비중은 전체 기준이다. */
   partialView: boolean;
   draftVersion: number;
+  /** 지금까지의 확정 손익(원화). */
+  realizedProfitKrw: string | null;
 }
 
 export interface Allocation {
@@ -367,4 +371,80 @@ export function addReview(
 
 export async function listSnapshots(portfolioId: string): Promise<Snapshot[]> {
   return (await apiFetch<Page<Snapshot>>(`/portfolios/${portfolioId}/snapshots`)).items;
+}
+
+// --- 수익률 그래프 (REST_API 2.3, SPEC 9장, ADR 0041) ---
+
+export type ReturnInterval = "DAY" | "WEEK" | "MONTH";
+export type ReturnRange = "ONE_MONTH" | "THREE_MONTHS" | "ONE_YEAR" | "ALL";
+/** 종합(전 종목, 전날까지)·국장(국내 종목만)·미장(미국 종목만). */
+export type ReturnMarket = "ALL" | "KR" | "US";
+
+/** 매수·매도는 symbol·name·quantity, 입금·출금은 currency·amount만 있다. */
+export interface ReturnEvent {
+  type: "BUY" | "SELL" | "CASH_IN" | "CASH_OUT";
+  tradeDate: string;
+  symbol: string | null;
+  name: string | null;
+  quantity: string | null;
+  currency: string | null;
+  amount: string | null;
+}
+
+/**
+ * date는 그 기간의 마지막 거래일, periodStart는 그 기간의 첫 날. 수익률은 % 단위 문자열이다.
+ * openPct·highPct·lowPct는 캔들용이고 cumulativeReturnPct(종가)와 같은 기준의 누적 값이다.
+ */
+export interface ReturnPoint {
+  date: string;
+  periodStart: string;
+  returnPct: string;
+  cumulativeReturnPct: string;
+  openPct: string;
+  highPct: string;
+  lowPct: string;
+  events: ReturnEvent[];
+  moreEventCount: number;
+}
+
+/**
+ * 매입가 기준 점. returnPct는 매입가 대비 %, returnChangePp는 그 기간의 변화(%p).
+ * profit = unrealizedProfit(평가 손익) + realizedProfit(누적 확정 손익). 통화는 PortfolioReturns.profitCurrency.
+ */
+export interface OwnedReturnPoint {
+  date: string;
+  periodStart: string;
+  returnPct: string;
+  returnChangePp: string;
+  profit: string;
+  profitChange: string;
+  unrealizedProfit: string;
+  realizedProfit: string;
+  events: ReturnEvent[];
+  moreEventCount: number;
+}
+
+export interface PortfolioReturns {
+  interval: ReturnInterval;
+  range: ReturnRange;
+  market: ReturnMarket;
+  from: string;
+  to: string;
+  /** 기준가(가격 흐름). 추가 매수의 영향을 받지 않는다. */
+  points: ReturnPoint[];
+  /** 매입가 기준 수익률·수익금. */
+  ownPoints: OwnedReturnPoint[];
+  /** 종합·국장은 KRW, 미장은 USD. */
+  profitCurrency: string;
+  excludedInstrumentCount: number;
+  priceSource: "MOCK" | "LIVE" | "MIXED" | null;
+}
+
+export function fetchPortfolioReturns(
+  portfolioId: string,
+  interval: ReturnInterval,
+  range: ReturnRange,
+  market: ReturnMarket,
+): Promise<PortfolioReturns> {
+  return apiFetch(`/portfolios/${portfolioId}/returns?interval=${interval}&range=${range}&market=${market}`);
 }

@@ -169,7 +169,7 @@
 |---|---|---|---|---|
 | POST | `/portfolios` | I | 201 | 생성. 버전 0의 빈 초안도 함께 생성, `ETag` 반환 |
 | GET | `/portfolios` | | 200 | 본인 목록. `kind`: 담긴 자산의 계좌 구분 `REAL`·`VIRTUAL`·`MIXED`, 비어 있으면 null |
-| GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `returnPct`는 그 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount` |
+| GET | `/portfolios/{portfolioId}` | | 200 | 상세·현재 평가·계획 상태. 항목의 `averageCost`는 담은 단가(상장 통화), `price`는 지금 가격(상장 통화, 현금·시세 없음·지원하지 않는 종목은 null), `returnPct`는 담은 단가 대비 수익률(%). `valuation`에 전체 `returnPct`·`profitKrw`·`returnExcludedCount`. `realizedProfitKrw`: 지금까지의 확정 손익(원화, 수익률 그래프의 수익금과 같은 식) |
 | PATCH | `/portfolios/{portfolioId}` | M | 200 | 이름·설명 변경. `{"status":"ARCHIVED"}`이면 보관(배정 전부 종료, 되돌릴 수 없음, I 필요) |
 | DELETE | `/portfolios/{portfolioId}` | M | 204 | 삭제. 본문 `{confirmName}`이 지금 이름과 다르면 400(`details.confirmName`). 딸린 기록까지 지우고 원장은 그대로다. 보관한 것도 된다 |
 | GET | `/portfolios/{portfolioId}/allocations` | | 200 | 현재·과거 배정(`?active=true`) |
@@ -187,6 +187,7 @@
 | GET | `/portfolios/{portfolioId}/reviews` | | 200 | 점검 기록 목록 |
 | GET | `/portfolios/{portfolioId}/snapshots` | | 200 | 평가 이력. 금액을 비운 스냅샷은 금액 `null` + `redactionReason`(`ACCOUNT_DELETED`·`USER_WITHDRAWN`) |
 | GET | `/portfolios/{portfolioId}/snapshots/{snapshotId}` | | 200 | 평가 상세·입력 요약 |
+| GET | `/portfolios/{portfolioId}/returns` | | 200 | 수익률 그래프(SPEC 9장). `?interval=DAY\|WEEK\|MONTH`(기본 DAY), `?range=ONE_MONTH\|THREE_MONTHS\|ONE_YEAR\|ALL`(기본 THREE_MONTHS, ALL은 5년까지), `?market=ALL\|KR\|US`(기본 ALL = 종합. KR 국내 종목만, US 미국 종목만. ALL은 두 시장이 모두 끝난 전날까지). `points[]`: `date`(그 기간의 마지막 거래일)·`periodStart`(그 기간의 첫 날)·`returnPct`·`cumulativeReturnPct`(종가)·`openPct`·`highPct`·`lowPct`(캔들용, 조회 구간 첫 날 대비 누적 %)·`events[]`(`type` BUY·SELL·CASH_IN·CASH_OUT, 매매는 `symbol`·`name`·`quantity`, 입출금은 `currency`·`amount`, 5건까지)·`moreEventCount`. `ownPoints[]`(매입가 기준, `points`와 같은 묶음·메모): `returnPct`(매입가 대비 %)·`returnChangePp`(그 기간의 변화 %p)·`profit`(평가 손익 + 확정 손익)·`profitChange`·`unrealizedProfit`·`realizedProfit`(누적 확정 손익). `points[]`는 기준가다. `profitCurrency`(ALL·KR은 KRW, US는 USD), `excludedInstrumentCount`, `priceSource`(MOCK·LIVE·MIXED, 점이 없으면 null), `from`·`to`. 제공자를 부르지 않는다 |
 
 - **본문 저장:** 계획 발행(`POST .../plans`)도 투자 논리 본문을 S3에 먼저 올리고 계획 버전을 만든다(DB 문서 6.1). S3 장애면 `503 REPORT_STORAGE_UNAVAILABLE`이고 계획 버전·재계산 요청이 생기지 않는다. `.../report` 조회는 서버가 S3에서 본문을 읽어 넣는다.
 - **리포트 응답(`.../report`):** `portfolioId, portfolioName, versionNumber, effectiveFrom, changeReason, title, summary, thesisMarkdown, outline[{level(2|3), text, anchor}], targets[{key, label, targetWeightPct, tolerancePp}], readingMinutes, previousVersionNumber, nextVersionNumber`. `outline`과 `anchor`는 서버가 Markdown 제목에서 만든다(`sec-` + 순번, 사용자 텍스트로 id를 만들지 않음). 시세·평가액·현재 비중·이탈은 넣지 않는다. 버전 목록(`GET .../plans`) 항목에도 `title, summary, readingMinutes`를 넣어 카드 표시에 쓴다.

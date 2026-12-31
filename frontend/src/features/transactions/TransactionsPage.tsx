@@ -1,13 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { type EntryType, type TransactionFilter, listAccounts } from "../../api/ledger";
 import { ENTRY_TYPE_LABEL } from "../../shared/format";
 import { TransactionList } from "./TransactionList";
 
-/** S05 거래내역: 전체 계좌의 거래와 필터. 입력은 각 계좌 화면에서 한다. */
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 서버의 to는 그날을 포함하지 않는다. 화면의 종료일은 그날까지이므로 하루 뒤로 바꿔 보낸다. */
+function dayAfter(date: string): string {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
+
+/** S05 거래내역: 전체 계좌의 거래와 필터. 입력은 각 계좌 화면에서 한다. 주소의 from·to(날짜)로 기간을 미리 정할 수 있다. */
 export function TransactionsPage() {
-  const [filter, setFilter] = useState<TransactionFilter>({});
+  const [params] = useSearchParams();
+  const initial = (name: string) => {
+    const value = params.get(name) ?? "";
+    return DATE.test(value) ? value : undefined;
+  };
+  const [filter, setFilter] = useState<TransactionFilter>({ from: initial("from"), to: initial("to") });
   const accounts = useQuery({ queryKey: ["accounts", "all"], queryFn: () => listAccounts() });
   const change = (next: TransactionFilter) => setFilter((current) => ({ ...current, ...next }));
   return (
@@ -52,7 +66,7 @@ export function TransactionsPage() {
           <input id="tx-filter-to" type="date" value={filter.to ?? ""} onChange={(event) => change({ to: event.target.value || undefined })} />
         </div>
       </div>
-      <TransactionList filter={filter} />
+      <TransactionList filter={{ ...filter, to: filter.to ? dayAfter(filter.to) : undefined }} />
     </main>
   );
 }

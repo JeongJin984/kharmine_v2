@@ -33,8 +33,8 @@ public final class PortfolioReturns {
             boolean excluded) {
     }
 
-    /** 같은 종목을 계좌 구분 없이 합친 값. 계산할 수 없으면 null이다. */
-    public record ItemReturn(BigDecimal averageCost, BigDecimal returnPct) {
+    /** 같은 종목을 계좌 구분 없이 합친 값. 계산할 수 없으면 null이다. {@code price}는 지금 가격(상장 통화)이다. */
+    public record ItemReturn(BigDecimal averageCost, BigDecimal price, BigDecimal returnPct) {
     }
 
     public record Result(
@@ -71,7 +71,7 @@ public final class PortfolioReturns {
             }
         }
         Map<TargetKey, ItemReturn> items = new HashMap<>();
-        costs.forEach((key, cost) -> items.put(key, new ItemReturn(cost, percent(cost, prices.get(key)))));
+        costs.forEach((key, cost) -> items.put(key, new ItemReturn(cost, prices.get(key), percent(cost, prices.get(key)))));
         boolean known = !priceMissing && costKrw.signum() > 0;
         return new Result(
                 known ? DecimalPolicy.toAmountScale(valueKrw.subtract(costKrw)) : null,

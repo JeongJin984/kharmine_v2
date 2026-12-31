@@ -1,6 +1,7 @@
 package com.kharmine.common.integrations.marketdata.ls;
 
 import com.kharmine.common.application.marketdata.PriceFetcher.Sleeper;
+import com.kharmine.common.domain.marketdata.DailyClose;
 import com.kharmine.common.domain.marketdata.FxResult;
 import com.kharmine.common.domain.marketdata.InstrumentMasterPage;
 import com.kharmine.common.domain.marketdata.InstrumentRef;
@@ -58,6 +59,7 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
     private static final UsMarket NYSE = new UsMarket("XNYS", "81", List.of("1", "3"));
     private static final Map<String, UsMarket> US_MARKETS = Map.of(NASDAQ.mic(), NASDAQ, NYSE.mic(), NYSE);
     private static final int MASTER_PAGE_SIZE = 500;
+    private static final int DAILY_ROWS = 500;
     private static final Currency KRW = Currency.getInstance("KRW");
     private static final Currency USD = Currency.getInstance("USD");
     /**
@@ -264,6 +266,60 @@ public class LsSecMarketDataAdapter implements MarketDataAdapter {
             nextCursor = (segment + 1) + "\n\n";
         }
         return new InstrumentMasterPage(items, nextCursor);
+    }
+
+    /**
+     * 일별 종가: 국내 t8410, 미국 g3204. 한 번에 500일까지 온다(이어 받지 않는다). 수정주가를 쓰지 않는다:
+     * 원장의 수량이 그날 기준이기 때문이다.
+     */
+    @Override
+    public List<DailyClose> getDailyCloses(InstrumentRef ref, LocalDate from, LocalDate to) {
+        String start = from.format(DateTimeFormatter.BASIC_ISO_DATE);
+        String end = to.format(DateTimeFormatter.BASIC_ISO_DATE);
+        JsonNode rows;
+        Currency currency;
+        if (KRX.equals(ref.mic())) {
+            rows = client.call(Tr.DOMESTIC_DAILY, Map.of(
+                            "shcode", ref.providerInstrumentId(), "gubun", "2", "qrycnt", DAILY_ROWS, "sdate", start,
+                            "edate", end, "cts_date", "", "comp_yn", "N", "sujung", "N"), null)
+                    .body().path("t8410OutBlock1");
+            currency = KRW;
+        } else if (US_MARKETS.containsKey(ref.mic()) && overseasEnabled) {
+            rows = client.call(Tr.OVERSEAS_DAILY, Map.ofEntries(
+                            Map.entry("sujung", "N"), Map.entry("delaygb", "R"),
+                            Map.entry("keysymbol", ref.providerInstrumentId()),
+                            Map.entry("exchcd", US_MARKETS.get(ref.mic()).exchangeCode()),
+                            Map.entry("symbol", ref.symbol()), Map.entry("gubun", "2"),
+                            Map.entry("qrycnt", DAILY_ROWS), Map.entry("comp_yn", "N"), Map.entry("sdate", start),
+                            Map.entry("edate", end), Map.entry("cts_date", ""), Map.entry("cts_info", "")), null)
+                    .body().path("g3204OutBlock1");
+            currency = USD;
+        } else {
+            return List.of();
+        }
+        List<DailyClose> closes = new ArrayList<>();
+        for (JsonNode row : rows) {
+            BigDecimal close = decimal(row.path("close"));
+            LocalDate date;
+            try {
+                date = LocalDate.parse(text(row, "date"), DateTimeFormatter.BASIC_ISO_DATE);
+            } catch (DateTimeParseException e) {
+                continue;
+            }
+            // 0원이나 구간 밖의 줄은 종가로 쓰지 않는다.
+            if (close != null && close.signum() > 0 && !date.isBefore(from) && !date.isAfter(to)) {
+                closes.add(new DailyClose(
+                        date, positive(row.path("open")), positive(row.path("high")), positive(row.path("low")), close,
+                        currency));
+            }
+        }
+        return closes;
+    }
+
+    /** 0이나 숫자가 아닌 값은 없는 것으로 본다. */
+    private static BigDecimal positive(JsonNode node) {
+        BigDecimal value = decimal(node);
+        return value != null && value.signum() > 0 ? value : null;
     }
 
     private static String isin(String value) {

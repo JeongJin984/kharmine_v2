@@ -109,7 +109,7 @@ public class AssetQueryService {
                                 row.holding().averageCost(), row.price() == null ? null : row.price().value(),
                                 java.math.BigDecimal.ONE, false))
                         .toList())
-                .items().values().stream().findFirst().orElse(new ItemReturn(null, null));
+                .items().values().stream().findFirst().orElse(new ItemReturn(null, null, null));
     }
 
     /** 종목별 합산. 합친 수량·평가액은 펼친 계좌별 항목의 합과 같다. */

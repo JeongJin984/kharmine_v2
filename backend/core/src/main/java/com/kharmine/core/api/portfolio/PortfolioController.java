@@ -23,6 +23,7 @@ import com.kharmine.common.domain.portfolio.PlanTargets.Target;
 import com.kharmine.common.domain.portfolio.PortfolioReturns;
 import com.kharmine.common.domain.portfolio.TargetKey;
 import com.kharmine.common.security.AuthenticatedUser;
+import com.kharmine.common.application.portfolio.PortfolioReturnsService;
 import com.kharmine.core.api.ApiResponse;
 import com.kharmine.core.api.ApiResponses;
 import com.kharmine.core.api.ApiSupport;
@@ -89,12 +90,15 @@ class PortfolioController {
     private final PortfolioDeletionService deletions;
     private final PlanService plans;
     private final PortfolioHistoryService history;
+    private final PortfolioReturnsService returns_;
     private final Idempotency idempotency;
     private final JsonMapper json;
 
     PortfolioController(
             PortfolioService portfolios, PortfolioDeletionService deletions, PlanService plans,
-            PortfolioHistoryService history, Idempotency idempotency, JsonMapper json) {
+            PortfolioHistoryService history, PortfolioReturnsService returns_, Idempotency idempotency,
+            JsonMapper json) {
+        this.returns_ = returns_;
         this.portfolios = portfolios;
         this.deletions = deletions;
         this.plans = plans;
@@ -159,7 +163,8 @@ class PortfolioController {
                 .cacheControl(CacheControl.noStore().cachePrivate())
                 .body(ApiResponses.of(
                         new PortfolioDetailResponse(
-                                PortfolioResponse.of(view), items, holdings, partial, draft.draft().version()),
+                                PortfolioResponse.of(view), items, holdings, partial, draft.draft().version(),
+                                ApiSupport.decimal(returns_.realizedProfitKrw(user.userId(), portfolioId))),
                         request));
     }
 

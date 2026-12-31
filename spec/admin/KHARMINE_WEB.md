@@ -123,7 +123,7 @@
 | GET | `/admin/schedules/{scheduleId}` | batch:read | 상세·변경 이력(`batch:configure`가 있으면 수정 폼) |
 | POST | `/admin/schedules/{scheduleId}` | batch:configure, R, V, 사유 | 사용 여부·시각·기본값 변경 |
 
-**수동 실행 폼 항목:** 작업 유형(PRICE_SYNC / INSTRUMENT_SYNC / PORTFOLIO_RECALCULATE / BADGE_REBUILD), 대상(시세: 전체 또는 종목 1~500개 / 재계산: 포트폴리오 ID / 라벨: 사용자 ID), 재계산 대상 스냅샷 또는 현재 평가, 검증 전용(dry-run) 체크박스, 사유.
+**수동 실행 폼 항목:** 작업 유형(PRICE_SYNC / INSTRUMENT_SYNC / DAILY_CLOSE_SYNC(일별 종가, 대상 지정 없음, M9) / PORTFOLIO_RECALCULATE / BADGE_REBUILD), 대상(시세: 전체 또는 종목 1~500개 / 재계산: 포트폴리오 ID / 라벨: 사용자 ID), 재계산 대상 스냅샷 또는 현재 평가, 검증 전용(dry-run) 체크박스, 사유.
 - 작업 유형에 맞는 항목만 받는다. 대상이 없으면 `NO_ELIGIBLE_TARGETS`, 형식이 틀리면 입력 오류로 폼을 다시 보여 준다.
 - 현재 상태에서 불가능한 재시작·중지·취소는 `INVALID_JOB_STATE`.
 - dry-run 제출 버튼은 실제 반영 버튼과 색·문구를 다르게 한다.

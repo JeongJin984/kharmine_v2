@@ -222,7 +222,7 @@ describe("포트폴리오 상세 (S07)", () => {
         const [x, y, cash] = FIXTURE_ITEMS;
         return ok({
           portfolio: portfolio({ valuation: valuation({ profitKrw: "-305000.4", returnPct: "-24.497992", returnExcludedCount: 1 }) }),
-          items: [{ ...x, averageCost: "41666.6666666667", returnPct: "20.000000" }, y, cash],
+          items: [{ ...x, averageCost: "41666.6666666667", price: "50000.0000000000", returnPct: "20.000000" }, y, cash],
           holdings: [], partialView: false, draftVersion: 1,
         });
       }
@@ -232,8 +232,11 @@ describe("포트폴리오 상세 (S07)", () => {
     const table = await screen.findByRole("table", { name: "구성 항목" });
     const x = within(table).getByRole("row", { name: /가상종목 X/ });
     expect(within(x).getByText("41,666.67 KRW")).toBeInTheDocument();
+    // 현재가는 담은 단가 옆에 상장 통화로 보여 준다.
+    expect(within(x).getByText("50,000 KRW")).toBeInTheDocument();
     expect(within(x).getByText("+20%")).toHaveClass("up");
-    expect(within(within(table).getByRole("row", { name: /가상종목 Y/ })).getAllByText("–")).toHaveLength(2);
+    // 단가·현재가·수익률을 모르는 종목은 셋 다 비운다.
+    expect(within(within(table).getByRole("row", { name: /가상종목 Y/ })).getAllByText("–")).toHaveLength(3);
     const summary = screen.getByRole("region", { name: "평가 요약" });
     expect(within(summary).getByText("-24.5%")).toHaveClass("dn");
     expect(summary).toHaveTextContent("(-305,000원)");

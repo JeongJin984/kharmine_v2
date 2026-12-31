@@ -386,6 +386,44 @@ class LsSecMarketDataAdapterTest {
     }
 
     @Test
+    @DisplayName("일별 종가: 국내 t8410·미국 g3204를 수정주가 없이 묻고, 0원·구간 밖·날짜가 아닌 줄은 버린다 (ADR 0041)")
+    void readsDailyCloses() {
+        answer("t8410", ok("""
+                {"rsp_cd":"00000","t8410OutBlock1":[
+                 {"date":"20261228","open":69900,"high":70300,"low":69800,"close":70100},{"date":"20261229","close":"70500","open":0},
+                 {"date":"20261230","close":0},{"date":"20251230","close":1},{"date":"","close":5}]}"""));
+        answer("g3204", ok("""
+                {"rsp_cd":"00000","g3204OutBlock1":[{"date":"20261229","close":61.25}]}"""));
+        LsSecMarketDataAdapter adapter = adapter(true);
+        java.time.LocalDate from = java.time.LocalDate.parse("2026-12-01");
+        java.time.LocalDate to = java.time.LocalDate.parse("2026-12-30");
+
+        assertThat(adapter.getDailyCloses(new InstrumentRef(UUID.randomUUID(), "005930", "XKRX", "005930"), from, to))
+                .containsExactly(
+                        new com.kharmine.common.domain.marketdata.DailyClose(
+                                java.time.LocalDate.parse("2026-12-28"), new BigDecimal("69900"), new BigDecimal("70300"),
+                                new BigDecimal("69800"), new BigDecimal("70100"), KRW),
+                        // 0으로 온 시가는 없는 값이다.
+                        com.kharmine.common.domain.marketdata.DailyClose.closeOnly(
+                                java.time.LocalDate.parse("2026-12-29"), new BigDecimal("70500"), KRW));
+        assertThat(calls("t8410").getFirst().body())
+                .contains("\"shcode\":\"005930\"", "\"gubun\":\"2\"", "\"sujung\":\"N\"",
+                        "\"sdate\":\"20261201\"", "\"edate\":\"20261230\"");
+
+        assertThat(adapter.getDailyCloses(new InstrumentRef(UUID.randomUUID(), "81KO", "XNYS", "KO"), from, to))
+                .extracting(com.kharmine.common.domain.marketdata.DailyClose::close)
+                .containsExactly(new BigDecimal("61.25"));
+        assertThat(calls("g3204").getFirst().body())
+                .contains("\"keysymbol\":\"81KO\"", "\"exchcd\":\"81\"", "\"sujung\":\"N\"");
+
+        // 지원하지 않는 시장과 해외를 끈 경우는 부르지 않는다.
+        assertThat(adapter.getDailyCloses(new InstrumentRef(UUID.randomUUID(), "X", "XTKS", "X"), from, to)).isEmpty();
+        assertThat(adapter(false).getDailyCloses(
+                new InstrumentRef(UUID.randomUUID(), "82TSLA", "XNAS", "TSLA"), from, to)).isEmpty();
+        assertThat(calls("g3204")).hasSize(1);
+    }
+
+    @Test
     @DisplayName("해외(켰을 때): 뉴욕·아멕스는 XNYS 하나로 묶고, 목록은 뉴욕 다음에 아멕스를 이어 읽는다 (ADR 0040)")
     void readsNewYorkAndAmexAsOneMarket() {
         answer("g3101", ok("{\"rsp_cd\":\"00000\",\"g3101OutBlock\":{\"keysymbol\":\"81KO\",\"korname\":\"코카콜라\","

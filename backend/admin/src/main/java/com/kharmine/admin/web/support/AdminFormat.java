@@ -39,7 +39,8 @@ public class AdminFormat {
             "BADGE_REBUILD", "라벨 재생성",
             "REPORT_STORAGE_GC", "리포트 파일 정리",
             "ACCOUNT_DELETION", "탈퇴 처리",
-            "HOUSEKEEPING", "정리 작업");
+            "HOUSEKEEPING", "정리 작업",
+            "DAILY_CLOSE_SYNC", "일별 종가 갱신");
 
     private static final Map<String, String> TRIGGERS = Map.of(
             "SCHEDULE", "정기", "PAGE_OPEN", "화면 열기", "BUTTON", "갱신 버튼", "ADMIN", "수동", "SYSTEM", "시스템");

@@ -443,6 +443,9 @@ class WorkerAcceptanceIT {
                 .param(java.time.LocalDateTime.ofInstant(activated, ZoneOffset.UTC))
                 .update();
 
+        // 이 테스트는 23:59 전체 갱신의 회차만 본다. 같은 시간대에 걸리는 국내 장 마감 뒤 종가 동기화(16:10)는 꺼 둔다.
+        jdbc.sql("UPDATE job_schedule SET enabled = FALSE WHERE name = 'DAILY_CLOSE_SYNC_KR_KST'").update();
+
         // 23:59 KST 직전에는 아무것도 등록하지 않는다.
         clock.set(Instant.parse("2031-03-10T14:58:59Z"));
         assertThat(planner.planDue()).isEmpty();
@@ -509,6 +512,8 @@ class WorkerAcceptanceIT {
         jdbc.sql("UPDATE job_schedule SET activated_at = ?, last_planned_at = NULL")
                 .param(java.time.LocalDateTime.ofInstant(activated, ZoneOffset.UTC))
                 .update();
+        // 이 테스트는 23:59 전체 갱신의 회차만 본다. 같은 시간대에 걸리는 국내 장 마감 뒤 종가 동기화(16:10)는 꺼 둔다.
+        jdbc.sql("UPDATE job_schedule SET enabled = FALSE WHERE name = 'DAILY_CLOSE_SYNC_KR_KST'").update();
         clock.set(Instant.parse("2032-05-01T15:00:00Z"));
 
         List<UUID> created = planner.planDue();
@@ -539,5 +544,127 @@ class WorkerAcceptanceIT {
                 .hasRootCauseInstanceOf(IllegalStateException.class)
                 .rootCause()
                 .hasMessageContaining(reason);
+    }
+
+    // --- M9 일별 종가 (ADR 0041) ---
+
+    /** 국내 세 종목에 더해 다른 사용자가 미국 종목 KHUS를 보유하게 한다. */
+    private void holdFixturePositionsWithUs() {
+        holdFixturePositions();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UUID user = provisioning
+                .ensureActiveUser("worker-us-" + suffix + "@example.com", "u" + suffix, "worker test passphrase")
+                .userId();
+        UUID account = accounts.create(user, "미국 종목", null, null, false).id();
+        ledger.record(user, new TransactionInput(
+                account,
+                new LedgerLine(EntryType.OPENING_POSITION, LocalDate.parse("2026-12-01"), instrument("KHUS"), "USD",
+                        new BigDecimal("3"), null, null, null, null, false, null, null),
+                null));
+    }
+
+    /** 다른 테스트는 국내 세 종목만 보유한다고 본다. 미국 종목 계좌를 치워 둔다. */
+    @org.junit.jupiter.api.AfterEach
+    void archiveUsAccount() {
+        jdbc.sql("UPDATE asset_account SET status = 'ARCHIVED' WHERE name = '미국 종목'").update();
+        jdbc.sql("UPDATE job_schedule SET enabled = TRUE WHERE name = 'DAILY_CLOSE_SYNC_KR_KST'").update();
+    }
+
+    private UUID runDailyCloseSync() {
+        UUID request = enqueue(JobType.DAILY_CLOSE_SYNC, false,
+                List.of(new NewTask(ids.next(), "SYSTEM", "DAILY_CLOSE_SYNC", "{}")));
+        assertThat(launcher.runNext()).isTrue();
+        return request;
+    }
+
+    private String lastClose(String symbol) {
+        return jdbc.sql("SELECT CAST(MAX(trade_date) AS CHAR) FROM daily_close WHERE instrument_id = ?")
+                .param(UuidV7.toBytes(instrument(symbol)))
+                .query(String.class)
+                .single();
+    }
+
+    @Test
+    @DisplayName("AT-128 일별 종가는 장이 끝난 날만 저장하고, 다시 받으면 덮어쓴다")
+    void at128_dailyClosesAreStoredOnlyAfterTheMarketCloses() {
+        // 2026-12-30(수) 16:00 한국 시각: 국내 12-30은 끝났고, 미국 12-30은 아직 열리지도 않았다.
+        clock.set(Instant.parse("2026-12-30T07:00:00Z"));
+        holdFixturePositionsWithUs();
+        jdbc.sql("DELETE FROM daily_close").update();
+
+        assertThat(status(runDailyCloseSync())).isEqualTo(JobStatus.SUCCEEDED);
+
+        assertThat(lastClose("KHX")).isEqualTo("2026-12-30");
+        assertThat(lastClose("KHUS")).isEqualTo("2026-12-29");
+        assertThat(count("SELECT COUNT(*) FROM daily_close WHERE DAYOFWEEK(trade_date) IN (1, 7)")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM daily_close WHERE price_source <> 'MOCK' OR close_price <= 0")).isZero();
+        // 처음 받는 종목은 과거 약 2년 치.
+        assertThat(count("SELECT COUNT(*) FROM daily_close WHERE instrument_id = ? AND trade_date < '2025-06-01'",
+                UuidV7.toBytes(instrument("KHX")))).isPositive();
+        int rows = count("SELECT COUNT(*) FROM daily_close");
+
+        // 다음 날 아침 09:00 한국 시각: 미국 12-30이 끝났다. 그사이 고쳐진 값은 다시 받아 덮어쓴다.
+        jdbc.sql("UPDATE daily_close SET close_price = 1 WHERE instrument_id = ? AND trade_date = '2026-12-29'")
+                .param(UuidV7.toBytes(instrument("KHX")))
+                .update();
+        clock.set(Instant.parse("2026-12-31T00:00:00Z"));
+        assertThat(status(runDailyCloseSync())).isEqualTo(JobStatus.SUCCEEDED);
+
+        assertThat(lastClose("KHUS")).isEqualTo("2026-12-30");
+        assertThat(lastClose("KHX")).isEqualTo("2026-12-30");
+        assertThat(count("SELECT COUNT(*) FROM daily_close WHERE close_price = 1")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM daily_close")).isEqualTo(rows + 1);
+    }
+
+    @Test
+    @DisplayName("AT-128 한 종목이 실패해도 나머지 종가는 받고, 인증 실패면 멈춘다")
+    void at128_oneFailingInstrumentDoesNotStopTheOthers() {
+        clock.set(Instant.parse("2026-12-30T07:00:00Z"));
+        holdFixturePositionsWithUs();
+        jdbc.sql("DELETE FROM daily_close").update();
+        int targets = marketData.allHeldInstrumentIds().size();
+
+        mock.use(Scenario.TIMEOUT_ONCE);
+        assertThat(status(runDailyCloseSync())).isEqualTo(JobStatus.PARTIAL_FAILED);
+        assertThat(count("SELECT COUNT(DISTINCT instrument_id) FROM daily_close")).isEqualTo(targets - 1);
+
+        jdbc.sql("DELETE FROM daily_close").update();
+        mock.use(Scenario.AUTH_EXPIRED);
+        assertThat(status(runDailyCloseSync())).isEqualTo(JobStatus.FAILED);
+        assertThat(count("SELECT COUNT(*) FROM daily_close")).isZero();
+    }
+
+    @Test
+    @DisplayName("AT-128 일별 종가 동기화는 매일 08:00(미국 장 뒤)과 16:10(국내 장 뒤) 한국 시각에 한 번씩 등록된다")
+    void at128_dailyCloseSyncIsScheduledOnceADay() {
+        holdFixturePositions();
+        assertThat(jdbc.sql("""
+                        SELECT CONCAT(name, ' ', job_type, ' ', local_run_time, ' ', timezone, ' ', enabled)
+                        FROM job_schedule WHERE job_type = 'DAILY_CLOSE_SYNC' ORDER BY local_run_time
+                        """).query(String.class).list())
+                .containsExactly(
+                        "DAILY_CLOSE_SYNC_KST DAILY_CLOSE_SYNC 08:00:00 Asia/Seoul 1",
+                        "DAILY_CLOSE_SYNC_KR_KST DAILY_CLOSE_SYNC 16:10:00 Asia/Seoul 1");
+        Instant activated = Instant.parse("2033-01-10T00:00:00Z");
+        jdbc.sql("UPDATE job_schedule SET activated_at = ?, last_planned_at = NULL")
+                .param(java.time.LocalDateTime.ofInstant(activated, ZoneOffset.UTC))
+                .update();
+        String created = "SELECT COUNT(*) FROM job_request WHERE job_type = 'DAILY_CLOSE_SYNC' AND created_at >= ?";
+        java.time.LocalDateTime since = java.time.LocalDateTime.ofInstant(activated, ZoneOffset.UTC);
+        // 16:10 한국 시각 = 07:10Z, 08:00 한국 시각 = 전날 23:00Z.
+        clock.set(Instant.parse("2033-01-10T07:09:59Z"));
+        planner.planDue();
+        assertThat(count(created, since)).isZero();
+        clock.set(Instant.parse("2033-01-10T07:10:10Z"));
+        planner.planDue();
+        planner.planDue();
+        assertThat(count(created, since)).isEqualTo(1);
+        clock.set(Instant.parse("2033-01-10T22:59:59Z"));
+        planner.planDue();
+        assertThat(count(created, since)).isEqualTo(1);
+        clock.set(Instant.parse("2033-01-10T23:00:10Z"));
+        planner.planDue();
+        planner.planDue();
+        assertThat(count(created, since)).isEqualTo(2);
     }
 }

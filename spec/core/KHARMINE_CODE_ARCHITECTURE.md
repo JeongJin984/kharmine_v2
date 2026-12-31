@@ -128,7 +128,7 @@ kharmine/
 
 > 2026-12-28 공식 TR 명세(`tr-guides.json`)로 확인했다. 확인하지 못한 점은 ADR 0017에 있다. 운영자 키로는 **계좌·잔고·체결 TR을 부르지 않는다**(코드가 막는다).
 
-- **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 경로는 TR마다 다르다: `t1102` `/stock/market-data`, `t8436` `/stock/etc`, `t3521` `/stock/investinfo`, `g3101`·`g3190` `/overseas-stock/market-data`. 실시간 WebSocket은 범위 밖.
+- **엔드포인트:** REST `https://openapi.ls-sec.co.kr:8080`, 경로는 TR마다 다르다: `t1102` `/stock/market-data`, `t8436` `/stock/etc`, `t3521` `/stock/investinfo`, `g3101`·`g3190` `/overseas-stock/market-data`, 일별 종가(M9) `t8410` `/stock/chart`·`g3204` `/overseas-stock/chart`(초당 1). 실시간 WebSocket은 범위 밖.
 - **토큰:** `POST /oauth2/token`, form-urlencoded `grant_type=client_credentials`, `appkey`, `appsecretkey`, `scope=oob`. 응답 `expires_in`은 86400이지만 공식 안내는 "익일 07시까지"이므로 07:00 KST 전후 만료로 가정. 워커가 발급·메모리 캐시, PRICE_SYNC 시작 시 새로 확인.
 - **요청 헤더:** `authorization: Bearer <token>`, `content-type: application/json; charset=utf-8`, `tr_cd`, `tr_cont`(연속조회 Y/N), `tr_cont_key`.
 - **사용 TR:** `t1102` 현재가 → `getPrices`(price_type LAST. 가격 시각이 응답에 없어 받은 시각을 asOf로 쓴다), `t8436` 종목 마스터 → INSTRUMENT_SYNC(`provider_instrument_map`, KRX MIC `XKRX`), `t3521` 환율 → `getFxRates`(달러 `USDKRWSMBS`, 엔 `JPYKRWCOMP`, 위안 `CNYKRWCOMP`. 원화 직접 고시만 쓴다. 유로는 고시일이 없어 미지원). 미국은 `g3101` 현재가와 `g3190` 종목 목록(기본으로 켬, jay 2026-12-28). 나스닥은 MIC `XNAS`(거래소코드 82, 목록 거래소구분 2), 뉴욕·아멕스는 LS가 한 거래소코드(81)로 주므로 운영 MIC `XNYS` 하나로 묶는다(목록 거래소구분 1·3을 이어 읽는다. jay 2026-12-30, ADR 0040).
@@ -162,6 +162,7 @@ kharmine/
 | M6 P0 인수 | 전체 E2E, 비밀·의존성·접근 검사, 쿼리 검토, README·OpenAPI·결과 정리 | 필수 AT 통과, README만으로 재현, 미통과 게이트·BLOCKED_EXTERNAL 명시 |
 | M7 P1 | 실제 시세 어댑터(첫 후보 LS 시세 TR) + 환율 제공자 (선행: 공식 문서 확인, 운영자 키, 약관상 시세 재표시 허용 여부) | 계약 테스트, 휴장·한도 처리, MFA·백업 검증, GATE-02·05 승인 전에는 내부용 |
 | M8 AI 연결 | AI 연결 키, `mcp` 모듈, 가상 계좌·자산·포트폴리오·리포트 도구, 실물 차단, 설정 화면, 초안 표시 (14장, ADR 0031·0032·0033) | AT-102~118, 실제 MCP 클라이언트로 연결. 외부 키 불필요 |
+| M9 수익률 그래프 | 일별 종가 저장(`daily_close`)과 DAILY_CLOSE_SYNC, 어댑터 `getDailyCloses`(MOCK·LS `t8410`·`g3204`), 수익률 계산(domain), `GET /portfolios/{id}/returns`, 개요 화면 그래프·메모, 거래내역 날짜 링크 (ADR 0041) | AT-127~136, 실제 키 계약 테스트. Mock만으로 끝남 |
 
 마일스톤별 필수 AT 전체 목록은 `KHARMINE_TEST.md` 7장.
 
@@ -188,6 +189,7 @@ interface MarketDataAdapter {
     PriceResult getPrices(Set<InstrumentRef> instruments, Instant valuationAt, PricePolicy policy);
     FxResult getFxRates(Set<Currency> quoteCurrencies, Currency base /* KRW */, Instant valuationAt);
     InstrumentMasterPage listInstruments(String market, String pageCursor);
+    List<DailyClose> getDailyCloses(InstrumentRef instrument, LocalDate from, LocalDate to); // M9
 }
 ```
 
@@ -195,6 +197,7 @@ interface MarketDataAdapter {
 - **PriceResult:** items[](instrumentId, price, currency, priceType, asOf), missing[](instrumentId, reason), providerWarnings[]. 일부 실패는 예외가 아니라 `missing`으로 돌려준다.
 - **FxResult:** items[](quoteCurrency, rate = 1 quote의 KRW 값, asOf), missing[].
 - **InstrumentMasterPage:** items[](providerInstrumentId, mic, symbol, name, currency, assetType, isin?), nextCursor.
+- **DailyClose(M9):** tradeDate(그 시장의 거래일), open·high·low(없을 수 있음)·close, currency. 수정주가를 쓰지 않는다(원장의 수량이 그날 기준이므로). 지원하지 않는 시장은 빈 목록. 오늘 장중 값이 섞여 올 수 있으므로 저장하는 쪽(`DailyCloseSynchronizer`)이 시장별 마감 시각(XKRX 15:30 Asia/Seoul, XNAS·XNYS 16:00 America/New_York)에 30분을 더한 시각이 지난 날짜만 남긴다.
 - 요청에 사용자 ID·계좌·수량을 넣지 않는다(INV-11). 실연동 없는 제공자 → `501 PROVIDER_NOT_IMPLEMENTED`(가짜 성공 금지, CORE 13).
 
 ## 12. 배치·트랜잭션 구현
@@ -215,6 +218,10 @@ interface MarketDataAdapter {
 - 거래 입력·정정·삭제, 배정 변경, 계획 발행 트랜잭션도 같은 트랜잭션에 재계산 요청을 저장한다. 같은 포트폴리오의 미시작 재계산은 하나로 합친다.
 
 **스케줄 `DAILY_PRICE_SYNC_KST`:** 23:59:00 `Asia/Seoul`(cron `0 59 23 * * *`). 중복 방지 키 `(scheduleId, scheduledForInstant)`, 최초 요청의 설정 버전 보존. 재시작 시 누락 탐지·자동 보충 48시간. **`DAILY_INSTRUMENT_SYNC`:** 하루 1회(기본 07:30 KST). **`DAILY_REPORT_STORAGE_GC`:** 하루 1회(기본 04:00 KST). **`DAILY_HOUSEKEEPING`:** 하루 1회(기본 04:30 KST). 단계: `holding_current` 대 원장 검증·재생성(12.2) → 끝난 작업 정리(DB 9.1 보관 기간) → 만료 `idempotency_record`·`verification_token` 삭제 → 끊긴 `user_session_activity` 정리. **ACCOUNT_DELETION**은 스케줄이 아니라 탈퇴 요청마다 1건(trigger_source SYSTEM), 실패하면 재시작.
+
+**`DAILY_CLOSE_SYNC_KST`(M9):** 08:00 `Asia/Seoul`(미국 장 마감 뒤, 서머타임이 아닐 때 06:00). 같은 작업을 국내 장 마감 뒤에도 돌린다(`DAILY_CLOSE_SYNC_KR_KST`, 16:10): 국장만 볼 때 당일 값이 나오게 하려는 것이다. `SPRING_BATCH`, 시스템 task 하나. 대상은 PRICE_SYNC와 같다. 종목마다 `getDailyCloses`를 한 번 부른다: 저장된 것이 없으면 800일 전부터, 있으면 마지막 저장일 7일 전부터(정정 반영). `daily_close`에 (종목, 거래일)로 덮어쓴다. 종목 하나의 실패는 세고 계속하며, 인증 실패·한도 초과는 멈춘다. 관리자 수동 실행 가능. 재계산을 요청하지 않는다(수익률은 조회할 때 계산).
+
+**수익률 계산(M9):** `PortfolioReturnsService`가 조회 때 DB만 읽어 계산한다(제공자를 부르지 않는다, 결과를 저장하지 않는다). 입력: 배정 이력(`portfolio_allocation`의 valid_from·valid_to), 원장 현재 리비전(거래일 기준 누적), `daily_close`, 지금 환율(`fx_current`). 계산식은 domain의 `ReturnSeries`(SPEC 9장). 시장 선택은 종목의 MIC로 가른다(`XKRX` 국장, `XNAS`·`XNYS` 미장). 그리는 마지막 날은 `MarketClose`가 정한다: 종합·미장은 미국 장 마감 30분 뒤가 지난 날짜, 국장은 국내 장 마감 30분 뒤가 지난 날짜. 하루의 끝은 서비스 시간대(Asia/Seoul)의 자정이다. 거래를 지나간 날짜로 고치면 그래프도 바뀐다(고정 입력 평가가 아니다).
 
 **PRICE_SYNC 대상:** 활성 계좌 보유 종목 ∪ 발행·초안 목표 종목(중복 제거). **PRICE_REFRESH 대상:** 요청 범위(대시보드=사용자 전체, 계좌·포트폴리오=해당 범위, INSTRUMENT=거래 입력에서 고른 종목 하나) 종목 중 60초 캐시가 지난 것. 종목을 제공자 한도에 맞는 묶음(task)으로 나눈다. 필요한 통화의 환율도 함께.
 

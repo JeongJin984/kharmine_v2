@@ -1,7 +1,9 @@
 package com.kharmine.common.domain.marketdata;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Currency;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -21,4 +23,10 @@ public interface MarketDataAdapter {
     FxResult getFxRates(Set<Currency> quoteCurrencies, Currency base, Instant valuationAt);
 
     InstrumentMasterPage listInstruments(String market, String pageCursor);
+
+    /**
+     * 한 종목의 일별 종가(양 끝 포함, 수정주가 아님). 지원하지 않는 시장이면 빈 목록.
+     * 오늘 장중 값이 섞여 올 수 있으므로 저장하는 쪽이 마감이 지난 날짜만 남긴다(ADR 0041).
+     */
+    List<DailyClose> getDailyCloses(InstrumentRef instrument, LocalDate from, LocalDate to);
 }

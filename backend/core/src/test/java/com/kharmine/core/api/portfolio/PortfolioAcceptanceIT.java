@@ -1033,7 +1033,10 @@ class PortfolioAcceptanceIT extends ApiIntegrationTest {
         assertThat(allocatePart(client, portfolio, slotX, "4").status()).isEqualTo(201);
         assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("averageCost"), "40000");
         assertThat(itemOf(client, portfolio, LedgerFixture.X).path("returnPct").isNull()).isTrue();
+        // 현재가도 시세를 받기 전에는 없고, 받은 뒤에는 상장 통화의 가격이다.
+        assertThat(itemOf(client, portfolio, LedgerFixture.X).path("price").isNull()).isTrue();
         refreshPrices(client, portfolio);
+        assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("price"), "50000");
         assertDecimal(itemOf(client, portfolio, LedgerFixture.X).path("returnPct"), "25");
 
         // 12주로 맞춘다: 남아 있던 6주는 평균 단가 40,000, 모자라 산 2주는 산 단가 50,000.

@@ -132,6 +132,34 @@ class LsSecLiveContractTest {
     }
 
     @Test
+    @DisplayName("일별 종가: 국내·나스닥·뉴욕 종목의 최근 한 달 치가 날짜순 거래일로 온다 (ADR 0041)")
+    void dailyCloses() {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        for (InstrumentRef ref : List.of(
+                new InstrumentRef(UUID.randomUUID(), "005930", "XKRX", "005930"),
+                new InstrumentRef(UUID.randomUUID(), "82TSLA", "XNAS", "TSLA"),
+                new InstrumentRef(UUID.randomUUID(), "81KO", "XNYS", "KO"))) {
+            List<com.kharmine.common.domain.marketdata.DailyClose> closes =
+                    adapter.getDailyCloses(ref, today.minusDays(30), today);
+            assertThat(closes).as(ref.symbol()).hasSizeBetween(12, 24);
+            // 캔들용 시가·고가·저가도 온다.
+            assertThat(closes).allMatch(close -> close.open() != null && close.high() != null && close.low() != null
+                    && close.high().compareTo(close.low()) >= 0 && close.high().compareTo(close.close()) >= 0
+                    && close.low().compareTo(close.close()) <= 0);
+            assertThat(closes).allMatch(close -> close.close().signum() > 0
+                    && !close.tradeDate().isBefore(today.minusDays(30)) && !close.tradeDate().isAfter(today)
+                    && close.tradeDate().getDayOfWeek().getValue() <= 5);
+            assertThat(closes.stream().map(com.kharmine.common.domain.marketdata.DailyClose::tradeDate).distinct())
+                    .hasSize(closes.size());
+            assertThat(closes.getFirst().currency().getCurrencyCode()).isEqualTo(ref.mic().equals("XKRX") ? "KRW" : "USD");
+        }
+        // 처음 받을 때의 범위(700일)도 한 번에 온다.
+        assertThat(adapter.getDailyCloses(
+                new InstrumentRef(UUID.randomUUID(), "005930", "XKRX", "005930"), today.minusDays(700), today))
+                .hasSizeBetween(440, 500);
+    }
+
+    @Test
     @DisplayName("해외: 나스닥 목록에 TSLA·AAPL이 있고 현재가를 받는다")
     void nasdaq() {
         List<InstrumentMasterPage.Item> items = master("XNAS");

@@ -21,7 +21,8 @@ public interface JobQueue {
         BADGE_REBUILD,
         REPORT_STORAGE_GC,
         ACCOUNT_DELETION,
-        HOUSEKEEPING
+        HOUSEKEEPING,
+        DAILY_CLOSE_SYNC
     }
 
     enum TriggerSource {

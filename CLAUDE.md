@@ -59,7 +59,7 @@ ui/           HTML 와이어프레임 = 화면 배치 기준 (Figma 없음)
 
 ## 마일스톤
 
-순서대로 진행한다: **M0 저장소 → M1 인증·소유권(+어드민 IAM) → M2 원장·시세 → M3 포트폴리오 → M4 커뮤니티 → M5 Admin → M6 P0 인수 → M7 P1 실제 시세 → M8 AI 연결(MCP).** 작업 내용과 완료 기준은 `spec/core/KHARMINE_CODE_ARCHITECTURE.md` 9장과 `spec/admin/KHARMINE_CODE_ARCHITECTURE.md` 3장, 필수 AT는 `spec/core/KHARMINE_TEST.md` 7장에 있다. M0~M6은 외부 키 없이 Mock만으로 끝나야 한다.
+순서대로 진행한다: **M0 저장소 → M1 인증·소유권(+어드민 IAM) → M2 원장·시세 → M3 포트폴리오 → M4 커뮤니티 → M5 Admin → M6 P0 인수 → M7 P1 실제 시세 → M8 AI 연결(MCP) → M9 수익률 그래프.** 작업 내용과 완료 기준은 `spec/core/KHARMINE_CODE_ARCHITECTURE.md` 9장과 `spec/admin/KHARMINE_CODE_ARCHITECTURE.md` 3장, 필수 AT는 `spec/core/KHARMINE_TEST.md` 7장에 있다. M0~M6은 외부 키 없이 Mock만으로 끝나야 한다.
 
 한 마일스톤은 코드·Flyway 마이그레이션·테스트·문서를 함께 만든다. 앞 마일스톤의 필수 AT가 통과하기 전에 다음으로 넘어가지 않는다.
 

@@ -41,6 +41,8 @@ class LsSecClient {
         EXCHANGE_RATE("t3521", "/stock/investinfo", 1),
         OVERSEAS_PRICE("g3101", "/overseas-stock/market-data", 10),
         OVERSEAS_MASTER("g3190", "/overseas-stock/market-data", 10),
+        DOMESTIC_DAILY("t8410", "/stock/chart", 1),
+        OVERSEAS_DAILY("g3204", "/overseas-stock/chart", 1),
         DOMESTIC_BALANCE("t0424", "/stock/accno", 2),
         OVERSEAS_BALANCE("COSOQ00201", "/overseas-stock/accno", 1);
 
@@ -57,7 +59,8 @@ class LsSecClient {
 
     static final Set<Tr> ACCOUNT_TRS = Set.of(Tr.DOMESTIC_BALANCE, Tr.OVERSEAS_BALANCE);
     static final Set<Tr> MARKET_DATA_TRS = Set.of(
-            Tr.DOMESTIC_PRICE, Tr.DOMESTIC_MASTER, Tr.EXCHANGE_RATE, Tr.OVERSEAS_PRICE, Tr.OVERSEAS_MASTER);
+            Tr.DOMESTIC_PRICE, Tr.DOMESTIC_MASTER, Tr.EXCHANGE_RATE, Tr.OVERSEAS_PRICE, Tr.OVERSEAS_MASTER,
+            Tr.DOMESTIC_DAILY, Tr.OVERSEAS_DAILY);
 
     /** {@code continuationKey}는 이어지는 쪽이 있을 때만 값이 있다. */
     record Reply(JsonNode body, String continuationKey) {

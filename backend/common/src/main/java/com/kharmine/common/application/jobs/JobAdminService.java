@@ -40,7 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class JobAdminService {
 
     public static final Set<JobType> MANUAL_TYPES =
-            Set.of(JobType.PRICE_SYNC, JobType.INSTRUMENT_SYNC, JobType.PORTFOLIO_RECALCULATE, JobType.BADGE_REBUILD);
+            Set.of(JobType.PRICE_SYNC, JobType.INSTRUMENT_SYNC, JobType.PORTFOLIO_RECALCULATE, JobType.BADGE_REBUILD,
+                    JobType.DAILY_CLOSE_SYNC);
     public static final int MAX_TARGETS = 500;
     public static final int DEFAULT_MAX_ATTEMPTS = 3;
     public static final int PAGE_SIZE = 20;
@@ -170,6 +171,13 @@ public class JobAdminService {
                     throw invalid("종목 마스터 갱신에는 대상을 지정하지 않습니다.", "targets");
                 }
                 tasks.add(new NewTask(ids.next(), "SYSTEM", JobType.INSTRUMENT_SYNC.name(), "{\"trigger\":\"ADMIN\"}"));
+            }
+            case DAILY_CLOSE_SYNC -> {
+                requireNotRunning(JobType.DAILY_CLOSE_SYNC);
+                if (!targets.isEmpty()) {
+                    throw invalid("일별 종가 갱신에는 대상을 지정하지 않습니다.", "targets");
+                }
+                tasks.add(new NewTask(ids.next(), "SYSTEM", JobType.DAILY_CLOSE_SYNC.name(), "{\"trigger\":\"ADMIN\"}"));
             }
             case PORTFOLIO_RECALCULATE -> {
                 Set<UUID> wanted = requireExisting(targets, store.existingPortfolioIds(new TreeSet<>(targets)), "포트폴리오");

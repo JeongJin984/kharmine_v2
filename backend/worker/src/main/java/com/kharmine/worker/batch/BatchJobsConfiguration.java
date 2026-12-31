@@ -8,6 +8,7 @@ import com.kharmine.common.application.jobs.LightweightTaskRunner;
 import com.kharmine.common.application.portfolio.PortfolioEvaluator;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.report.ReportObjects;
+import com.kharmine.common.application.marketdata.DailyCloseSynchronizer;
 import com.kharmine.common.application.marketdata.InstrumentSynchronizer;
 import com.kharmine.common.application.marketdata.PriceFetcher;
 import com.kharmine.common.application.marketdata.PriceFetcher.Outcome;
@@ -43,6 +44,7 @@ public class BatchJobsConfiguration {
     public static final String PRICE_SYNC_JOB = "priceSyncJob";
     public static final String INSTRUMENT_SYNC_JOB = "instrumentSyncJob";
     public static final String REPORT_STORAGE_GC_JOB = "reportStorageGcJob";
+    public static final String DAILY_CLOSE_SYNC_JOB = "dailyCloseSyncJob";
     /** 운영자 수동 실행(대량 재계산·라벨, DB 9.1). task 하나 = 포트폴리오·사용자 하나. */
     public static final String PORTFOLIO_RECALCULATE_JOB = "portfolioRecalculateJob";
     public static final String BADGE_REBUILD_JOB = "badgeRebuildJob";
@@ -94,6 +96,25 @@ public class BatchJobsConfiguration {
         };
         return new JobBuilder(INSTRUMENT_SYNC_JOB, jobRepository)
                 .start(new StepBuilder("syncInstruments", jobRepository)
+                        .tasklet(tasklet, new ResourcelessTransactionManager())
+                        .build())
+                .build();
+    }
+
+    /** 일별 종가 (ADR 0041). 종목마다 짧게 저장하므로 중간에 멈춰도 받은 것은 남는다. 재계산을 요청하지 않는다. */
+    @Bean(DAILY_CLOSE_SYNC_JOB)
+    Job dailyCloseSyncJob(
+            JobRepository jobRepository, RunningTasks running, DailyCloseSynchronizer synchronizer, JobQueue queue,
+            Clock clock, WorkerIdentity identity) {
+        Tasklet tasklet = (contribution, chunkContext) -> {
+            ClaimedTask task = begin(contribution, running, queue);
+            return finish(running, task, synchronizer.sync(
+                    task.dryRun(),
+                    () -> !running.stopRequested(task.taskId())
+                            && queue.heartbeat(task.taskId(), identity.id(), clock.instant(), LightweightTaskRunner.LEASE)));
+        };
+        return new JobBuilder(DAILY_CLOSE_SYNC_JOB, jobRepository)
+                .start(new StepBuilder("syncDailyCloses", jobRepository)
                         .tasklet(tasklet, new ResourcelessTransactionManager())
                         .build())
                 .build();

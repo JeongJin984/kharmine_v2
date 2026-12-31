@@ -26,6 +26,7 @@ import {
 import { errorMessage } from "../auth/formHelpers";
 import { KindRow, securitiesFirst } from "../assets/AssetTable";
 import { PortfolioShell, usePortfolio } from "./PortfolioShell";
+import { ReturnsChart } from "./ReturnsChart";
 
 /** 항목 이름: 종목이면 "이름 (심볼)", 현금이면 "현금 (통화)". 서버가 주는 목표 항목 이름과 같은 모양이다. */
 export function itemLabel(item: Pick<PortfolioItem, "kind" | "name" | "symbol" | "currency">): string {
@@ -77,13 +78,6 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
           {valuation.totalValueKrw === null && valuation.knownValueKrw !== null && (
             <span>가격을 아는 자산만 {formatKrw(valuation.knownValueKrw)}</span>
           )}
-          <span>
-            수익률{" "}
-            <strong>
-              <ReturnRate value={valuation.returnPct} />
-            </strong>
-            {valuation.profitKrw !== null && ` (${/^(-|0원)/.test(formatKrw(valuation.profitKrw)) ? "" : "+"}${formatKrw(valuation.profitKrw)})`}
-          </span>
           {portfolio.currentPlan && (
             <span>
               허용 초과 {valuation.outOfBandCount} / {detail.items.length} 항목
@@ -92,13 +86,30 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
           <span>시세 {FRESHNESS_LABEL[valuation.freshness]}</span>
           {valuation.priceSource === "MOCK" && <span>모의 시세</span>}
         </p>
+        <p className="summary-line">
+          <span>
+            수익률{" "}
+            <strong>
+              <ReturnRate value={valuation.returnPct} />
+            </strong>
+            {valuation.profitKrw !== null && ` (${/^(-|0원)/.test(formatKrw(valuation.profitKrw)) ? "" : "+"}${formatKrw(valuation.profitKrw)})`}
+          </span>
+          {detail.realizedProfitKrw != null && (
+            <span>
+              총 확정 손익{" "}
+              <strong className={detail.realizedProfitKrw.startsWith("-") ? "dn" : Number(detail.realizedProfitKrw) > 0 ? "up" : undefined}>
+                {`${/^(-|0원)/.test(formatKrw(detail.realizedProfitKrw)) ? "" : "+"}${formatKrw(detail.realizedProfitKrw)}`}
+              </strong>
+            </span>
+          )}
+        </p>
         <p className="muted">
           보유는 본인이 입력한 기록 기준입니다.
           {valuation.priceAsOfMin &&
             ` 가격 기준시각 ${formatDateTime(valuation.priceAsOfMin)} ~ ${formatDateTime(valuation.priceAsOfMax)}.`}
         </p>
         <p className="muted">
-          수익률은 포트폴리오에 담은 단가 대비이며 현금, 환율 변동, 수수료·세금·배당, 이미 판 손익은 넣지 않습니다.
+          수익률은 포트폴리오에 담은 단가 대비이며 현금, 환율 변동, 수수료·세금·배당, 이미 판 손익은 넣지 않습니다. 총 확정 손익은 판 수량 × (판 단가 − 그때의 평균 매입 단가)를 더한 값입니다.
           {valuation.returnExcludedCount > 0 && ` 단가를 모르거나 지원하지 않는 종목 ${valuation.returnExcludedCount}개는 뺐습니다.`}
         </p>
         {valuation.unknownAssetSlotIds.length > 0 && (
@@ -113,6 +124,8 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
           </p>
         )}
       </section>
+
+      <ReturnsChart portfolioId={portfolioId} />
 
       <div className="toolbar">
         <label className="inline">
@@ -149,6 +162,9 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
                   담은 단가
                 </th>
                 <th scope="col" className="num">
+                  현재가
+                </th>
+                <th scope="col" className="num">
                   수익률
                 </th>
                 <th scope="col" className="num">
@@ -169,11 +185,12 @@ function Overview({ portfolioId, detail }: { portfolioId: string; detail: Portfo
             <tbody>
               {rows.map((item, index) => (
                 <Fragment key={item.key}>
-                <KindRow items={rows} index={index} columns={9} />
+                <KindRow items={rows} index={index} columns={10} />
                 <tr>
                   <th scope="row">{itemLabel(item)}</th>
                   <td className="num">{formatKrw(item.valueKrw)}</td>
                   <td className="num">{item.averageCost === null ? "–" : `${formatDecimal(item.averageCost, 2)} ${item.currency ?? ""}`}</td>
+                  <td className="num">{item.price == null ? "–" : `${formatDecimal(item.price, 2)} ${item.currency ?? ""}`}</td>
                   <td className="num">
                     <ReturnRate value={item.returnPct} />
                   </td>

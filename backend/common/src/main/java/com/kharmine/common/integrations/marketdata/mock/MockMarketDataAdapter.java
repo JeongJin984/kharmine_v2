@@ -1,5 +1,6 @@
 package com.kharmine.common.integrations.marketdata.mock;
 
+import com.kharmine.common.domain.marketdata.DailyClose;
 import com.kharmine.common.domain.marketdata.FxResult;
 import com.kharmine.common.domain.marketdata.InstrumentMasterPage;
 import com.kharmine.common.domain.marketdata.InstrumentRef;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -182,6 +184,37 @@ public class MockMarketDataAdapter implements MarketDataAdapter {
                         listing.currency(), listing.assetType(), null))
                 .toList();
         return new InstrumentMasterPage(items, to < inMarket.size() ? Integer.toString(to) : null);
+    }
+
+    /**
+     * 날짜로 정해지는 가짜 종가: 평일마다 기준가의 ±2% 안에서 움직인다. 같은 종목·날짜는 언제나 같은 값이다.
+     */
+    @Override
+    public List<DailyClose> getDailyCloses(InstrumentRef instrument, LocalDate from, LocalDate to) {
+        failIfScenarioSaysSo();
+        Listing listing = listings.get(instrument.providerInstrumentId());
+        List<DailyClose> closes = new ArrayList<>();
+        if (listing == null) {
+            return closes;
+        }
+        int salt = listing.symbol().chars().sum();
+        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+            if (day.getDayOfWeek().getValue() <= 5) {
+                BigDecimal close = dailyClose(listing.price(), salt, day);
+                // 시가는 앞 평일의 종가, 고가·저가는 둘의 바깥 0.5%.
+                BigDecimal open = dailyClose(listing.price(), salt, day.minusDays(day.getDayOfWeek().getValue() == 1 ? 3 : 1));
+                closes.add(new DailyClose(
+                        day, open, open.max(close).multiply(new BigDecimal("1.005")).stripTrailingZeros(),
+                        open.min(close).multiply(new BigDecimal("0.995")).stripTrailingZeros(), close,
+                        listing.currency()));
+            }
+        }
+        return closes;
+    }
+
+    static BigDecimal dailyClose(BigDecimal base, int salt, LocalDate day) {
+        long permille = 1000 + Math.floorMod(day.toEpochDay() * 37 + salt, 41) - 20;
+        return base.multiply(BigDecimal.valueOf(permille)).movePointLeft(3).stripTrailingZeros();
     }
 
     private void failIfScenarioSaysSo() {

@@ -210,6 +210,7 @@ final class PortfolioDtos {
             String tolerancePp,
             DriftState driftState,
             String averageCost,
+            String price,
             String returnPct) {
 
         static ItemResponse of(
@@ -220,6 +221,7 @@ final class PortfolioDtos {
                     ApiSupport.decimal(item.targetWeightPct()), ApiSupport.decimal(item.currentWeightPct()),
                     ApiSupport.decimal(item.driftPp()), ApiSupport.decimal(item.tolerancePp()), item.state(),
                     itemReturn == null ? null : ApiSupport.decimal(itemReturn.averageCost()),
+                    itemReturn == null ? null : ApiSupport.decimal(itemReturn.price()),
                     itemReturn == null ? null : ApiSupport.decimal(itemReturn.returnPct()));
         }
     }
@@ -259,7 +261,7 @@ final class PortfolioDtos {
      */
     record PortfolioDetailResponse(
             PortfolioResponse portfolio, List<ItemResponse> items, List<HoldingResponse> holdings,
-            boolean partialView, int draftVersion) {
+            boolean partialView, int draftVersion, String realizedProfitKrw) {
     }
 
     record AllocationResponse(

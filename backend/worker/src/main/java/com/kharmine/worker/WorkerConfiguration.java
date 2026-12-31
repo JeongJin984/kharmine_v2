@@ -7,6 +7,8 @@ import com.kharmine.common.application.portfolio.PortfolioEvaluator;
 import com.kharmine.common.application.portfolio.RecalculationRequests;
 import com.kharmine.common.application.jobs.SchedulePlanner;
 import com.kharmine.common.application.jobs.ScheduleStore;
+import com.kharmine.common.application.marketdata.DailyCloseStore;
+import com.kharmine.common.application.marketdata.DailyCloseSynchronizer;
 import com.kharmine.common.application.marketdata.InstrumentSynchronizer;
 import com.kharmine.common.application.marketdata.MarketDataStore;
 import com.kharmine.common.application.marketdata.PriceFetcher;
@@ -88,6 +90,13 @@ public class WorkerConfiguration {
             MarketDataAdapter adapter, MarketDataStore store, ProviderRateLimiter limiter, Ids ids, Clock clock,
             Sleeper sleeper) {
         return new PriceFetcher(adapter, store, limiter, ids, clock, sleeper);
+    }
+
+    @Bean
+    DailyCloseSynchronizer dailyCloseSynchronizer(
+            MarketDataAdapter adapter, MarketDataStore store, DailyCloseStore closes, ProviderRateLimiter limiter,
+            Clock clock, Sleeper sleeper) {
+        return new DailyCloseSynchronizer(adapter, store, closes, limiter, clock, sleeper);
     }
 
     @Bean
